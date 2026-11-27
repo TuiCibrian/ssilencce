@@ -59,6 +59,8 @@ class SetupWizardActivity : AbsThemeActivity() {
                     onAddExclude = viewModel::addExcludeFolder,
                     onRemoveExclude = viewModel::removeExcludeFolder,
                     onAutoRescanChange = viewModel::setAutoRescan,
+                    onAddSafVolume = viewModel::addSafVolume,
+                    onRemoveSafVolume = viewModel::removeSafVolume,
                     onRescan = viewModel::rescan,
                 )
             }

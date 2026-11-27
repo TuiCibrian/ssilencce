@@ -13,11 +13,42 @@
             app:key="battery_optimization"/>
 
         <Preference
+            app:key="battery_optimization_note"
             app:iconSpaceReserved="true"
             app:summary="@string/battery_optimization_note"
             app:persistent="false"
             app:selectable="false"
             app:layout="@layout/list_item_view"/>
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/battery_background_category"
+        app:layout="@layout/preference_category_title">
+
+        <Preference
+            app:icon="@drawable/ic_info_24dp"
+            app:title="@string/battery_background_status_title"
+            app:summary="@string/battery_background_status_allowed"
+            app:persistent="false"
+            app:selectable="false"
+            app:layout="@layout/list_item_view"
+            app:key="background_playback_status"/>
+
+        <Preference
+            app:icon="@drawable/ic_settings_applications_24dp"
+            app:title="@string/battery_background_guide_title"
+            app:summary="@string/battery_background_guide_summary"
+            app:persistent="false"
+            app:layout="@layout/list_item_view"
+            app:key="background_playback_guide"/>
+
+        <Preference
+            app:title="@string/battery_background_steps_title"
+            app:persistent="false"
+            app:selectable="false"
+            app:layout="@layout/list_item_view"
+            app:key="restricted_background_steps"/>
 
     </PreferenceCategory>
 
@@ -56,6 +87,36 @@
             app:persistent="false"
             app:layout="@layout/list_item_view"
             app:key="miui_shortcuts"/>
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/battery_guide_system_category"
+        app:layout="@layout/preference_category_title">
+
+        <Preference
+            app:icon="@drawable/ic_tune_24dp"
+            app:title="@string/write_settings_title"
+            app:summary="@string/write_settings_denied"
+            app:persistent="false"
+            app:layout="@layout/list_item_view"
+            app:key="write_settings_access"/>
+
+        <Preference
+            app:icon="@drawable/ic_volume_up_24dp"
+            app:title="@string/system_sound_settings_title"
+            app:summary="@string/system_sound_settings_summary"
+            app:persistent="false"
+            app:layout="@layout/list_item_view"
+            app:key="system_sound_settings"/>
+
+        <Preference
+            app:key="write_settings_note"
+            app:iconSpaceReserved="true"
+            app:summary="@string/write_settings_note"
+            app:persistent="false"
+            app:selectable="false"
+            app:layout="@layout/list_item_view"/>
 
     </PreferenceCategory>
 

@@ -237,9 +237,23 @@ fun playbackAction(
     context: Context,
     mediaKeyCode: Int,
 ): Action {
-    val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
-    intent.setComponent(ComponentName(context, PlaybackService::class.java))
-    intent.putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, mediaKeyCode))
+    val intent =
+        when (mediaKeyCode) {
+            KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                Intent(context, PlaybackService::class.java).setAction(PlaybackService.ACTION_NEXT)
+            }
+
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                Intent(context, PlaybackService::class.java).setAction(PlaybackService.ACTION_PREVIOUS)
+            }
+
+            else -> {
+                Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+                    setComponent(ComponentName(context, PlaybackService::class.java))
+                    putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, mediaKeyCode))
+                }
+            }
+        }
     return actionStartService(intent, true)
 }
 

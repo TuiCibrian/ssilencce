@@ -45,7 +45,9 @@ class AlbumMapper(
     ): AudioCover? =
         data.safeGetFirstSong().let {
             AudioCover(
-                albumId = data.id,
+                // Merged albums have a synthetic id with no MediaStore artwork; the opening song
+                // still points at the physical album that owns the artwork.
+                albumId = it.albumId,
                 uri = it.uri,
                 path = it.data,
                 artistName = it.albumArtistName(),

@@ -15,6 +15,8 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
@@ -35,6 +37,7 @@ internal class CastMediaServer(
         val uri: Uri?,
         val file: File?,
         val mimeType: String,
+        val pcmStream: CastPcmStream? = null,
     )
 
     private val sources = ConcurrentHashMap<String, MediaSource>()
@@ -97,6 +100,23 @@ internal class CastMediaServer(
         return key
     }
 
+    /**
+     * Registers a live PCM stream for [mediaId] and returns its URL path. The stream is fed by the
+     * audio tap while the local mirror decodes that media item.
+     */
+    fun registerDecodedAudio(mediaId: String): String? {
+        if (!running.get() || mediaId.isEmpty()) return null
+        val key = "audio/${UUID.randomUUID()}"
+        sources["/$key"] =
+            MediaSource(
+                uri = null,
+                file = null,
+                mimeType = AUDIO_WAV_MIME,
+                pcmStream = CastDecodeRegistry.streamFor(mediaId),
+            )
+        return key
+    }
+
     fun urlFor(path: String): String? = baseUrl?.let { "$it/$path" }
 
     fun stop() {
@@ -105,6 +125,7 @@ internal class CastMediaServer(
         runCatching { serverSocket?.close() }
         serverSocket = null
         acceptThread = null
+        sources.values.forEach { source -> source.pcmStream?.cancel() }
         sources.clear()
         executor?.shutdownNow()
         executor = null
@@ -165,7 +186,7 @@ internal class CastMediaServer(
                         writeStatus(output, "404 Not Found")
                         return
                     }
-                serve(source, method, rangeHeader, output)
+                serve(source, method, rangeHeader, output, socket)
             }
         } catch (e: IOException) {
             Log.d(TAG, "Cast media connection closed", e)
@@ -179,7 +200,13 @@ internal class CastMediaServer(
         method: String,
         rangeHeader: String?,
         output: OutputStream,
+        socket: Socket,
     ) {
+        val pcmStream = source.pcmStream
+        if (pcmStream != null) {
+            serveLivePcm(pcmStream, method, output, socket)
+            return
+        }
         val resource =
             try {
                 openResource(source)
@@ -223,6 +250,101 @@ internal class CastMediaServer(
             }
             output.flush()
         }
+    }
+
+    /**
+     * Serves a live 16-bit PCM WAV stream from [stream]. The RIFF/data sizes are unknown so the
+     * receiver treats it as a byte stream; range requests are not supported and reconnect at the
+     * current live position instead.
+     */
+    private fun serveLivePcm(
+        stream: CastPcmStream,
+        method: String,
+        output: OutputStream,
+        socket: Socket,
+    ) {
+        if (method == "HEAD") {
+            val header =
+                buildString {
+                    append("HTTP/1.1 200 OK\r\n")
+                    append("Content-Type: $AUDIO_WAV_MIME\r\n")
+                    append("Accept-Ranges: none\r\n")
+                    append("Cache-Control: no-store\r\n")
+                    append("Transfer-Encoding: chunked\r\n")
+                    append("Connection: close\r\n")
+                    append("\r\n")
+                }
+            output.write(header.toByteArray(Charsets.US_ASCII))
+            output.flush()
+            return
+        }
+        // Attaching the reader wakes the local mirror, which then starts producing PCM.
+        stream.attachReader(socket)
+        val format = stream.awaitFormat(FORMAT_WAIT_MS)
+        if (format == null) {
+            Log.w(TAG, "No PCM was produced for cast stream ${stream.mediaId}")
+            stream.detachReader(socket)
+            writeStatus(output, "503 Service Unavailable")
+            return
+        }
+        val header =
+            buildString {
+                append("HTTP/1.1 200 OK\r\n")
+                append("Content-Type: $AUDIO_WAV_MIME\r\n")
+                append("Accept-Ranges: none\r\n")
+                append("Cache-Control: no-store\r\n")
+                append("Transfer-Encoding: chunked\r\n")
+                append("Connection: close\r\n")
+                append("\r\n")
+            }
+        output.write(header.toByteArray(Charsets.US_ASCII))
+        writeHttpChunk(output, wavHeader(format))
+        output.flush()
+        try {
+            val buffer = ByteArray(PCM_CHUNK_SIZE)
+            while (running.get() && !socket.isClosed) {
+                val read = stream.read(buffer, PCM_READ_TIMEOUT_MS)
+                if (read < 0) break
+                if (read == 0) continue
+                writeHttpChunk(output, buffer, read)
+                output.flush()
+            }
+            output.write(END_CHUNK)
+            output.flush()
+        } catch (e: IOException) {
+            Log.d(TAG, "Cast PCM stream closed", e)
+        } finally {
+            stream.detachReader(socket)
+        }
+    }
+
+    private fun writeHttpChunk(
+        output: OutputStream,
+        data: ByteArray,
+        length: Int = data.size,
+    ) {
+        output.write(Integer.toHexString(length).toByteArray(Charsets.US_ASCII))
+        output.write(CRLF)
+        output.write(data, 0, length)
+        output.write(CRLF)
+    }
+
+    private fun wavHeader(format: PcmAudioFormat): ByteArray {
+        val header = ByteBuffer.allocate(WAV_HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray(Charsets.US_ASCII))
+        header.putInt(-1)
+        header.put("WAVE".toByteArray(Charsets.US_ASCII))
+        header.put("fmt ".toByteArray(Charsets.US_ASCII))
+        header.putInt(16)
+        header.putShort(1.toShort())
+        header.putShort(format.channelCount.toShort())
+        header.putInt(format.sampleRate)
+        header.putInt(format.bytesPerSecond)
+        header.putShort(format.bytesPerFrame.toShort())
+        header.putShort((PcmAudioFormat.BYTES_PER_SAMPLE * 8).toShort())
+        header.put("data".toByteArray(Charsets.US_ASCII))
+        header.putInt(-1)
+        return header.array()
     }
 
     private fun openResource(source: MediaSource): OpenResource? {
@@ -397,5 +519,12 @@ internal class CastMediaServer(
         private const val CLIENT_TIMEOUT_MS = 20_000
         private const val MAX_HEADER_LINE_LENGTH = 8 * 1024
         private const val BUFFER_SIZE = 64 * 1024
+        private const val AUDIO_WAV_MIME = "audio/wav"
+        private const val WAV_HEADER_SIZE = 44
+        private const val PCM_CHUNK_SIZE = 8 * 1024
+        private const val PCM_READ_TIMEOUT_MS = 2_000L
+        private const val FORMAT_WAIT_MS = 10_000L
+        private val CRLF = "\r\n".toByteArray(Charsets.US_ASCII)
+        private val END_CHUNK = "0\r\n\r\n".toByteArray(Charsets.US_ASCII)
     }
 }

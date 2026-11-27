@@ -59,6 +59,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -101,7 +102,12 @@ import com.ssilencce.core.model.lockscreen.LockScreenWallpaper
 import com.ssilencce.data.model.QueueSong
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.media.asReadableDuration
+import com.ssilencce.extensions.media.displayAlbumName
 import com.ssilencce.extensions.media.displayArtistName
+import com.ssilencce.extensions.media.displayTitle
+import com.ssilencce.extensions.media.nowPlayingAlbumName
+import com.ssilencce.extensions.media.nowPlayingArtistName
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.ui.screen.lyrics.LyricsUiState
 import com.ssilencce.ui.screen.lyrics.LyricsViewModel
 import com.ssilencce.ui.screen.player.PlayerGesturesController
@@ -495,7 +501,7 @@ private fun LockScreenControls(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = if (hasSong) song.title else stringResource(R.string.lock_screen_nothing_playing),
+            text = if (hasSong) song.nowPlayingTitle() else stringResource(R.string.lock_screen_nothing_playing),
             color = Color.White,
             fontSize = 23.sp,
             fontWeight = FontWeight.SemiBold,
@@ -506,7 +512,7 @@ private fun LockScreenControls(
         if (hasSong) {
             Spacer(Modifier.height(4.dp))
             Text(
-                text = song.displayArtistName(),
+                text = song.nowPlayingArtistName(),
                 color = muted,
                 fontSize = 15.sp,
                 maxLines = 1,
@@ -515,7 +521,7 @@ private fun LockScreenControls(
             )
             if (song.albumName.isNotBlank()) {
                 Text(
-                    text = song.albumName,
+                    text = song.nowPlayingAlbumName(),
                     color = muted.copy(alpha = .8f),
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -625,7 +631,7 @@ private fun LockScreenControls(
         if (showNextSong && nextSong.id >= 0 && nextSong.id != song.id) {
             Spacer(Modifier.height(10.dp))
             Text(
-                text = stringResource(R.string.lock_screen_next_song, nextSong.title),
+                text = stringResource(R.string.lock_screen_next_song, nextSong.displayTitle()),
                 color = muted,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -662,23 +668,37 @@ private fun LockScreenSeekBar(
             fontSize = 11.sp,
             modifier = Modifier.width(46.dp),
         )
-        Slider(
-            value = current,
-            onValueChange = { pendingSeek = it },
-            onValueChangeFinished = {
-                pendingSeek?.let { onSeekTo(it.toLong()) }
-                pendingSeek = null
-            },
-            valueRange = 0f..total.coerceAtLeast(1f),
-            enabled = total > 0f,
-            colors =
-                SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.White,
-                    inactiveTrackColor = Color.White.copy(alpha = .24f),
-                ),
-            modifier = Modifier.weight(1f),
-        )
+        Box(Modifier.weight(1f)) {
+            Slider(
+                value = current,
+                onValueChange = { pendingSeek = it },
+                onValueChangeFinished = {
+                    pendingSeek?.let { onSeekTo(it.toLong()) }
+                    pendingSeek = null
+                },
+                valueRange = 0f..total.coerceAtLeast(1f),
+                enabled = total > 0f,
+                colors =
+                    SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White,
+                        inactiveTrackColor = Color.White.copy(alpha = .24f),
+                    ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (pendingSeek != null) {
+                FilledIconButton(
+                    onClick = { pendingSeek = null },
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Black.copy(alpha = .72f), contentColor = Color.White),
+                    modifier = Modifier.align(Alignment.CenterStart).size(40.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close_24dp),
+                        contentDescription = stringResource(R.string.cancel_seek_target),
+                    )
+                }
+            }
+        }
         Text(
             text =
                 if (showRemaining) {
@@ -807,7 +827,7 @@ private fun LockScreenQueueRow(
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                song.title,
+                if (isCurrent) song.nowPlayingTitle() else song.displayTitle(),
                 color = if (isCurrent) Color.White else Color.White.copy(alpha = .9f),
                 fontSize = 14.sp,
                 fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
@@ -815,7 +835,7 @@ private fun LockScreenQueueRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                song.displayArtistName(),
+                if (isCurrent) song.nowPlayingArtistName() else song.displayArtistName(),
                 color = muted,
                 fontSize = 12.sp,
                 maxLines = 1,

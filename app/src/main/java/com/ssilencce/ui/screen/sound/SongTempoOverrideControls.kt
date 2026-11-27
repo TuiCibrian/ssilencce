@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ssilencce.R
+import com.ssilencce.core.model.equalizer.TempoFormat
 
 /**
  * "Apply to this song only" / "Reset song" controls shown below the global speed and pitch.
@@ -26,6 +27,7 @@ fun SongTempoOverrideControls(
     onApply: () -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    decimals: Int = TempoFormat.SIMPLE_DECIMALS,
 ) {
     val hasSong = !songTitle.isNullOrBlank()
     val hasOverride = overrideSpeed != null && overridePitch != null
@@ -50,14 +52,22 @@ fun SongTempoOverrideControls(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (hasOverride) {
+        if (overrideSpeed != null && overridePitch != null) {
             Text(
                 text =
-                    stringResource(
-                        R.string.song_tempo_override_active,
-                        overrideSpeed,
-                        overridePitch,
-                    ),
+                    if (decimals == TempoFormat.SIMPLE_DECIMALS) {
+                        stringResource(
+                            R.string.song_tempo_override_active,
+                            overrideSpeed,
+                            overridePitch,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.song_tempo_override_active_precise,
+                            TempoFormat.withSuffix(overrideSpeed, decimals),
+                            TempoFormat.withSuffix(overridePitch, decimals),
+                        )
+                    },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
             )

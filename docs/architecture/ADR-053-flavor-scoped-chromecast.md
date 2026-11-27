@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (2026-11-14; runtime verification pending)
+Accepted (2026-11-14; runtime verification pending). Partially superseded by ADR-069 for the
+opt-in decode-on-device PCM streaming mode.
 
 ## Context
 
@@ -46,15 +47,17 @@ single `:app` module with product flavors, so the integration must compile from 
 - `fdroid` stays GMS-free: no Cast classes, no Cast metadata, no `media3-cast`.
 - Cast playback runs through the receiver, so local DSP (EQ, ReplayGain, mono, A-B repeat,
   per-song tempo, crossfade) and the local fade/volume controllers do not apply while casting.
-  The Cast receiver also does not support shuffle mode through `RemoteCastPlayer`; the queue is
+  The opt-in decode-on-device mode from ADR-069 changes this for ReplayGain, balance and mono
+  only; EQ and tempo remain outside the streamed signal. The Cast receiver also does not support
+  shuffle mode through `RemoteCastPlayer`; the queue is
   played in its stored order. Repeat, seek, play/pause, next/previous, favorite, history and
   scrobbling continue to work because media ids, metadata and the media-session pipeline are
   unchanged.
 - The phone must stay reachable on the same LAN and the playback service must stay alive while
   casting (the foreground media service already covers this); no additional wakelock is taken.
-- "Decode on device" is intentionally not implemented: streaming processed PCM/WAV would need a
-  clock-synchronised live encoder and cannot be delivered through the receiver's pull-based HTTP
-  model reliably.
+- "Decode on device" was initially out of scope; ADR-069 now adds it as an opt-in mode for the
+  GMS flavors. It streams processed PCM/WAV from the embedded server rather than sending the
+  source file URL, and its receiver-side verification remains pending.
 - The server is tokenised and read-only, but it is an HTTP listener on the local network; the
   tokens are unguessable and expire when the session/server stops.
 
@@ -62,4 +65,5 @@ single `:app` module with product flavors, so the integration must compile from 
 
 - ADR-003 (flavors and source sets), ADR-011 (Media3 playback engine), ADR-052 (dual-player
   crossfade), ADR-054 (presentation-based screencast).
-- `openspec/changes/cast-chromecast/`, `openspec/changes/merge-cast-chromecast/`.
+- `openspec/changes/cast-chromecast/`, `openspec/changes/merge-cast-chromecast/`,
+  `openspec/changes/cast-decode-on-device/`.

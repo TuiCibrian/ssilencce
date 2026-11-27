@@ -133,7 +133,11 @@ import com.ssilencce.data.local.room.NamedQueueSummary
 import com.ssilencce.data.model.QueueSong
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.media.asReadableDuration
+import com.ssilencce.extensions.media.displayAlbumName
 import com.ssilencce.extensions.media.displayArtistName
+import com.ssilencce.extensions.media.displayTitle
+import com.ssilencce.extensions.media.nowPlayingArtistName
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.media.songCountStr
 import com.ssilencce.extensions.media.songInfo
 import com.ssilencce.extensions.media.songsDurationStr
@@ -358,7 +362,7 @@ fun QueueScreen(
         coroutineScope.launch {
             val result =
                 snackbarHostState.showSnackbar(
-                    message = context.getString(R.string.queue_song_removed, song.title),
+                    message = context.getString(R.string.queue_song_removed, song.displayTitle()),
                     actionLabel = context.getString(R.string.undo_action),
                     duration = SnackbarDuration.Short,
                 )
@@ -407,8 +411,8 @@ fun QueueScreen(
 
         if (playQueue.isNotEmpty()) {
             SmallHeader(
-                title = currentSong.title,
-                subtitle = currentSong.displayArtistName(),
+                title = currentSong.nowPlayingTitle(),
+                subtitle = currentSong.nowPlayingArtistName(),
                 imageModel = currentSong,
                 modifier =
                     Modifier
@@ -612,7 +616,7 @@ fun QueueScreen(
                                 queueSize = playQueue.size,
                                 queuePosition = position.current,
                                 isPlaying = isPlaying,
-                                nextTitle = nextSong.title.ifBlank { "\u2014" },
+                                nextTitle = nextSong.displayTitle().ifBlank { "\u2014" },
                                 durationText = queueDuration,
                                 queueLocked = queueLocked,
                                 shuffleMode = shuffleMode,
@@ -982,7 +986,7 @@ fun QueueScreen(
                                                         modifier = Modifier.fillMaxWidth(),
                                                     ) {
                                                         Text(
-                                                            text = song.title,
+                                                            text = if (isCurrentSong) song.nowPlayingTitle() else song.displayTitle(),
                                                             modifier = Modifier.weight(1f, fill = false),
                                                             fontSize = 14.5.sp,
                                                             fontWeight = if (isCurrentSong) FontWeight.SemiBold else FontWeight.Medium,
@@ -1012,7 +1016,7 @@ fun QueueScreen(
 
                                                     if (song.albumName.isNotBlank()) {
                                                         Text(
-                                                            text = song.albumName,
+                                                            text = song.displayAlbumName(),
                                                             fontSize = 12.5.sp,
                                                             color = AuroraQueueCaptionColor,
                                                             maxLines = 1,
@@ -1107,7 +1111,7 @@ fun QueueScreen(
                                                     modifier = Modifier.weight(1f),
                                                 ) {
                                                     Text(
-                                                        text = song.title,
+                                                        text = if (isCurrentSong) song.nowPlayingTitle() else song.displayTitle(),
                                                         style = MaterialTheme.typography.titleMedium,
                                                         overflow = TextOverflow.Ellipsis,
                                                         maxLines = 1,

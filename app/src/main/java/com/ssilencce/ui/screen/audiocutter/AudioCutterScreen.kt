@@ -1,8 +1,6 @@
 package com.ssilencce.ui.screen.audiocutter
 
-import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +61,7 @@ import com.ssilencce.data.local.audio.clip.AudioClipUnsupportedReason
 import com.ssilencce.data.local.audio.clip.ClipToneKind
 import com.ssilencce.extensions.media.asReadableDuration
 import com.ssilencce.ui.component.compose.CollapsibleAppBarScaffold
+import com.ssilencce.util.oem.WriteSettingsGuide
 import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
 
@@ -195,7 +194,7 @@ fun AudioCutterRoute(
             pendingToneName = null
             pendingToneRange = null
             if (kind != null && range != null && range.size == 2) {
-                if (Settings.System.canWrite(context)) {
+                if (WriteSettingsGuide.canWriteSettings(context)) {
                     viewModel.setAsTone(kind, range[0], range[1])
                 } else {
                     scope.launch {
@@ -207,16 +206,12 @@ fun AudioCutterRoute(
             }
         }
     val onSetTone: (ClipToneKind) -> Unit = { kind ->
-        if (Settings.System.canWrite(context)) {
+        if (WriteSettingsGuide.canWriteSettings(context)) {
             viewModel.setAsTone(kind, startMs, endMs)
         } else {
             pendingToneName = kind.name
             pendingToneRange = longArrayOf(startMs, endMs)
-            val intent =
-                Intent(
-                    Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null),
-                )
+            val intent = WriteSettingsGuide.writeSettingsIntent(context)
             runCatching { writeSettingsLauncher.launch(intent) }
                 .onFailure {
                     scope.launch {

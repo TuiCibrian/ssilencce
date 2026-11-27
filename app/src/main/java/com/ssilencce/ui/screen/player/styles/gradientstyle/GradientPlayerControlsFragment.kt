@@ -37,6 +37,7 @@ import com.ssilencce.core.model.player.tintTarget
 import com.ssilencce.data.model.Song
 import com.ssilencce.databinding.FragmentGradientPlayerPlaybackControlsBinding
 import com.ssilencce.extensions.isLandscape
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.ui.component.base.AbsPlayerControlsFragment
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_NEXT
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
@@ -154,7 +155,7 @@ class GradientPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragme
         nextSong: Song,
     ) {
         _binding?.let { nonNullBinding ->
-            nonNullBinding.title.text = currentSong.title
+            nonNullBinding.title.text = currentSong.nowPlayingTitle()
             nonNullBinding.text.text = getSongArtist(currentSong)
         }
     }

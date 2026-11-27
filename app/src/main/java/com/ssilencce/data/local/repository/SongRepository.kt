@@ -83,7 +83,12 @@ class RealSongRepository(
 ) : SongRepository {
     override fun songs(): List<Song> {
         val songs = songs(makeSongCursor(null, null))
-        val all = if (Preferences.extraFormatsScanEnabled) songs + filterGhostExtraSongs(extraFormatSongs()) else songs
+        val all =
+            if (Preferences.supplementaryLibraryScanEnabled) {
+                songs + filterGhostExtraSongs(extraFormatSongs())
+            } else {
+                songs
+            }
         return with(SongSortMode.AllSongs) { all.sorted() }
     }
 
@@ -104,7 +109,7 @@ class RealSongRepository(
                     selectionValues = Array(columns.size) { "%$query%" },
                 ),
             )
-        if (!Preferences.extraFormatsScanEnabled) return mediaSongs
+        if (!Preferences.supplementaryLibraryScanEnabled) return mediaSongs
         val extra =
             filterGhostExtraSongs(extraFormatSongs()).filter { song ->
                 song.title.contains(query, ignoreCase = true) ||
@@ -140,7 +145,7 @@ class RealSongRepository(
                 ?.takeIf { it.isNotBlank() }
                 ?.let { Array(searchColumns.size) { "%$it%" } }
         val extraGhost =
-            if (Preferences.extraFormatsScanEnabled) {
+            if (Preferences.supplementaryLibraryScanEnabled) {
                 val normalizedQuery = query?.takeIf { it.isNotBlank() }
                 ghostExtraFormatSongs().filter { song ->
                     normalizedQuery == null ||

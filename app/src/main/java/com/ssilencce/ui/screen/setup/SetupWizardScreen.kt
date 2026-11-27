@@ -17,6 +17,9 @@
 
 package com.ssilencce.ui.screen.setup
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ssilencce.R
+import com.ssilencce.data.local.SafVolume
 import java.io.File
 
 private enum class FolderPickerTarget {
@@ -89,9 +93,15 @@ fun SetupWizardScreen(
     onAddExclude: (String) -> Unit,
     onRemoveExclude: (String) -> Unit,
     onAutoRescanChange: (Boolean) -> Unit,
+    onAddSafVolume: (Uri) -> Unit,
+    onRemoveSafVolume: (String) -> Unit,
     onRescan: () -> Unit,
 ) {
     var pickerTarget by rememberSaveable { mutableStateOf<FolderPickerTarget?>(null) }
+    val storageLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+            if (uri != null) onAddSafVolume(uri)
+        }
 
     Column(
         modifier =
@@ -137,6 +147,15 @@ fun SetupWizardScreen(
                         onRemoveInclude = onRemoveInclude,
                         onAddExclude = { pickerTarget = FolderPickerTarget.Exclude },
                         onRemoveExclude = onRemoveExclude,
+                    )
+                }
+
+                state.step == SetupWizardStep.StorageAccess -> {
+                    StorageAccessStep(
+                        volumes = state.safVolumes,
+                        failed = state.safError,
+                        onAdd = { storageLauncher.launch(null) },
+                        onRemove = onRemoveSafVolume,
                     )
                 }
 
@@ -352,6 +371,125 @@ private fun FoldersStep(
             onAdd = onAddExclude,
             onRemove = onRemoveExclude,
         )
+        NoteCard(
+            title = stringResource(R.string.setup_wizard_folder_tips_title),
+            text = stringResource(R.string.setup_wizard_folder_tips_summary),
+        )
+    }
+}
+
+@Composable
+private fun StorageAccessStep(
+    volumes: List<SafVolume>,
+    failed: Boolean,
+    onAdd: () -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    StepColumn {
+        Text(
+            text = stringResource(R.string.setup_wizard_storage_intro),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (failed) {
+            Text(
+                text = stringResource(R.string.setup_wizard_storage_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Text(
+            text = stringResource(R.string.setup_wizard_storage_granted_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        if (volumes.isEmpty()) {
+            Text(
+                text = stringResource(R.string.setup_wizard_storage_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column {
+                    volumes.forEachIndexed { index, volume ->
+                        SafVolumeRow(
+                            volume = volume,
+                            onRemove = { onRemove(volume.uri) },
+                        )
+                        if (index != volumes.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(start = 52.dp))
+                        }
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = onAdd) {
+            Icon(
+                painter = painterResource(R.drawable.ic_sd_card_24dp),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.setup_wizard_storage_add))
+        }
+        NoteCard(
+            title = stringResource(R.string.setup_wizard_storage_usually_needed_title),
+            text = stringResource(R.string.setup_wizard_storage_usually_needed_summary),
+        )
+        NoteCard(
+            title = stringResource(R.string.setup_wizard_storage_access_tip_title),
+            text = stringResource(R.string.setup_wizard_storage_access_tip_summary),
+        )
+    }
+}
+
+@Composable
+private fun SafVolumeRow(
+    volume: SafVolume,
+    onRemove: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_sd_card_24dp),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
+        ) {
+            Text(
+                text = volume.name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = volume.uri,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onRemove) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close_24dp),
+                contentDescription = stringResource(R.string.setup_wizard_remove_storage, volume.name),
+            )
+        }
     }
 }
 
@@ -614,6 +752,15 @@ private fun FinishStep(
                     value = state.excludeFolders.size.toString(),
                 )
                 SummaryRow(
+                    label = stringResource(R.string.setup_wizard_summary_storage),
+                    value =
+                        if (state.safVolumes.isEmpty()) {
+                            stringResource(R.string.setup_wizard_storage_none)
+                        } else {
+                            state.safVolumes.size.toString()
+                        },
+                )
+                SummaryRow(
                     label = stringResource(R.string.setup_wizard_auto_rescan_title),
                     value =
                         stringResource(
@@ -852,6 +999,7 @@ private fun SetupWizardStep.titleRes(): Int =
     when (this) {
         SetupWizardStep.Welcome -> R.string.setup_wizard_step_welcome
         SetupWizardStep.Folders -> R.string.setup_wizard_step_folders
+        SetupWizardStep.StorageAccess -> R.string.setup_wizard_step_storage
         SetupWizardStep.Scanning -> R.string.setup_wizard_step_scanning
         SetupWizardStep.Finish -> R.string.setup_wizard_step_finish
     }

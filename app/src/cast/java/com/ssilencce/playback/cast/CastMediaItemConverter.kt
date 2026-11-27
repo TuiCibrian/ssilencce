@@ -18,6 +18,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.google.android.gms.cast.MediaQueueItem
 import com.ssilencce.coil.CoverProvider
+import com.ssilencce.util.Preferences
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -67,13 +68,32 @@ internal class CastMediaItemConverter(
 
     private fun MediaItem.toRemoteMediaItem(server: CastMediaServer): MediaItem? {
         val configuration = localConfiguration ?: return null
-        val mimeType = normalizeMimeType(configuration.mimeType ?: resolveMimeType(configuration.uri))
-        val audioPath = server.registerAudio(configuration.uri, mimeType) ?: return null
-        val audioUrl = server.urlFor(audioPath) ?: return null
         val artworkUrl =
             mediaMetadata.artworkUri?.let { artworkUri ->
                 server.registerArtwork(artworkUri)?.let { path -> server.urlFor(path) }
             }
+        if (Preferences.castDecodeOnDevice && CastDecodeRegistry.isCaptureSupported) {
+            val decodedUrl =
+                mediaId
+                    .takeIf { it.isNotEmpty() && it != MediaItem.DEFAULT_MEDIA_ID }
+                    ?.let { server.registerDecodedAudio(it) }
+                    ?.let { path -> server.urlFor(path) }
+            if (decodedUrl != null) {
+                return buildUpon()
+                    .setUri(decodedUrl)
+                    .setMimeType(MimeTypes.AUDIO_WAV)
+                    .setMediaMetadata(
+                        mediaMetadata
+                            .buildUpon()
+                            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                            .setArtworkUri(artworkUrl?.let(Uri::parse))
+                            .build(),
+                    ).build()
+            }
+        }
+        val mimeType = normalizeMimeType(configuration.mimeType ?: resolveMimeType(configuration.uri))
+        val audioPath = server.registerAudio(configuration.uri, mimeType) ?: return null
+        val audioUrl = server.urlFor(audioPath) ?: return null
         return buildUpon()
             .setUri(audioUrl)
             .setMimeType(mimeType)

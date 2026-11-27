@@ -40,6 +40,7 @@ import com.ssilencce.playback.Playback
 import com.ssilencce.playback.RepeatPolicy
 import com.ssilencce.util.GhostMode
 import com.ssilencce.util.Preferences
+import com.ssilencce.util.TagWebsiteFilter
 
 /**
  * Media3 notification provider that renders the user-configured button layout.
@@ -70,14 +71,18 @@ class SsilencceMediaNotificationProvider(
         if (ghostPlayback) {
             appContext.getString(R.string.ghost_hidden_track)
         } else {
-            super.getNotificationContentTitle(metadata) ?: ""
+            val title = super.getNotificationContentTitle(metadata) ?: ""
+            val visibleTitle = title.toString()
+            TagWebsiteFilter.forNowPlaying(visibleTitle)?.takeIf { it != visibleTitle } ?: title
         }
 
     override fun getNotificationContentText(metadata: MediaMetadata): CharSequence =
         if (ghostPlayback) {
             appContext.getString(R.string.ghost_mode_title)
         } else {
-            super.getNotificationContentText(metadata) ?: ""
+            val text = super.getNotificationContentText(metadata) ?: ""
+            val visibleText = text.toString()
+            TagWebsiteFilter.forNowPlaying(visibleText)?.takeIf { it != visibleText } ?: text
         }
 
     override fun getMediaButtons(

@@ -35,11 +35,14 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +65,9 @@ import androidx.compose.ui.unit.dp
 import com.ssilencce.R
 import com.ssilencce.core.model.audiodevice.AudioDevice
 import com.ssilencce.core.model.audiodevice.BitPerfectState
+import com.ssilencce.core.model.equalizer.TempoFormat
 import com.ssilencce.extensions.hasR
+import com.ssilencce.ui.component.compose.BalanceWarningCard
 import com.ssilencce.ui.component.compose.BottomSheetDialogSurface
 import com.ssilencce.ui.component.compose.IconifiedSliderTrack
 import com.ssilencce.ui.component.compose.ShapedText
@@ -70,6 +75,7 @@ import com.ssilencce.ui.component.compose.TitledCard
 import com.ssilencce.ui.screen.equalizer.EqualizerViewModel
 import com.ssilencce.ui.screen.player.PlayerViewModel
 import com.ssilencce.ui.theme.SliderTokens
+import com.ssilencce.util.Preferences
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -106,6 +112,11 @@ fun SoundSettingsSheet(
     var centerBalance by remember(balance.center) { mutableFloatStateOf(balance.center) }
     var tempoSpeed by remember(tempo.speed) { mutableFloatStateOf(tempo.speed) }
     var tempoPitch by remember(tempo.actualPitch) { mutableFloatStateOf(tempo.actualPitch) }
+    var advancedTempo by remember { mutableStateOf(Preferences.advancedTempoMode) }
+    var balanceWarningDismissed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(balance.isCentered) {
+        if (balance.isCentered) balanceWarningDismissed = false
+    }
 
     BottomSheetDialogSurface {
         Column(
@@ -247,6 +258,14 @@ fun SoundSettingsSheet(
                                                 style = MaterialTheme.typography.bodySmall,
                                             )
                                         }
+
+                                        if (!balance.isCentered && !balanceWarningDismissed) {
+                                            BalanceWarningCard(
+                                                center = balance.center,
+                                                onReset = { viewModel.setBalance(0f) },
+                                                onDismiss = { balanceWarningDismissed = true },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -315,7 +334,14 @@ fun SoundSettingsSheet(
                                             hapticFeedback.performHapticFeedback(
                                                 HapticFeedbackType.SegmentFrequentTick,
                                             )
-                                            viewModel.setTempo(speed = tempoSpeed)
+                                            viewModel.setTempo(
+                                                speed =
+                                                    if (advancedTempo) {
+                                                        TempoFormat.round(tempoSpeed, TempoFormat.ADVANCED_DECIMALS)
+                                                    } else {
+                                                        tempoSpeed
+                                                    },
+                                            )
                                         },
                                         track = { sliderState ->
                                             IconifiedSliderTrack(
@@ -327,9 +353,22 @@ fun SoundSettingsSheet(
                                         modifier = Modifier.weight(1f),
                                     )
 
-                                    SoundSettingsValueText(
-                                        text = "%.2fx".format(Locale.US, tempoSpeed),
-                                        modifier = Modifier.widthIn(min = 48.dp),
+                                    if (!advancedTempo) {
+                                        SoundSettingsValueText(
+                                            text = "%.2fx".format(Locale.US, tempoSpeed),
+                                            modifier = Modifier.widthIn(min = 48.dp),
+                                        )
+                                    }
+                                }
+
+                                if (advancedTempo) {
+                                    AdvancedTempoControls(
+                                        speed = tempoSpeed,
+                                        speedRange = tempo.speedRange,
+                                        onSpeedCommitted = { speed ->
+                                            tempoSpeed = speed
+                                            viewModel.setTempo(speed = speed)
+                                        },
                                     )
                                 }
 
@@ -466,10 +505,26 @@ fun SoundSettingsSheet(
                                     }
                                 }
 
+                                LabeledSwitch(
+                                    checked = advancedTempo,
+                                    title = stringResource(R.string.tempo_advanced_mode_title),
+                                    description = stringResource(R.string.tempo_advanced_mode_summary),
+                                    onStateChange = { checked ->
+                                        advancedTempo = checked
+                                        Preferences.advancedTempoMode = checked
+                                    },
+                                )
+
                                 SongTempoOverrideControls(
                                     songTitle = currentSong.takeIf { it.id != -1L }?.title,
                                     overrideSpeed = songPlaybackParams?.speed,
                                     overridePitch = songPlaybackParams?.pitch,
+                                    decimals =
+                                        if (advancedTempo) {
+                                            TempoFormat.ADVANCED_DECIMALS
+                                        } else {
+                                            TempoFormat.SIMPLE_DECIMALS
+                                        },
                                     onApply = {
                                         hapticFeedback.performHapticFeedback(
                                             HapticFeedbackType.Confirm,

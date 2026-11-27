@@ -69,6 +69,9 @@ import com.ssilencce.core.model.shuffle.ShuffleModeState
 import com.ssilencce.core.model.theme.NowPlayingScreen
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.media.asReadableDuration
+import com.ssilencce.extensions.media.displayArtistName
+import com.ssilencce.extensions.media.nowPlayingAlbumName
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.observeKeyAsState
 import com.ssilencce.ui.component.compose.QuickAccessRow
 import com.ssilencce.ui.component.compose.aurora.rememberAuroraMotionScale
@@ -167,7 +170,7 @@ internal fun AuroraPlayerScreen(
         val metadata: @Composable () -> Unit = {
             val align = if (style == NowPlayingScreen.Plain || peek) TextAlign.Start else TextAlign.Center
             Text(
-                song.title,
+                song.nowPlayingTitle(),
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp)
@@ -180,8 +183,8 @@ internal fun AuroraPlayerScreen(
                 textAlign = align,
             )
             Text(artistName(song).toString(), Modifier.fillMaxWidth().padding(top = 4.dp).then(if (marquee) Modifier.basicMarquee() else Modifier), fontSize = 15.sp, color = AuroraDesign.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
-            if (displayAlbumTitle && song.albumName.isNotBlank()) {
-                Text(song.albumName, Modifier.fillMaxWidth().padding(top = 3.dp).then(if (marquee) Modifier.basicMarquee() else Modifier), fontSize = 13.5.sp, color = AuroraDesign.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
+            if (displayAlbumTitle && song.nowPlayingAlbumName().isNotBlank()) {
+                Text(song.nowPlayingAlbumName(), Modifier.fillMaxWidth().padding(top = 3.dp).then(if (marquee) Modifier.basicMarquee() else Modifier), fontSize = 13.5.sp, color = AuroraDesign.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
             }
         }
         val header: @Composable () -> Unit = {
@@ -657,6 +660,10 @@ private fun PlayerProgress(
                                 viewModel.seekTo(slider.value.toLong())
                                 seek = null
                             }
+
+                            override fun onSeekCancelled(slider: MusicSlider) {
+                                seek = null
+                            }
                         },
                     )
                 }
@@ -710,6 +717,18 @@ private fun PlayerProgress(
                             .clearAndSetSemantics { }
                             .clickable(interactionSource = noInteraction, indication = null, onClick = {}),
                     )
+                }
+                if (seek != null) {
+                    FilledIconButton(
+                        onClick = { seek = null },
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Black.copy(alpha = .72f), contentColor = Color.White),
+                        modifier = Modifier.align(Alignment.CenterStart).size(40.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close_24dp),
+                            contentDescription = stringResource(R.string.cancel_seek_target),
+                        )
+                    }
                 }
             }
         }

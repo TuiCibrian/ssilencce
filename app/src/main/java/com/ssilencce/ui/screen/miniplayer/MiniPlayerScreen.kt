@@ -19,6 +19,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -290,19 +291,33 @@ private fun SeekBar(
             ?: if (duration > 0L) (state.positionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val seekDescription = stringResource(R.string.mini_player_seek_position)
     Column {
-        Slider(
-            value = fraction,
-            onValueChange = { dragFraction = it },
-            onValueChangeFinished = {
-                dragFraction?.let { onSeek((it * duration).toLong()) }
-                dragFraction = null
-            },
-            enabled = duration > 0L,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = seekDescription },
-        )
+        Box(Modifier.fillMaxWidth()) {
+            Slider(
+                value = fraction,
+                onValueChange = { dragFraction = it },
+                onValueChangeFinished = {
+                    dragFraction?.let { onSeek((it * duration).toLong()) }
+                    dragFraction = null
+                },
+                enabled = duration > 0L,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = seekDescription },
+            )
+            if (dragFraction != null) {
+                FilledIconButton(
+                    onClick = { dragFraction = null },
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                    modifier = Modifier.align(Alignment.CenterStart).size(40.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close_24dp),
+                        contentDescription = stringResource(R.string.cancel_seek_target),
+                    )
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

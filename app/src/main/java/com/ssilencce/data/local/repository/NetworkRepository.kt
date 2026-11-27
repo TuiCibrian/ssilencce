@@ -33,6 +33,7 @@ import com.ssilencce.data.remote.musicbrainz.MusicBrainzService
 import com.ssilencce.data.remote.musicbrainz.model.MusicBrainzRecording
 import com.ssilencce.data.remote.musicbrainz.model.MusicBrainzSearchResponse
 import com.ssilencce.extensions.media.displayArtistName
+import com.ssilencce.extensions.media.resolvedArtistName
 import com.ssilencce.util.CryptoUtil
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.statement.bodyAsText
@@ -358,7 +359,7 @@ class NetworkRepositoryImpl(
         try {
             val response =
                 lastFmService.scrobble(
-                    artist = song.displayArtistName(),
+                    artist = song.resolvedArtistName().displayArtistName(applyWebsiteFilter = false),
                     track = song.title,
                     album = song.albumName,
                     timestamp = timestamp,
@@ -401,7 +402,7 @@ class NetworkRepositoryImpl(
         try {
             val response =
                 lastFmService.updateNowPlaying(
-                    artist = song.displayArtistName(),
+                    artist = song.resolvedArtistName().displayArtistName(applyWebsiteFilter = false),
                     track = song.title,
                     sk = sessionInfo.key,
                 )
@@ -571,7 +572,7 @@ class NetworkRepositoryImpl(
                                 listenedAt = timestamp,
                                 trackMetadata =
                                     ListenBrainzTrackMetadata(
-                                        artistName = song.displayArtistName(),
+                                        artistName = song.resolvedArtistName().displayArtistName(applyWebsiteFilter = false),
                                         trackName = song.title,
                                         releaseName = song.albumName,
                                         additionalInfo = additionalInfo,
@@ -614,7 +615,7 @@ class NetworkRepositoryImpl(
                             ListenBrainzListen(
                                 trackMetadata =
                                     ListenBrainzTrackMetadata(
-                                        artistName = song.displayArtistName(),
+                                        artistName = song.resolvedArtistName().displayArtistName(applyWebsiteFilter = false),
                                         trackName = song.title,
                                         releaseName = song.albumName,
                                         additionalInfo = additionalInfo,

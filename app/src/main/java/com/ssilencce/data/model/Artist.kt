@@ -90,8 +90,11 @@ data class Artist(
         const val VARIOUS_ARTISTS_ID: Long = -2
 
         private const val ALBUM_ARTIST_FALLBACK_ID_OFFSET = 10_000_000_000L
+        private const val SYNTHETIC_ID_RANGE = 0x1_0000_0000L
 
         fun albumArtistFallbackId(name: String): Long = ALBUM_ARTIST_FALLBACK_ID_OFFSET + ComposerNamePolicy.stableId(name)
+
+        fun isAlbumArtistFallbackId(id: Long): Boolean = id in ALBUM_ARTIST_FALLBACK_ID_OFFSET until (ALBUM_ARTIST_FALLBACK_ID_OFFSET + SYNTHETIC_ID_RANGE)
 
         val empty = Artist(-1, arrayListOf(), false)
     }

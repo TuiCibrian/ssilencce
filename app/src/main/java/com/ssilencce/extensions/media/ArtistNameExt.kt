@@ -3,6 +3,7 @@ package com.ssilencce.extensions.media
 import android.content.Context
 import com.ssilencce.R
 import com.ssilencce.data.model.Artist
+import com.ssilencce.util.TagWebsiteFilter
 import org.koin.core.context.GlobalContext
 import java.util.regex.Pattern
 
@@ -21,13 +22,15 @@ fun String.extractMainArtistName(): String {
     return this
 }
 
-fun String.displayArtistName(): String {
+fun String.displayArtistName(applyWebsiteFilter: Boolean = true): String {
     val context = GlobalContext.get().get<Context>()
-    return when {
-        isArtistNameUnknown() -> context.getString(R.string.unknown_artist)
-        isVariousArtists() -> context.getString(R.string.various_artists)
-        else -> this
-    }
+    val resolved =
+        when {
+            isArtistNameUnknown() -> context.getString(R.string.unknown_artist)
+            isVariousArtists() -> context.getString(R.string.various_artists)
+            else -> this
+        }
+    return if (applyWebsiteFilter) TagWebsiteFilter.forEverywhere(resolved) ?: resolved else resolved
 }
 
 internal fun String?.isVariousArtists(): Boolean {

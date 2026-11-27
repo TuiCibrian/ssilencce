@@ -31,6 +31,7 @@ import com.ssilencce.ui.screen.other.ShuffleModeFragment
 import com.ssilencce.ui.screen.player.SeekToDialogFragment
 import com.ssilencce.ui.theme.SsilencceTheme
 import com.ssilencce.util.Preferences
+import com.ssilencce.util.TagWebsiteFilter
 
 class AuroraPlayerFragment : AbsPlayerFragment(R.layout.fragment_ribbon_player) {
     private var favorite by mutableStateOf(false)
@@ -62,7 +63,10 @@ class AuroraPlayerFragment : AbsPlayerFragment(R.layout.fragment_ribbon_player) 
                     lyricsVisible = lyricsVisible,
                     shown = shown && !(activity as MainActivity).isAuroraOverlayVisible,
                     navigationHeight = with(LocalDensity.current) { (activity as MainActivity).navigationHeight.toDp() },
-                    artistName = { song -> if (Preferences.preferAlbumArtistName) song.albumArtistName().displayArtistName() else song.displayArtistName() },
+                    artistName = { song ->
+                        val name = if (Preferences.preferAlbumArtistName) song.albumArtistName().displayArtistName() else song.displayArtistName()
+                        TagWebsiteFilter.forNowPlaying(name) ?: name
+                    },
                     nextSongInfo = ::getNextSongInfo,
                     onAction = { onQuickActionEvent(it) },
                     onQuickAccess = { onQuickAccessAction(it) },

@@ -560,7 +560,9 @@ class RealRepository(
                 .splitIntoAlbums(songs)
                 .filter { it.songCount >= Preferences.minimumSongCountForAlbum }
         val artists = artistRepository.artistsForSongs(songs)
-        return GenreContent(songs, albums, artists)
+        val albumArtists = artistRepository.albumArtistsForSongs(songs)
+        val composers = artistRepository.composersForSongs(songs)
+        return GenreContent(songs, albums, artists, albumArtists, composers)
     }
 
     override fun songByGenre(genreId: Long): Song = genreRepository.song(genreId)

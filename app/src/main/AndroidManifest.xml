@@ -18,6 +18,9 @@
         android:name="android.permission.READ_MEDIA_AUDIO"
         android:minSdkVersion="33"/>
     <uses-permission
+        android:name="android.permission.READ_MEDIA_VIDEO"
+        android:minSdkVersion="33"/>
+    <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32"/>
     <uses-permission
@@ -316,10 +319,15 @@
                 android:resource="@xml/provider_paths"/>
         </provider>
 
+        <!-- Exported, read-only cover-art endpoint for Android Auto/AAOS and other external
+             clients. It only serves image bytes by opaque entity id or one-way token: no file
+             paths, no raw tag names, no metadata, no query results and no write access. Privacy
+             toggles (Disable album art, Ghost mode) are enforced inside the provider. -->
         <provider
             android:name=".coil.CoverProvider"
             android:authorities="${applicationId}.cover"
-            android:exported="true" />
+            android:exported="true"
+            android:grantUriPermissions="false" />
 
         <meta-data
             android:name="android.max_aspect"

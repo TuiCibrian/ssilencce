@@ -28,6 +28,8 @@ import androidx.recyclerview.widget.GridLayoutManager
 import com.ssilencce.R
 import com.ssilencce.core.model.ComposerNamePolicy
 import com.ssilencce.core.model.GridViewType
+import com.ssilencce.core.model.TagSplitField
+import com.ssilencce.core.model.TagSplitPolicy
 import com.ssilencce.core.model.sort.SortKey
 import com.ssilencce.core.sort.AlbumSortMode
 import com.ssilencce.core.sort.SongSortMode
@@ -94,8 +96,18 @@ class AlbumListFragment :
     private fun applyQuickSearch() {
         val filteredByComposer =
             selectedComposerKey?.let { composerKey ->
+                val settings = Preferences.tagSplitSettings
+                val splitComposers = settings.isEnabled(TagSplitField.Composer)
                 allAlbums.filter { album ->
-                    album.songs.any { ComposerNamePolicy.key(it.composerName) == composerKey }
+                    album.songs.any { song ->
+                        val names =
+                            if (splitComposers) {
+                                TagSplitPolicy.split(song.composerName, settings)
+                            } else {
+                                listOfNotNull(song.composerName)
+                            }
+                        names.any { ComposerNamePolicy.key(it) == composerKey }
+                    }
                 }
             } ?: allAlbums
         adapter?.dataSet =
@@ -109,11 +121,19 @@ class AlbumListFragment :
     }
 
     private fun updateComposerNames() {
+        val settings = Preferences.tagSplitSettings
+        val splitComposers = settings.isEnabled(TagSplitField.Composer)
         composerNames =
             allAlbums
                 .asSequence()
                 .flatMap { it.songs.asSequence() }
-                .mapNotNull { ComposerNamePolicy.normalize(it.composerName) }
+                .flatMap { song ->
+                    if (splitComposers) {
+                        TagSplitPolicy.split(song.composerName, settings).asSequence()
+                    } else {
+                        song.composerName?.let { sequenceOf(it) } ?: emptySequence()
+                    }
+                }.mapNotNull { ComposerNamePolicy.normalize(it) }
                 .distinctBy { ComposerNamePolicy.key(it) }
                 .toList()
                 .sortedByName { it }

@@ -40,6 +40,7 @@ open class MediaEntryViewHolder(
     val imageText: TextView? = itemView.findViewById(R.id.image_text)
     val title: TextView? = itemView.findViewById(R.id.title)
     val text: TextView? = itemView.findViewById(R.id.text)
+    val textExtra: TextView? = itemView.findViewById(R.id.text_extra)
     val time: TextView? = itemView.findViewById(R.id.time)
     val dragView: View? = itemView.findViewById(R.id.drag_view)
     val paletteColorContainer: View? = itemView.findViewById(R.id.palette_color_container)

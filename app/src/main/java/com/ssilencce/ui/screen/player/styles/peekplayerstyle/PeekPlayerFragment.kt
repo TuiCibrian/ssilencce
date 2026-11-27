@@ -33,6 +33,7 @@ import com.ssilencce.core.model.theme.NowPlayingScreen
 import com.ssilencce.databinding.FragmentPeekPlayerBinding
 import com.ssilencce.extensions.getOnBackPressedDispatcher
 import com.ssilencce.extensions.launchAndRepeatWithViewLifecycle
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.whichFragment
 import com.ssilencce.ui.component.base.AbsPlayerControlsFragment
 import com.ssilencce.ui.component.base.AbsPlayerFragment
@@ -79,7 +80,7 @@ class PeekPlayerFragment : AbsPlayerFragment(R.layout.fragment_peek_player) {
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
             playerViewModel.currentSongFlow.collect { currentSong ->
                 _binding?.let { nonNullBinding ->
-                    nonNullBinding.title.text = currentSong.title
+                    nonNullBinding.title.text = currentSong.nowPlayingTitle()
                     nonNullBinding.text.text = getSongArtist(currentSong)
                 }
             }

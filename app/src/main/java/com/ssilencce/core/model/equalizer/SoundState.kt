@@ -28,7 +28,13 @@ data class BalanceState(
     val left = (1f - center).coerceIn(0f, 1f)
     val right = (1f + center).coerceIn(0f, 1f)
 
+    /** True when the balance is close enough to the center to be inaudible as a channel skew. */
+    val isCentered: Boolean
+        get() = kotlin.math.abs(center) < CENTER_TOLERANCE
+
     companion object {
+        private const val CENTER_TOLERANCE = 0.01f
+
         val Unspecified = BalanceState(0f, -1f..1f)
     }
 }

@@ -740,7 +740,8 @@ data class EditTarget(
                 type = Type.Album,
                 name = album.name,
                 id = album.id,
-                artworkId = album.id,
+                // Merged albums use a synthetic id; MediaStore artwork is stored per physical album.
+                artworkId = album.safeGetFirstSong().albumId,
                 contents = album.songs.map { Content(it.id, it.uri, it.data) },
             )
 

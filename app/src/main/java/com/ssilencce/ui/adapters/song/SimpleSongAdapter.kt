@@ -25,6 +25,7 @@ import com.ssilencce.core.sort.SongSortMode
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.media.asReadableDuration
 import com.ssilencce.extensions.media.asReadableTrackNumber
+import com.ssilencce.extensions.media.displayAlbumName
 import com.ssilencce.extensions.media.displayArtistName
 import com.ssilencce.extensions.utilities.buildInfoString
 import com.ssilencce.ui.ISongCallback
@@ -56,7 +57,7 @@ class SimpleSongAdapter(
         appendListDateModified(
             when (sortMode?.selectedKey) {
                 SortKey.Album -> {
-                    buildInfoString(getTrackNumberString(song), song.albumName)
+                    buildInfoString(getTrackNumberString(song), song.displayAlbumName())
                 }
 
                 SortKey.Track -> {

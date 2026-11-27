@@ -405,6 +405,18 @@ class PersistentStorage(
         }
     }
 
+    /**
+     * Writes the current snapshot immediately instead of waiting for the debounced save. Used
+     * when a user closes playback from the notification and the started service may stop right
+     * after, so queue/position do not depend on a debounce that might not get to run.
+     */
+    fun persistStateNow() {
+        if (finished || restorationState == RestorationState.Restoring) return
+        saveJob?.cancel()
+        saveJob = null
+        persistCurrentState(savePlaylist = true)
+    }
+
     fun finish() {
         if (finished) return
         saveJob?.cancel()

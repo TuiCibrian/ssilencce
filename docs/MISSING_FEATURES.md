@@ -15,9 +15,6 @@ described. Items in the appendix are not applicable to an open-source app.
 
 ## 1. Playback
 
-- **Previous-button behavior** — implemented as restart-after-5-seconds / always-previous and
-  applied to UI, notification and headset; the dedicated Next/Previous-override-to-FF/Rewind
-  mapping remains missing.
 - **Session survival beyond force-stop** — ssilencce now opts into restoring an active session after a system service/process restart; Android force-stop and an OS kill that never restarts the service remain outside app control.
 - **Extra format playback (APE, WMA)** — AIFF/AIFC, DSF and DSDIFF (DFF) now play through custom Media3 extractors, with an opt-in supplementary indexer for files MediaStore misses and container/codec/decoder/bit-depth rows in song info. APE and WMA still do not play: the packaged Jellyfin FFmpeg 1.9.0+1 build enables only flac/alac/pcm_mulaw/pcm_alaw/mp3/aac/ac3/eac3/dca/mlp/truehd (verified: no `ff_ape_decoder`/`ff_wmav1_decoder`/`ff_wmav2_decoder`/`ff_wmapro_decoder` symbols), and Media3's JNI bridge does not pass the `bit_rate`/`block_align`/`bits_per_coded_sample` those decoders need. `.ape` is therefore not indexed either. Still missing vs Musicolet: system-decoder switch and multi-threaded decode.
 
@@ -32,25 +29,20 @@ No remaining feature gaps.
 ## 4. Equalizer & sound
 
 - **Surround sound** effect — the existing Android `Virtualizer` effect already provides stereo widening; no separate surround switch is needed.
-- **Channel-balance warning** — headroom handling is implemented; the balance warning is not.
 
 ## 5. Library & browsing
 
-- **Sub-categorization** - albums by artist/album-artist, artists by albums, and genre album-artist/composer subcategories; album composer filtering and genre Songs/Albums/Artists subcategories are available.
-- **Album-merge strategy** — user-configurable fields that decide album equality.
-- **Multi-artist / multi-album-artist / multi-composer / multi-genre tags** with custom separators (PRO).
-- **Third-line list info** — date modified and other extra fields only append to the existing secondary text; compact album/artist song rows and Home song suggestions have no secondary text view, and a configurable multi-field list picker is not available.
+No remaining feature gaps.
 
 ## 6. Scanning & folder management
 
-- **Welcome/setup wizard** — ssilencce now has a first-run wizard with folder include/exclude, a main music folder and rescan; SAF per-volume access and in-wizard tutorials remain missing.
-- **Scan options** — scanning video files as audio remains missing. Hidden-folder and `.nomedia` options are not offered because the MediaStore-based scanner cannot override Android's media index (documented in the wizard).
-- **Rescan controls** — force rescan and auto rescan on media mount are implemented; scan on app start, scanner choice (Musicolet vs System) and auto rescan on unmount remain missing.
+- **Welcome/setup wizard** — implemented: folder include/exclude, main music folder, rescan, a skippable SAF per-volume Storage access step (persisted tree URIs) and in-wizard tips.
+- **Scan options** — video files can be scanned as audio (opt-in) and a Full file scan option covers audio files MediaStore missed. Hidden-folder and `.nomedia` overrides are still not offered because the MediaStore-based scanner cannot override Android's media index (documented in the wizard).
+- **Rescan controls** — force rescan, scan on app start, auto rescan on media mount and unmount are implemented. A Musicolet-vs-system scanner choice is not offered; the opt-in Full file scan covers the practical gap on top of the system scanner.
 
 ## 7. Tags, lyrics & album art
 
 - **Multi-song (batch) tag editing** across all fields and formats (ssilencce has a multi-select text-field and cover batch editor with Keep/Set/Clear, per-file values, per-field read-back, in-place backup/restore and session undo; the album/artist single-entity actions route to the same editor; the full runtime format matrix across ID3v1/v2, MP4, FLAC/Vorbis, OGG/Opus, WAV, AIFF, WMA, DFF and DSF remains unproven).
-- **Hide website info from tags** (current song / everywhere).
 
 ## 8. File operations
 
@@ -58,7 +50,7 @@ No remaining feature gaps.
 
 ## 9. Now Playing screen
 
-- **Seekbar helper buttons** — cancel seeking.
+No remaining feature gaps.
 
 ## 10. Quick access
 
@@ -66,18 +58,28 @@ No remaining feature gaps.
 
 ## 11. Notifications
 
-- Android 13 and later may ignore custom notification layouts and show the system media
-  controls instead; the custom styles apply only where the platform honors custom media
-  RemoteViews.
+- The Classic style is rendered by the app as a plain custom-view notification (no `MediaStyle`)
+  and is therefore honored on Android 13 and later, including HyperOS/POCO. The opt-in Small /
+  Big simple / Big with upcoming songs styles still depend on the platform honoring custom media
+  RemoteViews, so Android 13+ may show the system media controls for those styles. The Classic
+  activity-open Close path is fixed in source (foreground/started state stopped, notification
+  removed, paused queue persisted) but remains pending runtime verification; the fixed-APK retest
+  was blocked by host emulator crashes, while the pre-fix APK verified the layout, favorite,
+  paused-progress and swipe-away Close behavior. Android retains a bound paused service object
+  because it cannot destroy a service that an activity still binds; the notification and
+  foreground/started state are removed, and the next explicit play restores the notification.
 
 ## 12. Cast & Screencast (PRO)
 
-- **Chromecast** — implemented in the `github`/`playstore` flavors (see `docs/FEATURES.md` §8); `fdroid` stays GMS-free and has no Cast support. Still missing vs Musicolet: the **decode-on-device** option (streaming the processed PCM/WAV signal) and the companion "cast plugin" app.
+- **Chromecast** — implemented in the `github`/`playstore` flavors (see `docs/FEATURES.md` §8); `fdroid` stays GMS-free and has no Cast support. The opt-in **decode-on-device** option is implemented with processed PCM/WAV streaming (ReplayGain, balance and mono applied; the equalizer and playback speed are not streamed). No Cast receiver was available in the run-2 QA host, so receiver playback, seek/reconnect and long-session memory remain unverified. Still missing vs Musicolet: the companion "cast plugin" app.
 - **Screencast** — implemented for external presentation displays (HDMI, Miracast/wireless display, Chromecast-as-display routes exposed by the OS): the Now Playing screen is shown with `android.app.Presentation` without mirroring, and audio stays in the local playback pipeline so EQ, ReplayGain and crossfade keep working. Remaining gap vs Musicolet: EQ profiles keyed to a screencast display as such; the equalizer follows the actual audio output route (Cast/remote MediaRouter associations are supported).
 
 ## 13. Headset, Bluetooth & USB
 
-- **Dedicated Next/Previous override to FF/Rewind** and per-device filtering remain missing; configurable single/double/triple/long-press mapping, optional 4+ Seek forward, 250–600 ms delay and the OEM/AVRCP disclaimer are implemented.
+- No remaining feature gaps: configurable single/double/triple/long-press mapping, optional 4+
+  Seek forward, 250–600 ms delay, the OEM/AVRCP disclaimer, the dedicated Next/Previous
+  FF/Rewind override (always or long-audio-only) and output-device filtering for the headset
+  mapping and resume-on-connect are implemented.
 
 ## 14. Backup & restore
 
@@ -89,11 +91,11 @@ No remaining feature gaps.
 
 ## 16. Interface & theming
 
-- **Main menu customization** — configurable entries for the primary navigation/drawer (quick access and the song/album/artist/genre/playlist/folder option lists are implemented).
+No remaining feature gaps.
 
 ## 17. OEM support & battery guides
 
-- **Background-playback opt-in** (Android 11+), unrestricted battery access (Android 15+), WRITE_SETTINGS for status bar.
+No remaining feature gaps.
 
 ## Appendix A — Partial overlaps (Musicolet feature exists in reduced form)
 
@@ -148,7 +150,9 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
   mode for buggy devices/cars, resume on wired/BT connect.
 - ssilencce: resume on connect, pause on disconnect, resume only if paused by disconnect,
   pause at zero volume with resume at any non-zero step, don't start playback when muted, and
-  an unwanted-autoplay guard (5-second connect window or strict background blocking).
+  an unwanted-autoplay guard (5-second connect window or strict background blocking). The headset
+  mapping and resume-on-connect can additionally be scoped to selected wired, USB and Bluetooth
+  output devices; default is all devices.
 
 ## 4. FF/Rewind & track navigation
 
@@ -156,15 +160,16 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
   headsets/remotes, FF/Rewind visible only for long audio.
 - ssilencce: independent fast-forward/rewind durations, long-audio-only gating with
   next/previous fallback for headset seek commands, previous-button restart/always-previous
-  behavior, and configurable headset single/double/triple/long-press mapping with optional
-  4+ Seek forward; the remaining gap is dedicated Next/Previous override to FF/Rewind.
+  behavior, configurable headset single/double/triple/long-press mapping with optional
+  4+ Seek forward, and an optional dedicated Next/Previous override to FF/Rewind (always, or only
+  when the long-audio rule allows seeking).
 
 ## 5. Playback speed & pitch
 
 - Musicolet: up to 4 decimal places, per-song play speed, simple or advanced mode.
-- ssilencce: global tempo (speed/pitch) plus an optional per-song override persisted in Room
-  and selectable from the sound settings sheet; the remaining gap is Musicolet's 4-decimal
-  precision and simple/advanced editor modes.
+- ssilencce: global tempo (speed/pitch), an optional per-song override persisted in Room, and a
+  default-off advanced speed mode with four-decimal text entry and 0.001x fine steps. No remaining
+  feature gap in this section.
 
 ## 6. Session survival
 
@@ -238,21 +243,23 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
 - ssilencce: hierarchical browsing via media IDs and automotive descriptor, including
   folders (flat or hierarchical), album artists, composers (API 30+), playlists and the
   current playback queue; Auto buttons cover FF/Rewind, favorite, shuffle and repeat.
-- Remaining gap: no exported album-art ContentProvider for external clients.
+  Artwork is served by the exported, read-only `CoverProvider` with opaque numeric ids or
+  one-way tokens, bounded cached thumbnails, and Disable album art / Ghost mode enforcement.
 
 ## 15. Media notifications
 
 - Musicolet: small / big simple / big advance styles, configurable compact/expanded button
   arrangement, upcoming songs, favorite button, replace-close-with-add-to-playlist,
   always-expanded, broadcast art to system lock screen.
-- ssilencce: custom Media3 notification provider with configurable compact/expanded buttons
-  (previous, next, play/pause, favorite, FF, RW, close, shuffle, repeat), a favorite toggle,
-  Close/Add-to-playlist replacement and an optional lock-screen artwork broadcast; opt-in
-  Small / Big simple / Big with upcoming songs custom RemoteViews styles add a seek bar,
-  always-expanded and theme / cover-palette / custom notification backgrounds. Android 13+
-  may use system media controls instead of the custom layouts. Custom notification sizes/styles,
-  notification background colors and upcoming songs remain missing from the system style; the
-  system media style cannot render an upcoming list.
+- ssilencce: Classic (default) app-rendered notification with artwork, favorite, seek bar,
+  close and previous/play-pause/next that is honored on Android 13+; plus a custom Media3
+  notification provider with configurable compact/expanded buttons (previous, next, play/pause,
+  favorite, FF, RW, close, shuffle, repeat), a favorite toggle, Close/Add-to-playlist
+  replacement and an optional lock-screen artwork broadcast; opt-in Small / Big simple / Big
+  with upcoming songs RemoteViews styles add a seek bar, always-expanded and theme /
+  cover-palette / custom notification backgrounds, and still depend on the platform honoring
+  custom media RemoteViews (Android 13+ may show system media controls for them). The system
+  media style cannot render an upcoming list or a custom background.
 
 ## 16. Widgets
 

@@ -40,6 +40,7 @@ import com.ssilencce.databinding.DialogDeleteSongsBinding
 import com.ssilencce.extensions.*
 import com.ssilencce.extensions.files.isSAFAccessGranted
 import com.ssilencce.extensions.files.isSAFRequiredForSongs
+import com.ssilencce.extensions.media.displayTitle
 import com.ssilencce.ui.dialogs.SAFDialog
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.util.MusicUtil
@@ -112,7 +113,7 @@ class DeleteSongsDialog :
             val message: CharSequence
             if (songs.size == 1) {
                 titleRes = R.string.delete_song_title
-                message = getString(R.string.delete_the_song_x, songs[0].title)
+                message = getString(R.string.delete_the_song_x, songs[0].displayTitle())
             } else {
                 titleRes = R.string.delete_songs_title
                 message = getString(R.string.delete_x_songs, songs.size)
@@ -175,7 +176,7 @@ class DeleteSongsDialog :
                                             R.string.song_x_of_x,
                                             progress,
                                             max,
-                                            song.title,
+                                            song.displayTitle(),
                                         )
                                     nonNullBinding.progress.isIndeterminate = false
                                     nonNullBinding.progress.progress = progress

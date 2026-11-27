@@ -125,6 +125,7 @@ android {
             resValue("bool", "network_features_enabled_by_default", "true")
             resValue("bool", "enable_builtin_updater", "true")
             resValue("bool", "enable_lyrically_provider", "true")
+            resValue("bool", "enable_cast_playback", "true")
         }
         create("fdroid") {
             dimension = "version"
@@ -132,6 +133,7 @@ android {
             resValue("bool", "network_features_enabled_by_default", "false")
             resValue("bool", "enable_builtin_updater", "false")
             resValue("bool", "enable_lyrically_provider", "true")
+            resValue("bool", "enable_cast_playback", "false")
         }
         create("playstore") {
             dimension = "version"
@@ -139,6 +141,7 @@ android {
             resValue("bool", "network_features_enabled_by_default", "false")
             resValue("bool", "enable_builtin_updater", "false")
             resValue("bool", "enable_lyrically_provider", "false")
+            resValue("bool", "enable_cast_playback", "true")
         }
     }
 

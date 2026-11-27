@@ -4,6 +4,8 @@ enum class GenreSubcategory {
     Songs,
     Albums,
     Artists,
+    AlbumArtists,
+    Composers,
     ;
 
     companion object {

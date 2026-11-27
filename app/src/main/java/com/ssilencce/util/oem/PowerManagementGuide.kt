@@ -1,6 +1,8 @@
 package com.ssilencce.util.oem
 
 import android.Manifest
+import android.app.ActivityManager
+import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -23,12 +25,21 @@ import java.util.Locale
  */
 object PowerManagementGuide {
     const val KEY_BATTERY_OPTIMIZATION = "battery_optimization"
+    const val KEY_BATTERY_OPTIMIZATION_NOTE = "battery_optimization_note"
+    const val KEY_BACKGROUND_STATUS = "background_playback_status"
+    const val KEY_BACKGROUND_GUIDE = "background_playback_guide"
+    const val KEY_BACKGROUND_STEPS = "restricted_background_steps"
+    const val KEY_WRITE_SETTINGS = "write_settings_access"
+    const val KEY_SOUND_SETTINGS = "system_sound_settings"
     const val KEY_STEPS = "oem_steps"
     const val KEY_PIN_RECENTS = "pin_recents"
     const val KEY_AUTO_START = "auto_start"
     const val KEY_MIUI_SHORTCUTS = "miui_shortcuts"
     const val KEY_APP_SETTINGS = "app_settings"
     const val KEY_REFRESH_STATUS = "refresh_status"
+
+    /** Hidden system action used by several Android 11+ builds to open the per-app battery page. */
+    private const val ACTION_APP_BATTERY_SETTINGS = "android.settings.APP_BATTERY_SETTINGS"
 
     enum class OemFamily(
         @StringRes val displayNameRes: Int,
@@ -67,26 +78,65 @@ object PowerManagementGuide {
         context.getSystemService<PowerManager>()?.isIgnoringBatteryOptimizations(context.packageName)
             ?: true
 
+    /** True when the user or the system restricted background activity (Android 9+). */
+    fun isBackgroundRestricted(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            context.getSystemService<ActivityManager>()?.isBackgroundRestricted == true
+
+    /** Current app standby bucket, or null when the platform does not expose it. */
+    fun appStandbyBucket(context: Context): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            context.getSystemService<UsageStatsManager>()?.appStandbyBucket
+        } else {
+            null
+        }
+
+    @StringRes
+    fun appStandbyBucketNameRes(bucket: Int?): Int =
+        when (bucket) {
+            UsageStatsManager.STANDBY_BUCKET_ACTIVE -> R.string.battery_standby_bucket_active
+            UsageStatsManager.STANDBY_BUCKET_WORKING_SET -> R.string.battery_standby_bucket_working_set
+            UsageStatsManager.STANDBY_BUCKET_FREQUENT -> R.string.battery_standby_bucket_frequent
+            UsageStatsManager.STANDBY_BUCKET_RARE -> R.string.battery_standby_bucket_rare
+            UsageStatsManager.STANDBY_BUCKET_RESTRICTED -> R.string.battery_standby_bucket_restricted
+            else -> R.string.battery_standby_bucket_unknown
+        }
+
+    /**
+     * Whether the app may use the direct exemption dialog. ssilencce does not declare
+     * REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, so this is normally false and the system list is used
+     * instead. Keeping the check makes the flow correct if the permission is declared later.
+     */
+    fun canRequestBatteryOptimizationExemption(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+
+    /** Opens the per-app background-activity page when the platform exposes it. */
+    fun openBackgroundActivitySettings(context: Context): Boolean {
+        val intent =
+            Intent(ACTION_APP_BATTERY_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        return startSafely(context, intent) || openAppDetails(context)
+    }
+
     /**
      * Opens the battery-optimization screen. Per platform rules, the direct exemption dialog is
-     * used only when the app actually declares REQUEST_IGNORE_BATTERY_OPTIMIZATIONS.
+     * used only when the app actually declares REQUEST_IGNORE_BATTERY_OPTIMIZATIONS. On Android
+     * 15+ and on builds that hide the direct dialog, the system list is the reliable fallback.
      */
     fun openBatteryOptimizationSettings(context: Context): Boolean {
-        val canRequestExemption =
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-        val intent =
-            if (canRequestExemption) {
+        if (canRequestBatteryOptimizationExemption(context)) {
+            val direct =
                 Intent(
                     Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                     Uri.parse("package:${context.packageName}"),
                 )
-            } else {
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-            }
-        return startSafely(context, intent) || openAppDetails(context)
+            if (startSafely(context, direct)) return true
+        }
+        val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        return startSafely(context, list) || openAppDetails(context)
     }
 
     fun hasAutoStartSettings(family: OemFamily = detect()): Boolean = autoStartComponents(family).isNotEmpty()

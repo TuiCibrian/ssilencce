@@ -17,6 +17,7 @@
 
 package com.ssilencce.ui.screen.library.genres
 
+import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuInflater
@@ -89,11 +90,15 @@ class GenreDetailFragment :
     private lateinit var songAdapter: SongAdapter
     private var albumAdapter: AlbumAdapter? = null
     private var artistAdapter: ArtistAdapter? = null
+    private var albumArtistAdapter: ArtistAdapter? = null
+    private var composerAdapter: ArtistAdapter? = null
     private var _binding: FragmentDetailListBinding? = null
     private val binding get() = _binding!!
     private var allSongs: List<Song> = emptyList()
     private var allAlbums: List<Album> = emptyList()
     private var allArtists: List<Artist> = emptyList()
+    private var allAlbumArtists: List<Artist> = emptyList()
+    private var allComposers: List<Artist> = emptyList()
     private var subcategory = GenreSubcategory.Songs
     private var quickSearchQuery: String = ""
     private var quickSearchHost: QuickSearchHost? = null
@@ -120,7 +125,7 @@ class GenreDetailFragment :
 
         parentFragmentManager.setFragmentResultListener(SUBCATEGORY_RESULT_KEY, this) { _, result ->
             val index = result.getInt(ComposeChoiceDialogFragment.RESULT_SELECTED_INDEX, -1)
-            GenreSubcategory.entries.getOrNull(index)?.let { switchSubcategory(it) }
+            availableSubcategories().getOrNull(index)?.let { switchSubcategory(it) }
         }
 
         quickSearchQuery = QuickSearchState.restore(savedInstanceState)
@@ -182,6 +187,12 @@ class GenreDetailFragment :
         allSongs = content.songs
         allAlbums = content.albums
         allArtists = content.artists
+        allAlbumArtists = content.albumArtists
+        allComposers = content.composers
+        if (subcategory !in availableSubcategories()) {
+            subcategory = GenreSubcategory.Songs
+            activity?.invalidateOptionsMenu()
+        }
         binding.subtitle.text =
             buildInfoString(
                 content.songs.songCountStr(requireContext()),
@@ -199,6 +210,8 @@ class GenreDetailFragment :
         songAdapter.actionMode?.finish()
         albumAdapter?.actionMode?.finish()
         artistAdapter?.actionMode?.finish()
+        albumArtistAdapter?.actionMode?.finish()
+        composerAdapter?.actionMode?.finish()
         subcategory = newSubcategory
         activity?.invalidateOptionsMenu()
         applySubcategory()
@@ -246,6 +259,38 @@ class GenreDetailFragment :
                             .let { with(ArtistSortMode.GenreArtists) { it.sorted() } }
                     current
                 }
+
+                GenreSubcategory.AlbumArtists -> {
+                    val current =
+                        albumArtistAdapter ?: ArtistAdapter(
+                            activity = requireActivity(),
+                            dataSet = emptyList(),
+                            itemLayoutRes = R.layout.item_list,
+                            sortMode = ArtistSortMode.GenreArtists,
+                            callback = this,
+                        ).also { albumArtistAdapter = it }
+                    current.dataSet =
+                        allAlbumArtists
+                            .filter { it.matchesDetailQuery(quickSearchQuery) }
+                            .let { with(ArtistSortMode.GenreArtists) { it.sorted() } }
+                    current
+                }
+
+                GenreSubcategory.Composers -> {
+                    val current =
+                        composerAdapter ?: ArtistAdapter(
+                            activity = requireActivity(),
+                            dataSet = emptyList(),
+                            itemLayoutRes = R.layout.item_list,
+                            sortMode = ArtistSortMode.GenreArtists,
+                            callback = this,
+                        ).also { composerAdapter = it }
+                    current.dataSet =
+                        allComposers
+                            .filter { it.matchesDetailQuery(quickSearchQuery) }
+                            .let { with(ArtistSortMode.GenreArtists) { it.sorted() } }
+                    current
+                }
             }
         if (binding.recyclerView.adapter !== adapter) {
             binding.recyclerView.adapter = adapter
@@ -259,6 +304,8 @@ class GenreDetailFragment :
                 GenreSubcategory.Songs -> songAdapter.dataSet
                 GenreSubcategory.Albums -> albumAdapter?.dataSet?.flatMap { it.songs }.orEmpty()
                 GenreSubcategory.Artists -> artistAdapter?.dataSet?.flatMap { it.songs }.orEmpty()
+                GenreSubcategory.AlbumArtists -> albumArtistAdapter?.dataSet?.flatMap { it.songs }.orEmpty()
+                GenreSubcategory.Composers -> composerAdapter?.dataSet?.flatMap { it.songs }.orEmpty()
             }
         return with(SongSortMode.GenreSongs) { songs.sorted() }
     }
@@ -269,12 +316,16 @@ class GenreDetailFragment :
                 GenreSubcategory.Songs -> allSongs.size
                 GenreSubcategory.Albums -> allAlbums.size
                 GenreSubcategory.Artists -> allArtists.size
+                GenreSubcategory.AlbumArtists -> allAlbumArtists.size
+                GenreSubcategory.Composers -> allComposers.size
             }
         val visibleCount =
             when (subcategory) {
                 GenreSubcategory.Songs -> songAdapter.dataSet.size
                 GenreSubcategory.Albums -> albumAdapter?.dataSet?.size ?: 0
                 GenreSubcategory.Artists -> artistAdapter?.dataSet?.size ?: 0
+                GenreSubcategory.AlbumArtists -> albumArtistAdapter?.dataSet?.size ?: 0
+                GenreSubcategory.Composers -> composerAdapter?.dataSet?.size ?: 0
             }
         val noMatches = QuickSearchPolicy.isNoMatch(quickSearchQuery, fullCount, visibleCount)
         binding.empty.setText(if (noMatches) R.string.quick_search_empty else R.string.empty_label)
@@ -282,13 +333,21 @@ class GenreDetailFragment :
     }
 
     private fun showSubcategoryChoice() {
+        val options = availableSubcategories()
         showComposeChoice(
             title = getString(R.string.genre_subcategory_title),
-            options = GenreSubcategory.entries.map { getString(it.labelRes()) },
-            selectedIndex = subcategory.ordinal,
+            options = options.map { getString(it.labelRes()) },
+            selectedIndex = options.indexOf(subcategory),
             resultKey = SUBCATEGORY_RESULT_KEY,
         )
     }
+
+    private fun availableSubcategories(): List<GenreSubcategory> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            GenreSubcategory.entries
+        } else {
+            GenreSubcategory.entries - GenreSubcategory.Composers
+        }
 
     override fun songMenuItemClick(
         song: Song,
@@ -361,8 +420,13 @@ class GenreDetailFragment :
         MenuCustomizationFilter.apply(menu, MenuCustomizationGroup.Genre)
         when (subcategory) {
             GenreSubcategory.Songs -> SongSortMode.GenreSongs.createMenu(menu)
+
             GenreSubcategory.Albums -> AlbumSortMode.GenreAlbums.createMenu(menu)
-            GenreSubcategory.Artists -> ArtistSortMode.GenreArtists.createMenu(menu)
+
+            GenreSubcategory.Artists,
+            GenreSubcategory.AlbumArtists,
+            GenreSubcategory.Composers,
+            -> ArtistSortMode.GenreArtists.createMenu(menu)
         }
     }
 
@@ -389,8 +453,13 @@ class GenreDetailFragment :
         val sortHandled =
             when (subcategory) {
                 GenreSubcategory.Songs -> SongSortMode.GenreSongs.sortItemSelected(item)
+
                 GenreSubcategory.Albums -> AlbumSortMode.GenreAlbums.sortItemSelected(item)
-                GenreSubcategory.Artists -> ArtistSortMode.GenreArtists.sortItemSelected(item)
+
+                GenreSubcategory.Artists,
+                GenreSubcategory.AlbumArtists,
+                GenreSubcategory.Composers,
+                -> ArtistSortMode.GenreArtists.sortItemSelected(item)
             }
         if (sortHandled) {
             applySubcategory()
@@ -400,6 +469,8 @@ class GenreDetailFragment :
             GenreSubcategory.Songs -> songAdapter.dataSet.onSongsMenu(this, item)
             GenreSubcategory.Albums -> albumAdapter?.dataSet?.onAlbumsMenu(this, item) ?: false
             GenreSubcategory.Artists -> artistAdapter?.dataSet?.onArtistsMenu(this, item) ?: false
+            GenreSubcategory.AlbumArtists -> albumArtistAdapter?.dataSet?.onArtistsMenu(this, item) ?: false
+            GenreSubcategory.Composers -> composerAdapter?.dataSet?.onArtistsMenu(this, item) ?: false
         }
     }
 
@@ -426,6 +497,8 @@ class GenreDetailFragment :
             GenreSubcategory.Songs -> R.string.songs_label
             GenreSubcategory.Albums -> R.string.albums_label
             GenreSubcategory.Artists -> R.string.artists_label
+            GenreSubcategory.AlbumArtists -> R.string.album_artists_label
+            GenreSubcategory.Composers -> R.string.composers_label
         }
 
     companion object {

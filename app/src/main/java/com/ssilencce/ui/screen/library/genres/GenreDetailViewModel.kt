@@ -4,6 +4,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ssilencce.core.model.TagSplitPolicy
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.model.Genre
 import com.ssilencce.data.model.GenreContent
@@ -19,6 +20,9 @@ class GenreDetailViewModel(
     fun getContent(): LiveData<GenreContent> = _genreContent
 
     init {
+        if (TagSplitPolicy.isSplitGenreId(genre.id)) {
+            TagSplitPolicy.rememberSplitGenre(genre.id, genre.name)
+        }
         loadGenreContent()
     }
 

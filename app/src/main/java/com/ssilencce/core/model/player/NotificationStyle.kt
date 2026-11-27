@@ -21,8 +21,10 @@ import androidx.annotation.StringRes
 import com.ssilencce.R
 
 /**
- * Notification presentation. [System] keeps the Media3 system media style, which is the
- * default; the other values are rendered by a custom RemoteViews provider.
+ * Notification presentation. [Classic] is the default: a fixed RemoteViews layout posted as a
+ * plain notification, so Android 13+ renders it instead of the system media controls. [System]
+ * keeps the Media3 system media style; the remaining values are rendered by the custom
+ * RemoteViews provider.
  *
  * The stored value is stable and must not be renamed (it is persisted in preferences).
  */
@@ -30,6 +32,7 @@ enum class NotificationStyle(
     val storedValue: String,
     @StringRes val labelRes: Int,
 ) {
+    Classic("classic", R.string.notification_style_classic),
     System("system", R.string.notification_style_system),
     Small("small", R.string.notification_style_small),
     BigSimple("big_simple", R.string.notification_style_big_simple),
@@ -41,6 +44,10 @@ enum class NotificationStyle(
 
     /** Whether the style includes a position seek bar and needs periodic refreshes. */
     val showsSeekBar: Boolean
+        get() = this == Classic || this == BigSimple || this == BigAdvanced
+
+    /** Whether the big layout can also be used while collapsed. */
+    val supportsAlwaysExpanded: Boolean
         get() = this == BigSimple || this == BigAdvanced
 
     val showsUpcomingSongs: Boolean
@@ -75,11 +82,21 @@ enum class NotificationBackgroundMode(
  *
  * Small uses the configured compact list and big simple uses the configured expanded list.
  * Big advanced has a fixed set because it always exposes the favorite and add-to-playlist
- * actions that are shown next to the upcoming songs.
+ * actions that are shown next to the upcoming songs. Classic also has a fixed set: its layout
+ * places favorite, close and the transport controls explicitly.
  */
 object NotificationStylePolicy {
     const val MAX_COMPACT_BUTTONS = 3
     const val MAX_BUTTONS = 5
+
+    val classicButtons: List<NotificationButton> =
+        listOf(
+            NotificationButton.Previous,
+            NotificationButton.PlayPause,
+            NotificationButton.Next,
+            NotificationButton.Favorite,
+            NotificationButton.Close,
+        )
 
     val bigAdvancedButtons: List<NotificationButton> =
         listOf(
@@ -98,6 +115,7 @@ object NotificationStylePolicy {
         val requested =
             when (style) {
                 NotificationStyle.System -> return emptyList()
+                NotificationStyle.Classic -> classicButtons
                 NotificationStyle.Small -> compactButtonsFor(layout, isAvailable)
                 NotificationStyle.BigSimple -> layout.expanded.ifEmpty { NotificationButtonLayout.DEFAULT.expanded }
                 NotificationStyle.BigAdvanced -> bigAdvancedButtons

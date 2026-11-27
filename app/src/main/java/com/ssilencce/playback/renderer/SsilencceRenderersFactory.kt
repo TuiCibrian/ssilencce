@@ -19,10 +19,13 @@ package com.ssilencce.playback.renderer
 
 import android.content.Context
 import androidx.annotation.OptIn
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import com.ssilencce.playback.cast.CastPcmTapAudioProcessor
+import com.ssilencce.playback.cast.CastSinkMuteAudioProcessor
 import com.ssilencce.playback.processor.BalanceAudioProcessor
 import com.ssilencce.playback.processor.MonoAudioProcessor
 import com.ssilencce.playback.processor.ReplayGainAudioProcessor
@@ -34,19 +37,30 @@ class SsilencceRenderersFactory(
     private val monoProcessor: MonoAudioProcessor,
     private val replayGainProcessor: ReplayGainAudioProcessor,
     private val isGaplessEnabled: () -> Boolean = { true },
+    private val castPcmTapProcessor: CastPcmTapAudioProcessor? = null,
+    private val castSinkMuteProcessor: CastSinkMuteAudioProcessor? = null,
 ) : DefaultRenderersFactory(context) {
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean,
-    ): AudioSink =
-        GaplessGateAudioSink(
+    ): AudioSink {
+        val processors =
+            mutableListOf<AudioProcessor>(
+                balanceProcessor,
+                monoProcessor,
+                replayGainProcessor,
+            )
+        castPcmTapProcessor?.let(processors::add)
+        castSinkMuteProcessor?.let(processors::add)
+        return GaplessGateAudioSink(
             DefaultAudioSink
                 .Builder(context)
-                .setAudioProcessors(arrayOf(balanceProcessor, monoProcessor, replayGainProcessor))
+                .setAudioProcessors(processors.toTypedArray())
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                 .build(),
             isGaplessEnabled,
         )
+    }
 }

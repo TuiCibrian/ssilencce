@@ -61,6 +61,7 @@ import com.ssilencce.util.NOW_PLAYING_EXTRA_INFO
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.REMEMBER_SHUFFLE_MODE
 import com.ssilencce.util.REPEAT_LOAD_NEXT_AND_PAUSE_ACTIVE
+import com.ssilencce.util.TagWebsiteFilter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Dispatchers.IO
@@ -453,14 +454,15 @@ class PlayerViewModel(
         viewModelScope.launch(IO) {
             _extraInfoFlow.value =
                 if (Preferences.displayExtraInfo) {
-                    MetadataField.getMetadataValue(
-                        song = song,
-                        fields =
-                            Preferences.getExtraInfoContent(
-                                key = NOW_PLAYING_EXTRA_INFO,
-                                defaultContent = Preferences.getDefaultNowPlayingInfo(),
-                            ),
-                    )
+                    MetadataField
+                        .getMetadataValue(
+                            song = song,
+                            fields =
+                                Preferences.getExtraInfoContent(
+                                    key = NOW_PLAYING_EXTRA_INFO,
+                                    defaultContent = Preferences.getDefaultNowPlayingInfo(),
+                                ),
+                        )?.let { TagWebsiteFilter.forNowPlaying(it) }
                 } else {
                     null
                 }

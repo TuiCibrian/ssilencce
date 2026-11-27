@@ -30,11 +30,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -61,6 +63,7 @@ import androidx.fragment.app.DialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
 import com.ssilencce.core.model.action.HeadsetButtonAction
+import com.ssilencce.core.model.action.HeadsetNextPreviousMode
 import com.ssilencce.playback.HeadsetButtonPolicy
 import com.ssilencce.ui.component.compose.DialogListItemWithRadio
 import com.ssilencce.ui.theme.SsilencceTheme
@@ -106,6 +109,7 @@ private fun HeadsetButtonMappingScreen(onClose: () -> Unit) {
     var triple by remember { mutableStateOf(Preferences.headsetTripleClickAction) }
     var longPress by remember { mutableStateOf(Preferences.headsetLongPressAction) }
     var fourPlus by remember { mutableStateOf(Preferences.headsetFourPlusSeekForward) }
+    var nextPrevious by remember { mutableStateOf(Preferences.headsetNextPreviousMode) }
     var delay by remember { mutableIntStateOf(Preferences.headsetClickDelayMs) }
     var editingGesture by remember { mutableStateOf<HeadsetGesture?>(null) }
 
@@ -187,6 +191,14 @@ private fun HeadsetButtonMappingScreen(onClose: () -> Unit) {
                 )
             }
 
+            NextPreviousModeSection(
+                selected = nextPrevious,
+                onSelect = {
+                    nextPrevious = it
+                    Preferences.headsetNextPreviousMode = it
+                },
+            )
+
             Text(
                 text = stringResource(R.string.headset_click_delay_title),
                 style = MaterialTheme.typography.titleSmall,
@@ -225,6 +237,7 @@ private fun HeadsetButtonMappingScreen(onClose: () -> Unit) {
                         triple = Preferences.headsetTripleClickAction
                         longPress = Preferences.headsetLongPressAction
                         fourPlus = Preferences.headsetFourPlusSeekForward
+                        nextPrevious = Preferences.headsetNextPreviousMode
                         delay = Preferences.headsetClickDelayMs
                     },
                 ) {
@@ -274,6 +287,61 @@ private fun HeadsetButtonMappingScreen(onClose: () -> Unit) {
             },
             onDismiss = { editingGesture = null },
         )
+    }
+}
+
+@Composable
+private fun NextPreviousModeSection(
+    selected: HeadsetNextPreviousMode,
+    onSelect: (HeadsetNextPreviousMode) -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.headset_next_previous_mode_title),
+        style = MaterialTheme.typography.titleSmall,
+    )
+    Text(
+        text = stringResource(R.string.headset_next_previous_mode_summary),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    Column(modifier = Modifier.selectableGroup()) {
+        HeadsetNextPreviousMode.entries.forEach { mode ->
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .selectable(
+                            selected = selected == mode,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(mode) },
+                        ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = selected == mode,
+                    onClick = null,
+                )
+                Column(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(start = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(mode.labelRes),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    if (mode == HeadsetNextPreviousMode.SeekLongAudioOnly) {
+                        Text(
+                            text = stringResource(R.string.headset_next_previous_seek_long_audio_summary),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -352,4 +420,13 @@ val HeadsetButtonAction.titleRes: Int
             HeadsetButtonAction.SeekForward -> R.string.action_seek_forward
             HeadsetButtonAction.SeekBackward -> R.string.action_seek_backward
             HeadsetButtonAction.Nothing -> R.string.label_nothing
+        }
+
+@get:StringRes
+private val HeadsetNextPreviousMode.labelRes: Int
+    get() =
+        when (this) {
+            HeadsetNextPreviousMode.SkipTracks -> R.string.headset_next_previous_skip
+            HeadsetNextPreviousMode.Seek -> R.string.headset_next_previous_seek
+            HeadsetNextPreviousMode.SeekLongAudioOnly -> R.string.headset_next_previous_seek_long_audio
         }

@@ -32,6 +32,7 @@ import com.ssilencce.data.local.repository.RealSongRepository.Companion.getAudio
 import com.ssilencce.extensions.hasQ
 import com.ssilencce.extensions.media.resolvedArtistName
 import com.ssilencce.extensions.media.songInfo
+import com.ssilencce.util.TagWebsiteFilter
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 import java.util.Date
@@ -135,11 +136,11 @@ open class Song(
                         .setIsPlayable(true)
                         .setIsBrowsable(false)
                         .setArtworkUri(CoverProvider.getImageUri(CoverProvider.SONG_COVER_PATH, id))
-                        .setTitle(title)
-                        .setSubtitle(songInfo())
-                        .setAlbumTitle(albumName)
-                        .setArtist(resolvedArtistName())
-                        .setAlbumArtist(albumArtistName)
+                        .setTitle(TagWebsiteFilter.forNowPlaying(title) ?: title)
+                        .setSubtitle(TagWebsiteFilter.forNowPlaying(songInfo()))
+                        .setAlbumTitle(TagWebsiteFilter.forNowPlaying(albumName) ?: albumName)
+                        .setArtist(TagWebsiteFilter.forNowPlaying(resolvedArtistName()))
+                        .setAlbumArtist(TagWebsiteFilter.forNowPlaying(albumArtistName))
                         .setGenre(genreName)
                         .setTrackNumber(trackNumber)
                         .setReleaseYear(year)

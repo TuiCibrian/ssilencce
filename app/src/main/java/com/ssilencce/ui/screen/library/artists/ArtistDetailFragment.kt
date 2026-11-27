@@ -35,6 +35,8 @@ import com.google.android.material.transition.MaterialArcMotion
 import com.google.android.material.transition.MaterialContainerTransform
 import com.ssilencce.R
 import com.ssilencce.coil.artistImage
+import com.ssilencce.core.model.ArtistAlbumGrouping
+import com.ssilencce.core.model.ArtistAlbumGroupingPolicy
 import com.ssilencce.core.model.shuffle.OpenShuffleMode
 import com.ssilencce.core.sort.AlbumSortMode
 import com.ssilencce.core.sort.SongSortMode
@@ -106,6 +108,9 @@ class ArtistDetailFragment :
     private lateinit var albumHeaderAdapter: SectionHeaderAdapter
     private lateinit var albumGridAdapter: SimpleAlbumAdapter
     private lateinit var albumHorizontalAdapter: HorizontalListAdapter
+    private lateinit var appearanceHeaderAdapter: SectionHeaderAdapter
+    private lateinit var appearanceGridAdapter: SimpleAlbumAdapter
+    private lateinit var appearanceHorizontalAdapter: HorizontalListAdapter
     private lateinit var songHeaderAdapter: SectionHeaderAdapter
     private lateinit var songAdapter: SimpleSongAdapter
     private lateinit var similarArtistAdapter: HorizontalListAdapter
@@ -116,6 +121,10 @@ class ArtistDetailFragment :
     private var biography: String? = null
 
     private var allSongs: List<Song> = emptyList()
+    private var albumGrouping: ArtistAlbumGrouping = ArtistAlbumGrouping(emptyList(), emptyList())
+    private var concatShowsAlbums = false
+    private var concatShowsAppearances = false
+    private var concatHorizontal = false
     private var quickSearchQuery: String = ""
     private var quickSearchHost: QuickSearchHost? = null
 
@@ -231,21 +240,47 @@ class ArtistDetailFragment :
         albumGridAdapter =
             SimpleAlbumAdapter(
                 requireActivity(),
-                getArtist().sortedAlbums,
+                albumGrouping.albums,
                 R.layout.item_album,
                 callback = this,
+                showSongCount = true,
+            )
+        appearanceHeaderAdapter =
+            SectionHeaderAdapter(getString(R.string.appears_on)) {
+                createSortOrderMenu(it, AlbumSortMode.ArtistAlbums)
+            }
+        appearanceGridAdapter =
+            SimpleAlbumAdapter(
+                requireActivity(),
+                albumGrouping.appearances,
+                R.layout.item_album,
+                callback = this,
+                showSongCount = true,
             )
 
         // Horizontal albums
         val horizontalAlbumAdapter =
             SimpleAlbumAdapter(
                 requireActivity(),
-                getArtist().sortedAlbums,
-                R.layout.item_image,
+                albumGrouping.albums,
+                R.layout.item_image_text,
                 callback = this,
+                showSongCount = true,
             )
         albumHorizontalAdapter =
             HorizontalListAdapter("", horizontalAlbumAdapter) {
+                createSortOrderMenu(it, AlbumSortMode.ArtistAlbums)
+            }
+        val horizontalAppearanceAdapter =
+            SimpleAlbumAdapter(
+                requireActivity(),
+                albumGrouping.appearances,
+                R.layout.item_image_text,
+                callback = this,
+                showSongCount = true,
+            )
+        appearanceHorizontalAdapter =
+            HorizontalListAdapter(getString(R.string.appears_on), horizontalAppearanceAdapter) {
                 createSortOrderMenu(it, AlbumSortMode.ArtistAlbums)
             }
 
@@ -275,7 +310,12 @@ class ArtistDetailFragment :
             object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int {
                     val adapterAndPosition = concatAdapter.getWrappedAdapterAndPosition(position)
-                    return if (adapterAndPosition.first == albumGridAdapter && !Preferences.horizontalArtistAlbums) 1 else spanCount
+                    val adapter = adapterAndPosition.first
+                    return if ((adapter == albumGridAdapter || adapter == appearanceGridAdapter) && !concatHorizontal) {
+                        1
+                    } else {
+                        spanCount
+                    }
                 }
             }
 
@@ -284,6 +324,9 @@ class ArtistDetailFragment :
     }
 
     private fun updateConcatAdapter() {
+        concatHorizontal = Preferences.horizontalArtistAlbums
+        concatShowsAlbums = albumGrouping.albums.isNotEmpty()
+        concatShowsAppearances = albumGrouping.appearances.isNotEmpty()
         val config =
             ConcatAdapter.Config
                 .Builder()
@@ -293,11 +336,22 @@ class ArtistDetailFragment :
         val adapters = mutableListOf<RecyclerView.Adapter<*>>()
         adapters.add(headerAdapter)
 
-        if (Preferences.horizontalArtistAlbums) {
-            adapters.add(albumHorizontalAdapter)
+        if (concatHorizontal) {
+            if (concatShowsAlbums) {
+                adapters.add(albumHorizontalAdapter)
+            }
+            if (concatShowsAppearances) {
+                adapters.add(appearanceHorizontalAdapter)
+            }
         } else {
-            adapters.add(albumHeaderAdapter)
-            adapters.add(albumGridAdapter)
+            if (concatShowsAlbums) {
+                adapters.add(albumHeaderAdapter)
+                adapters.add(albumGridAdapter)
+            }
+            if (concatShowsAppearances) {
+                adapters.add(appearanceHeaderAdapter)
+                adapters.add(appearanceGridAdapter)
+            }
         }
 
         adapters.add(songHeaderAdapter)
@@ -308,6 +362,17 @@ class ArtistDetailFragment :
         concatAdapter = ConcatAdapter(config, adapters)
         if (_binding != null) {
             binding.recyclerView.adapter = concatAdapter
+        }
+    }
+
+    private fun refreshConcatAdapterIfNeeded() {
+        val showsAlbums = albumGrouping.albums.isNotEmpty()
+        val showsAppearances = albumGrouping.appearances.isNotEmpty()
+        if (concatShowsAlbums != showsAlbums ||
+            concatShowsAppearances != showsAppearances ||
+            concatHorizontal != Preferences.horizontalArtistAlbums
+        ) {
+            updateConcatAdapter()
         }
     }
 
@@ -336,7 +401,8 @@ class ArtistDetailFragment :
             return
         }
 
-        val albumText = plurals(R.plurals.albums, artist.albumCount)
+        albumGrouping = ArtistAlbumGroupingPolicy.group(artist)
+        val albumText = plurals(R.plurals.albums, albumGrouping.albums.size)
 
         headerAdapter.notifyItemChanged(0)
         if (!isComposer) {
@@ -347,12 +413,18 @@ class ArtistDetailFragment :
         applyQuickSearch()
 
         albumHeaderAdapter.updateTitle(albumText)
-        albumGridAdapter.dataSet = artist.sortedAlbums
+        albumGridAdapter.dataSet = albumGrouping.albums
 
         albumHorizontalAdapter.updateTitle(albumText)
-        (albumHorizontalAdapter.innerAdapter as SimpleAlbumAdapter).dataSet = artist.sortedAlbums
+        (albumHorizontalAdapter.innerAdapter as SimpleAlbumAdapter).dataSet = albumGrouping.albums
+
+        appearanceHeaderAdapter.updateTitle(getString(R.string.appears_on))
+        appearanceGridAdapter.dataSet = albumGrouping.appearances
+        appearanceHorizontalAdapter.updateTitle(getString(R.string.appears_on))
+        (appearanceHorizontalAdapter.innerAdapter as SimpleAlbumAdapter).dataSet = albumGrouping.appearances
 
         updateAlbumsVisibility()
+        refreshConcatAdapterIfNeeded()
 
         if (artist.isAlbumArtist) {
             loadSimilarArtists(artist)
@@ -384,9 +456,13 @@ class ArtistDetailFragment :
     }
 
     private fun updateAlbumsVisibility() {
-        val hasAlbums = getArtist().sortedAlbums.isNotEmpty()
-        albumHorizontalAdapter.setVisible(hasAlbums && Preferences.horizontalArtistAlbums)
-        albumHeaderAdapter.setVisible(hasAlbums && !Preferences.horizontalArtistAlbums)
+        val hasAlbums = albumGrouping.albums.isNotEmpty()
+        val hasAppearances = albumGrouping.appearances.isNotEmpty()
+        val horizontal = Preferences.horizontalArtistAlbums
+        albumHorizontalAdapter.setVisible(hasAlbums && horizontal)
+        albumHeaderAdapter.setVisible(hasAlbums && !horizontal)
+        appearanceHorizontalAdapter.setVisible(hasAppearances && horizontal)
+        appearanceHeaderAdapter.setVisible(hasAppearances && !horizontal)
     }
 
     private fun loadBiography(
@@ -407,7 +483,7 @@ class ArtistDetailFragment :
             val bioContent = lastFmArtist.artist.bio.content
             if (bioContent != null && bioContent.trim().isNotEmpty()) {
                 biography = bioContent
-                wikiAdapter.update(getString(R.string.about_x_title, getArtist().name), biography)
+                wikiAdapter.update(getString(R.string.about_x_title, getArtist().displayName()), biography)
             }
         }
 

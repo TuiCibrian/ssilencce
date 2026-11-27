@@ -18,6 +18,7 @@ import com.ssilencce.playback.processor.MonoAudioProcessor
 import com.ssilencce.playback.processor.ReplayGainAudioProcessor
 import com.ssilencce.playback.renderer.AlacWorkaroundCodecSelector
 import com.ssilencce.playback.renderer.SsilencceRenderersFactory
+import com.ssilencce.playback.renderer.audioOnlyTrackSelector
 
 /**
  * A secondary player used only to play the incoming track during a crossfade. It mirrors the
@@ -66,7 +67,8 @@ class CrossfadePlayer private constructor(
                             .setUsage(C.USAGE_MEDIA)
                             .build(),
                         false,
-                    ).setRenderersFactory(
+                    ).setTrackSelector(audioOnlyTrackSelector(context))
+                    .setRenderersFactory(
                         SsilencceRenderersFactory(
                             context,
                             balanceProcessor,

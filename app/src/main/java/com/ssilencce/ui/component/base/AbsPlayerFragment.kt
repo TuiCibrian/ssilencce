@@ -68,6 +68,7 @@ import com.commit451.coiltransformations.BlurTransformation
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import com.ssilencce.R
 import com.ssilencce.core.model.MediaEvent
 import com.ssilencce.core.model.PaletteColor
@@ -78,6 +79,7 @@ import com.ssilencce.core.model.player.PlayerColorSchemeMode
 import com.ssilencce.core.model.player.PlayerTintTarget
 import com.ssilencce.data.local.EditTarget
 import com.ssilencce.data.local.notes.SongNotesRepository
+import com.ssilencce.data.local.repository.AlbumGroupingPolicy
 import com.ssilencce.data.model.Genre
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.currentFragment
@@ -87,6 +89,8 @@ import com.ssilencce.extensions.media.albumArtistName
 import com.ssilencce.extensions.media.asReadableDuration
 import com.ssilencce.extensions.media.displayArtistName
 import com.ssilencce.extensions.media.isArtistNameUnknown
+import com.ssilencce.extensions.media.nowPlayingAlbumName
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.navigation.albumDetailArgs
 import com.ssilencce.extensions.navigation.artistDetailArgs
 import com.ssilencce.extensions.navigation.findActivityNavController
@@ -100,6 +104,7 @@ import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.utilities.buildInfoString
 import com.ssilencce.extensions.whichFragment
 import com.ssilencce.playback.cast.CastPlaybackProvider
+import com.ssilencce.playback.equalizer.EqualizerManager
 import com.ssilencce.ui.component.compose.QuickAccessRow
 import com.ssilencce.ui.component.menu.newPopupMenu
 import com.ssilencce.ui.component.menu.onSongMenu
@@ -129,6 +134,7 @@ import com.ssilencce.util.KEEP_SCREEN_ON_NOW_PLAYING
 import com.ssilencce.util.NOW_PLAYING_EXTRA_INFO
 import com.ssilencce.util.NOW_PLAYING_QUICK_ACCESS
 import com.ssilencce.util.Preferences
+import com.ssilencce.util.TagWebsiteFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
@@ -150,6 +156,7 @@ abstract class AbsPlayerFragment(
     val libraryViewModel: LibraryViewModel by activityViewModel()
     private val songNotesRepository: SongNotesRepository by inject()
     private val screencastManager: ScreencastManager by inject()
+    private val equalizerManager: EqualizerManager by inject()
 
     private var gesturesController: PlayerGesturesController? = null
     private var coverFragment: CoverPagerFragment? = null
@@ -211,6 +218,11 @@ abstract class AbsPlayerFragment(
                 .collect { (song, scheme) ->
                     applyBlur(song, scheme)
                 }
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            equalizerManager.balanceState.collect {
+                if (playerShown) showBalanceHintIfNeeded()
+            }
         }
     }
 
@@ -954,6 +966,23 @@ abstract class AbsPlayerFragment(
         applyKeepScreenOn()
         coverFragment?.showLyrics()
         playerControlsFragment?.onShow()
+        showBalanceHintIfNeeded()
+    }
+
+    /**
+     * One-time, non-blocking hint: a non-centered balance is the usual cause of "one earbud is
+     * quieter" reports, and it is easy to leave behind after a single manual adjustment.
+     */
+    private fun showBalanceHintIfNeeded() {
+        if (Preferences.balanceOffCenterHintShown) return
+        if (equalizerManager.balanceState.value.isCentered) return
+        val anchor = view ?: return
+        Preferences.balanceOffCenterHintShown = true
+        Snackbar
+            .make(anchor, R.string.balance_off_center_hint, Snackbar.LENGTH_LONG)
+            .setAction(R.string.sound_settings) {
+                findActivityNavController(R.id.fragment_container).navigate(R.id.nav_sound_settings)
+            }.show()
     }
 
     @CallSuper
@@ -1060,10 +1089,11 @@ abstract class AbsPlayerFragment(
             } else {
                 song.displayArtistName()
             }
+        val visibleArtistName = TagWebsiteFilter.forNowPlaying(artistName) ?: artistName
         if (Preferences.displayAlbumTitle) {
-            return buildInfoString(artistName, song.albumName)
+            return buildInfoString(visibleArtistName, song.nowPlayingAlbumName())
         }
-        return artistName
+        return visibleArtistName
     }
 
     fun isExtraInfoEnabled(): Boolean =
@@ -1076,10 +1106,11 @@ abstract class AbsPlayerFragment(
 
     fun getNextSongInfo(nextSong: Song): String =
         if (nextSong != Song.emptySong) {
+            val nextTitle = TagWebsiteFilter.forEverywhere(nextSong.title) ?: nextSong.title
             if (!nextSong.isArtistNameUnknown()) {
-                getString(R.string.next_song_x_by_artist_x, nextSong.title, nextSong.displayArtistName())
+                getString(R.string.next_song_x_by_artist_x, nextTitle, nextSong.displayArtistName())
             } else {
-                getString(R.string.next_song_x, nextSong.title)
+                getString(R.string.next_song_x, nextTitle)
             }
         } else {
             getString(R.string.list_end)
@@ -1106,7 +1137,7 @@ fun goToAlbum(
     goToDestination(
         activity,
         R.id.nav_album_detail,
-        albumDetailArgs(song.albumId),
+        albumDetailArgs(AlbumGroupingPolicy.albumIdFor(song)),
         removeTransition = true,
         singleTop = false,
     )

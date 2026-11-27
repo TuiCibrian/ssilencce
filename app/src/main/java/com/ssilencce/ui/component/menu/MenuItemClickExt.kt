@@ -24,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import com.ssilencce.R
 import com.ssilencce.core.model.shuffle.OpenShuffleMode
 import com.ssilencce.data.local.EditTarget
+import com.ssilencce.data.local.repository.AlbumGroupingPolicy
 import com.ssilencce.data.local.room.PlaylistWithSongs
 import com.ssilencce.data.mapper.toSongs
 import com.ssilencce.data.model.Album
@@ -49,8 +50,8 @@ import com.ssilencce.ui.screen.audiocutter.AudioCutterActivity
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.ui.screen.library.folders.FolderTransferDialog
 import com.ssilencce.ui.screen.library.folders.HideSongsDialog
-import com.ssilencce.ui.screen.notes.SongNotesFragmentArgs
 import com.ssilencce.ui.screen.miniplayer.MiniPlayerActivity
+import com.ssilencce.ui.screen.notes.SongNotesFragmentArgs
 import com.ssilencce.ui.screen.player.PlayerViewModel
 import com.ssilencce.ui.screen.replaygain.ReplayGainScanActivity
 import com.ssilencce.ui.screen.tageditor.BatchTagEditorActivity
@@ -113,7 +114,7 @@ fun Song.onSongMenu(
 
         R.id.action_go_to_album -> {
             val navController = fragment.findActivityNavController(R.id.fragment_container)
-            navController.navigate(R.id.nav_album_detail, albumDetailArgs(this.albumId))
+            navController.navigate(R.id.nav_album_detail, albumDetailArgs(AlbumGroupingPolicy.albumIdFor(this)))
             true
         }
 

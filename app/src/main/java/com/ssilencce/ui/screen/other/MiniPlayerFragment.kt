@@ -23,10 +23,10 @@ import android.text.style.ForegroundColorSpan
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
+import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.view.doOnAttach
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
-import androidx.core.view.doOnAttach
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.fragment.app.Fragment
 import coil3.request.Disposable
 import com.ssilencce.R
@@ -34,17 +34,18 @@ import com.ssilencce.coil.songImage
 import com.ssilencce.core.model.player.ProgressState
 import com.ssilencce.core.model.theme.NowPlayingButtonStyle
 import com.ssilencce.databinding.FragmentMiniPlayerBinding
+import com.ssilencce.extensions.dp
 import com.ssilencce.extensions.isTablet
 import com.ssilencce.extensions.launchAndRepeatWithViewLifecycle
-import com.ssilencce.extensions.media.displayArtistName
+import com.ssilencce.extensions.media.nowPlayingArtistName
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.resources.*
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_NEXT
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
 import com.ssilencce.ui.screen.player.PlayerViewModel
-import com.ssilencce.util.Preferences
 import com.ssilencce.ui.theme.auroraGlassDrawable
-import com.ssilencce.extensions.dp
+import com.ssilencce.util.Preferences
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
@@ -106,9 +107,9 @@ class MiniPlayerFragment :
             playerViewModel.currentSongFlow.collect { currentSong ->
                 disposable = binding.image.songImage(currentSong)
                 binding.songTitle.isSelected = true
-                binding.songTitle.text = currentSong.title
+                binding.songTitle.text = currentSong.nowPlayingTitle()
                 binding.songArtist.isSelected = true
-                binding.songArtist.text = currentSong.displayArtistName()
+                binding.songArtist.text = currentSong.nowPlayingArtistName()
             }
         }
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {

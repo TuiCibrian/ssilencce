@@ -28,6 +28,7 @@ internal class CastPlaybackImpl(
     private var sessionManager: SessionManager? = null
     private var sessionPlayer: Player? = null
     private var mediaServer: CastMediaServer? = null
+    private var decodeMirror: CastDecodeMirror? = null
     private var sessionListenerRegistered = false
     private var noNetworkNoticeShown = false
 
@@ -53,15 +54,19 @@ internal class CastPlaybackImpl(
                 session: CastSession,
                 error: Int,
             ) {
+                stopDecodeMirror()
                 stopServer()
             }
 
-            override fun onSessionEnding(session: CastSession) = Unit
+            override fun onSessionEnding(session: CastSession) {
+                stopDecodeMirror()
+            }
 
             override fun onSessionEnded(
                 session: CastSession,
                 error: Int,
             ) {
+                stopDecodeMirror()
                 stopServer()
             }
 
@@ -79,6 +84,7 @@ internal class CastPlaybackImpl(
                 session: CastSession,
                 error: Int,
             ) {
+                stopDecodeMirror()
                 stopServer()
             }
 
@@ -131,6 +137,8 @@ internal class CastPlaybackImpl(
                     .setRemotePlayer(remotePlayer)
                     .build()
             sessionPlayer = player
+            decodeMirror?.release()
+            decodeMirror = CastDecodeMirror(localPlayer).also { it.attach(player) }
             registerSessionListener(castContext)
             player
         } catch (e: Exception) {
@@ -140,6 +148,11 @@ internal class CastPlaybackImpl(
     }
 
     override fun release() {
+        decodeMirror?.let { mirror ->
+            mirror.onSessionEnding()
+            mirror.release()
+        }
+        decodeMirror = null
         sessionPlayer?.let { player -> runCatching { player.pause() } }
         val manager = sessionManager
         runCatching { manager?.endCurrentSession(true) }
@@ -197,6 +210,11 @@ internal class CastPlaybackImpl(
     private fun stopServer() {
         mediaServer?.stop()
         mediaServer = null
+        CastDecodeRegistry.clearStreams()
+    }
+
+    private fun stopDecodeMirror() {
+        decodeMirror?.onSessionEnding()
     }
 
     companion object {

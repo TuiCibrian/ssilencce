@@ -23,6 +23,9 @@ import androidx.core.text.buildSpannedString
 import com.ssilencce.R
 import com.ssilencce.core.model.ArtistNamePolicy
 import com.ssilencce.core.model.WebSearchEngine
+import com.ssilencce.core.model.list.SongListDisplayPolicy
+import com.ssilencce.core.model.list.SongTitleMode
+import com.ssilencce.core.model.sort.SortKey
 import com.ssilencce.data.local.ReplayGainTagExtractor
 import com.ssilencce.data.local.room.PlaylistEntity
 import com.ssilencce.data.model.Album
@@ -35,10 +38,14 @@ import com.ssilencce.extensions.resources.toForegroundColorSpan
 import com.ssilencce.extensions.utilities.DEFAULT_INFO_DELIMITER
 import com.ssilencce.extensions.utilities.buildInfoString
 import com.ssilencce.util.Preferences
+import com.ssilencce.util.TagWebsiteFilter
 import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 
 fun Album.isArtistNameUnknown() = albumArtistName().isArtistNameUnknown()
+
+fun Album.displayName(): String = TagWebsiteFilter.forEverywhere(name) ?: name
 
 fun Album.albumArtistName() = if (albumArtistName.isNullOrBlank()) artistName else albumArtistName
 
@@ -72,7 +79,7 @@ fun List<Song>.getSpannedTitles(context: Context): List<CharSequence> {
     return map {
         buildSpannedString {
             append(
-                SpannableString(it.title).also { title ->
+                SpannableString(it.displayTitle()).also { title ->
                     title.setSpan(primaryColorSpan, 0, title.length, 0)
                 },
             )
@@ -95,6 +102,37 @@ fun List<Song>.songCountStr(context: Context) = size.asNumberOfSongs(context)
 fun List<Song>.indexOfSong(songId: Long): Int = indexOfFirst { song -> song.id == songId }
 
 fun Song.isArtistNameUnknown() = resolvedArtistName().isArtistNameUnknown()
+
+/** Song title used by library lists; respects the "Everywhere" website-info mode. */
+fun Song.displayTitle(): String = TagWebsiteFilter.forEverywhere(title) ?: title
+
+/** Album name used by library lists; respects the "Everywhere" website-info mode. */
+fun Song.displayAlbumName(): String = TagWebsiteFilter.forEverywhere(albumName) ?: albumName
+
+/**
+ * Song row title resolved through [SongListDisplayPolicy] and then filtered for display.
+ * File-name based rows are left untouched because the option only targets tag values.
+ */
+fun Song.listTitle(
+    sortKey: SortKey?,
+    mode: SongTitleMode,
+): String {
+    val raw = SongListDisplayPolicy.title(this, sortKey, mode)
+    val usesFileName = mode == SongTitleMode.FileName || (mode == SongTitleMode.FollowSort && sortKey == SortKey.FileName)
+    return if (usesFileName) raw else TagWebsiteFilter.forEverywhere(raw) ?: raw
+}
+
+/** Song title used by now playing surfaces; respects both "Current song only" and "Everywhere". */
+fun Song.nowPlayingTitle(): String = TagWebsiteFilter.forNowPlaying(title) ?: title
+
+/** Artist name used by now playing surfaces; respects both "Current song only" and "Everywhere". */
+fun Song.nowPlayingArtistName(): String {
+    val artist = displayArtistName()
+    return TagWebsiteFilter.forNowPlaying(artist) ?: artist
+}
+
+/** Album name used by now playing surfaces. */
+fun Song.nowPlayingAlbumName(): String = TagWebsiteFilter.forNowPlaying(albumName) ?: albumName
 
 fun Song.resolvedArtistName(): String =
     ArtistNamePolicy.resolve(
@@ -134,6 +172,11 @@ fun Song.songInfo(): String = buildInfoString(songDurationStr(), displayArtistNa
 fun Song.listDateModified(context: Context): String {
     val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
     return DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(dateModified)
+}
+
+fun Song.listDateAdded(context: Context): String {
+    val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+    return DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(dateAdded * 1000))
 }
 
 fun Song.replayGainStr(context: Context): String? {

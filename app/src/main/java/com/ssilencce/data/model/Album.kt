@@ -45,8 +45,12 @@ data class Album(
     val isSingle: Boolean
         get() = songCount == 1
 
+    /**
+     * MediaStore artwork belongs to the physical album of the opening song; merged albums use a
+     * synthetic id that has no artwork entry of its own.
+     */
     val albumCover: Uri
-        get() = id.asAlbumCoverUri()
+        get() = safeGetFirstSong().albumId.asAlbumCoverUri()
 
     fun safeGetFirstSong(): Song = songs.getOrNull(firstSongIndex) ?: Song.emptySong
 

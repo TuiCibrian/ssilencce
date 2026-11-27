@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ssilencce.R
 import com.ssilencce.data.model.Song
+import com.ssilencce.extensions.media.displayTitle
 import com.ssilencce.ui.component.compose.CollapsibleAppBarScaffold
 import com.ssilencce.ui.component.compose.QuickSearchBar
 
@@ -205,7 +206,7 @@ private fun GhostSongRow(
     ListItem(
         headlineContent = {
             Text(
-                text = song.title,
+                text = song.displayTitle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

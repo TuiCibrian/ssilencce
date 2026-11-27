@@ -27,6 +27,7 @@ import com.ssilencce.databinding.FragmentExpressivePlayerBinding
 import com.ssilencce.extensions.getOnBackPressedDispatcher
 import com.ssilencce.extensions.isLandscape
 import com.ssilencce.extensions.launchAndRepeatWithViewLifecycle
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.resources.applyColor
 import com.ssilencce.extensions.whichFragment
 import com.ssilencce.ui.component.base.AbsPlayerControlsFragment
@@ -105,7 +106,7 @@ class ExpressivePlayerFragment :
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
             playerViewModel.currentSongFlow.collect { currentSong ->
                 _binding?.let { nonNullBinding ->
-                    nonNullBinding.title.text = currentSong.title
+                    nonNullBinding.title.text = currentSong.nowPlayingTitle()
                     nonNullBinding.text.text = getSongArtist(currentSong)
                 }
             }

@@ -40,14 +40,21 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SeekBarPreference
+import androidx.preference.SwitchPreferenceCompat
 import coil3.SingletonImageLoader
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.BuildConfig
 import com.ssilencce.R
 import com.ssilencce.coil.CoverProvider
+import com.ssilencce.core.model.AlbumMergeField
+import com.ssilencce.core.model.audiodevice.OutputDeviceFilter
+import com.ssilencce.core.model.TagSplitField
+import com.ssilencce.core.model.TagSplitSeparator
 import com.ssilencce.core.model.lyrics.LyricsViewSettings
 import com.ssilencce.core.model.menu.MenuCustomizationGroup
+import com.ssilencce.core.model.player.NotificationStyle
+import com.ssilencce.core.model.navigation.NavigationCustomizationPage
 import com.ssilencce.data.local.LibraryRescan
 import com.ssilencce.data.local.SongDurationFilterPolicy
 import com.ssilencce.data.local.extra.ExtraFormatScanner
@@ -71,16 +78,20 @@ import com.ssilencce.ui.component.preferences.dialog.CategoriesPreferenceDialog
 import com.ssilencce.ui.component.preferences.dialog.ClearQueueActionPreferenceDialog
 import com.ssilencce.ui.component.preferences.dialog.ExtraInfoPreferenceDialog
 import com.ssilencce.ui.component.preferences.dialog.HeadsetButtonMappingDialog
+import com.ssilencce.ui.component.preferences.dialog.HeadsetDeviceFilterDialog
 import com.ssilencce.ui.component.preferences.dialog.IgnoreKeywordsPreferenceDialog
 import com.ssilencce.ui.component.preferences.dialog.MenuCustomizationDialog
+import com.ssilencce.ui.component.preferences.dialog.NavigationCustomizationDialog
 import com.ssilencce.ui.component.preferences.dialog.NotificationBackgroundColorDialog
 import com.ssilencce.ui.component.preferences.dialog.NotificationButtonLayoutDialog
 import com.ssilencce.ui.component.preferences.dialog.NowPlayingScreenPreferenceDialog
 import com.ssilencce.ui.component.preferences.dialog.QuickAccessPreferenceDialog
 import com.ssilencce.ui.component.preferences.dialog.SingleSelectionDialog
 import com.ssilencce.ui.component.preferences.dialog.SongClickActionPreferenceDialog
+import com.ssilencce.ui.component.preferences.dialog.TagSplitCustomSeparatorsDialog
 import com.ssilencce.ui.component.preferences.dialog.titleRes
 import com.ssilencce.ui.dialogs.MultiCheckDialog
+import com.ssilencce.ui.dialogs.SongListInfoDialog
 import com.ssilencce.ui.dialogs.library.BlacklistWhitelistDialog
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.ui.screen.library.ReloadType
@@ -93,6 +104,8 @@ import com.ssilencce.ui.screen.update.UpdateViewModel
 import com.ssilencce.ui.theme.styleAuroraHierarchy
 import com.ssilencce.util.ACCENT_COLOR
 import com.ssilencce.util.ADD_EXTRA_CONTROLS
+import com.ssilencce.util.ALBUM_MERGE_ENABLED
+import com.ssilencce.util.ALBUM_MERGE_FIELDS
 import com.ssilencce.util.AUDIO_FOCUS_MODE
 import com.ssilencce.util.AURORA_APPEARANCE
 import com.ssilencce.util.AudioFocusMode
@@ -102,6 +115,7 @@ import com.ssilencce.util.BLACK_THEME
 import com.ssilencce.util.BackupContent
 import com.ssilencce.util.BackupCreationResult
 import com.ssilencce.util.BackupHelper
+import com.ssilencce.util.CAST_DECODE_ON_DEVICE
 import com.ssilencce.util.COVER_DOUBLE_TAP_ACTION
 import com.ssilencce.util.COVER_LEFT_DOUBLE_TAP_ACTION
 import com.ssilencce.util.COVER_LONG_PRESS_ACTION
@@ -110,11 +124,14 @@ import com.ssilencce.util.COVER_SINGLE_TAP_ACTION
 import com.ssilencce.util.DISABLE_ALBUM_ART
 import com.ssilencce.util.ENABLE_ROTATION_LOCK
 import com.ssilencce.util.EXTRA_FORMATS_SCAN
+import com.ssilencce.util.FULL_FILE_SCAN
 import com.ssilencce.util.GENERAL_THEME
 import com.ssilencce.util.GHOST_MODE
 import com.ssilencce.util.GhostMode
 import com.ssilencce.util.HEADSET_BUTTON_MAPPING
 import com.ssilencce.util.HEADSET_CLICK_DELAY_MS
+import com.ssilencce.util.HEADSET_DEVICE_FILTER
+import com.ssilencce.util.HEADSET_DEVICE_FILTER_ENABLED
 import com.ssilencce.util.HEADSET_DOUBLE_CLICK_ACTION
 import com.ssilencce.util.HEADSET_FOUR_PLUS_SEEK_FORWARD
 import com.ssilencce.util.HEADSET_LONG_PRESS_ACTION
@@ -138,6 +155,7 @@ import com.ssilencce.util.NOTIFICATION_BUTTON_LAYOUT
 import com.ssilencce.util.NOTIFICATION_COMPACT_BUTTONS
 import com.ssilencce.util.NOTIFICATION_CUSTOM_BACKGROUND_COLOR
 import com.ssilencce.util.NOTIFICATION_EXPANDED_BUTTONS
+import com.ssilencce.util.NOTIFICATION_REPLACE_CLOSE_WITH_ADD_TO_PLAYLIST
 import com.ssilencce.util.NOTIFICATION_STYLE
 import com.ssilencce.util.NOW_PLAYING_EXTRA_INFO
 import com.ssilencce.util.NOW_PLAYING_QUICK_ACCESS
@@ -148,9 +166,13 @@ import com.ssilencce.util.PREFERRED_IMAGE_SIZE
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.REMOVE_MISSING_SONGS
 import com.ssilencce.util.RESTORE_DATA
+import com.ssilencce.util.SCAN_VIDEOS_AS_AUDIO
 import com.ssilencce.util.SETUP_WIZARD
 import com.ssilencce.util.SHOW_UNIMPORTANT_SETTINGS
+import com.ssilencce.util.SONG_LIST_INFO_FIELDS
 import com.ssilencce.util.SORTING_IGNORE_KEYWORDS
+import com.ssilencce.util.TAG_SPLIT_CUSTOM_SEPARATORS
+import com.ssilencce.util.TAG_SPLIT_SEPARATORS
 import com.ssilencce.util.TRASH_MUSIC_FILES
 import com.ssilencce.util.USE_CUSTOM_FONT
 import com.ssilencce.util.USE_FOLDER_ART
@@ -166,6 +188,8 @@ import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 import java.util.Locale
+
+private const val CAST_SETTINGS_KEY = "cast_settings"
 
 class AppearancePreferencesFragment : PreferenceScreenFragment() {
     override fun onCreatePreferences(
@@ -200,6 +224,10 @@ class PlaybackPreferencesFragment : PreferenceScreenFragment() {
         rootKey: String?,
     ) {
         addPreferencesFromResource(R.xml.preferences_screen_playback)
+        if (!resources.getBoolean(R.bool.enable_cast_playback)) {
+            findPreference<Preference>(CAST_DECODE_ON_DEVICE)?.isVisible = false
+            findPreference<Preference>(CAST_SETTINGS_KEY)?.let { preferenceScreen?.removePreference(it) }
+        }
     }
 }
 
@@ -209,6 +237,9 @@ class LibraryPreferencesFragment : PreferenceScreenFragment() {
         rootKey: String?,
     ) {
         addPreferencesFromResource(R.xml.preferences_screen_library)
+
+        findPreference<Preference>(TagSplitField.Composer.preferenceKey)?.isVisible = hasR()
+        findPreference<Preference>(TagSplitField.Genre.preferenceKey)?.isVisible = hasR()
 
         findPreference<SeekBarPreference>(MAXIMUM_SONG_DURATION)?.setOnPreferenceChangeListener { _, newValue ->
             val maximum = newValue as? Int ?: return@setOnPreferenceChangeListener false
@@ -335,6 +366,18 @@ open class PreferenceScreenFragment :
             }
         }
 
+    private val videoScanPermissionLauncher: ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            Preferences.scanVideosAsAudio = granted
+            if (!isAdded || view == null) return@registerForActivityResult
+            if (granted) {
+                findPreference<SwitchPreferenceCompat>(SCAN_VIDEOS_AS_AUDIO)?.isChecked = true
+                rescanSupplementaryLibrary(showResult = true)
+            } else {
+                showToast(R.string.scan_videos_permission_denied)
+            }
+        }
+
     private val preferences: SharedPreferences by inject()
     private val affectedCategories = hashMapOf<Preference, Boolean>()
 
@@ -384,6 +427,8 @@ open class PreferenceScreenFragment :
             }
         }
         onUpdateAccentColor()
+        onUpdateAlbumMerge()
+        onUpdateTagSplit()
 
         findPreference<Preference>(NOTIFICATION_CUSTOM_BACKGROUND_COLOR)?.apply {
             setOnPreferenceClickListener {
@@ -518,15 +563,32 @@ open class PreferenceScreenFragment :
         findPreference<Preference>(EXTRA_FORMATS_SCAN)?.setOnPreferenceChangeListener { _, newValue ->
             val enabled = newValue == true
             Preferences.extraFormatsScanEnabled = enabled
-            ExtraFormatScanner.scanAsync { count ->
-                if (isAdded) {
-                    if (enabled) {
-                        showToast(getString(R.string.extra_formats_scan_finished, count))
-                    }
-                    libraryViewModel.forceReload(ReloadType.Songs)
-                }
-            }
+            rescanSupplementaryLibrary(showResult = enabled)
             true
+        }
+
+        findPreference<Preference>(FULL_FILE_SCAN)?.setOnPreferenceChangeListener { _, newValue ->
+            val enabled = newValue == true
+            Preferences.fullFileScanEnabled = enabled
+            rescanSupplementaryLibrary(showResult = enabled)
+            true
+        }
+
+        findPreference<Preference>(SCAN_VIDEOS_AS_AUDIO)?.setOnPreferenceChangeListener { _, newValue ->
+            val enabled = newValue == true
+            if (!enabled) {
+                Preferences.scanVideosAsAudio = false
+                rescanSupplementaryLibrary(showResult = false)
+                return@setOnPreferenceChangeListener true
+            }
+            if (ExtraFormatScanner.hasVideoScanPermission(requireContext())) {
+                Preferences.scanVideosAsAudio = true
+                rescanSupplementaryLibrary(showResult = true)
+                true
+            } else {
+                videoScanPermissionLauncher.launch(ExtraFormatScanner.videoScanPermission())
+                false
+            }
         }
 
         findPreference<Preference>(SETUP_WIZARD)?.apply {
@@ -629,11 +691,13 @@ open class PreferenceScreenFragment :
         onUpdateQuickAccess()
         onUpdateMenuCustomization()
         onUpdateHeadsetMapping()
+        onUpdateHeadsetDeviceFilter()
         onUpdateNotificationButtons()
         onUpdateNotificationAppearance()
         onUpdateLyricsPreferences()
         onUpdateQueuePreferences()
         onUpdateSortingIgnoreKeywords()
+        onUpdateSongListInfo()
         applyUnimportantSettingsVisibility()
     }
 
@@ -682,6 +746,13 @@ open class PreferenceScreenFragment :
 
     @Suppress("DEPRECATION")
     override fun onDisplayPreferenceDialog(preference: Preference) {
+        val navigationPage = NavigationCustomizationPage.fromPreferenceKey(preference.key)
+        if (navigationPage != null) {
+            NavigationCustomizationDialog
+                .newInstance(navigationPage)
+                .show(childFragmentManager, NavigationCustomizationDialog.TAG)
+            return
+        }
         val menuCustomizationGroup = MenuCustomizationGroup.fromPreferenceKey(preference.key)
         if (menuCustomizationGroup != null) {
             MenuCustomizationDialog
@@ -712,9 +783,14 @@ open class PreferenceScreenFragment :
 
                     HEADSET_BUTTON_MAPPING -> HeadsetButtonMappingDialog()
 
+                    HEADSET_DEVICE_FILTER -> HeadsetDeviceFilterDialog()
+
                     NOTIFICATION_BUTTON_LAYOUT -> NotificationButtonLayoutDialog()
 
                     SORTING_IGNORE_KEYWORDS -> IgnoreKeywordsPreferenceDialog()
+
+                    SONG_LIST_INFO_FIELDS -> SongListInfoDialog.newInstance(Preferences.songListInfoFields)
+                    TAG_SPLIT_CUSTOM_SEPARATORS -> TagSplitCustomSeparatorsDialog()
 
                     COVER_DOUBLE_TAP_ACTION,
                     COVER_SINGLE_TAP_ACTION,
@@ -824,10 +900,38 @@ open class PreferenceScreenFragment :
                 onUpdateHeadsetMapping()
             }
 
+            HEADSET_DEVICE_FILTER_ENABLED,
+            HEADSET_DEVICE_FILTER,
+            -> {
+                onUpdateHeadsetDeviceFilter()
+            }
+
             IGNORE_ARTICLES_WHEN_SORTING,
             SORTING_IGNORE_KEYWORDS,
             -> {
                 onUpdateSortingIgnoreKeywords()
+            }
+
+            ALBUM_MERGE_ENABLED,
+            ALBUM_MERGE_FIELDS,
+            -> {
+                onUpdateAlbumMerge()
+                libraryViewModel.reloadAll()
+            }
+
+            SONG_LIST_INFO_FIELDS -> {
+                onUpdateSongListInfo()
+            }
+
+            TAG_SPLIT_SEPARATORS,
+            TAG_SPLIT_CUSTOM_SEPARATORS,
+            TagSplitField.Artist.preferenceKey,
+            TagSplitField.AlbumArtist.preferenceKey,
+            TagSplitField.Composer.preferenceKey,
+            TagSplitField.Genre.preferenceKey,
+            -> {
+                onUpdateTagSplit()
+                libraryViewModel.reloadAll()
             }
 
             LyricsViewSettings.Key.BACKGROUND_EFFECT -> {
@@ -840,9 +944,12 @@ open class PreferenceScreenFragment :
                 onUpdateNotificationButtons()
             }
 
-            NOTIFICATION_STYLE,
-            NOTIFICATION_CUSTOM_BACKGROUND_COLOR,
-            -> {
+            NOTIFICATION_STYLE -> {
+                onUpdateNotificationAppearance()
+                onUpdateNotificationButtons()
+            }
+
+            NOTIFICATION_CUSTOM_BACKGROUND_COLOR -> {
                 onUpdateNotificationAppearance()
             }
 
@@ -855,26 +962,41 @@ open class PreferenceScreenFragment :
     }
 
     private fun onUpdateNotificationButtons() {
-        val names =
-            Preferences.notificationButtonLayout.compact.map { getString(it.labelRes) }
-        findPreference<Preference>(NOTIFICATION_BUTTON_LAYOUT)?.summary =
-            if (names.isEmpty()) {
-                getString(R.string.notification_button_layout_summary)
-            } else {
-                getString(R.string.notification_button_layout_summary_value, names.joinToString(", "))
-            }
+        val classic = Preferences.notificationStyle == NotificationStyle.Classic
+        findPreference<Preference>(NOTIFICATION_BUTTON_LAYOUT)?.apply {
+            isEnabled = !classic
+            summary =
+                if (classic) {
+                    getString(R.string.notification_button_layout_summary_classic)
+                } else {
+                    val names = Preferences.notificationButtonLayout.compact.map { getString(it.labelRes) }
+                    if (names.isEmpty()) {
+                        getString(R.string.notification_button_layout_summary)
+                    } else {
+                        getString(R.string.notification_button_layout_summary_value, names.joinToString(", "))
+                    }
+                }
+        }
     }
 
     private fun onUpdateNotificationAppearance() {
         val style = Preferences.notificationStyle
         findPreference<Preference>(NOTIFICATION_STYLE)?.summary =
-            if (style.isCustom) {
-                getString(
-                    R.string.notification_style_summary_value,
-                    getString(style.labelRes),
-                )
-            } else {
-                getString(R.string.notification_style_summary_system)
+            when (style) {
+                NotificationStyle.Classic -> {
+                    getString(R.string.notification_style_summary_classic)
+                }
+
+                NotificationStyle.System -> {
+                    getString(R.string.notification_style_summary_system)
+                }
+
+                else -> {
+                    getString(
+                        R.string.notification_style_summary_value,
+                        getString(style.labelRes),
+                    )
+                }
             }
         listOf(
             NOTIFICATION_BACKGROUND_MODE,
@@ -882,7 +1004,9 @@ open class PreferenceScreenFragment :
         ).forEach { key ->
             findPreference<Preference>(key)?.isEnabled = style.isCustom
         }
-        findPreference<Preference>(NOTIFICATION_ALWAYS_EXPANDED)?.isEnabled = style.showsSeekBar
+        val fixedLayout = style == NotificationStyle.Classic
+        findPreference<Preference>(NOTIFICATION_REPLACE_CLOSE_WITH_ADD_TO_PLAYLIST)?.isEnabled = !fixedLayout
+        findPreference<Preference>(NOTIFICATION_ALWAYS_EXPANDED)?.isEnabled = style.supportsAlwaysExpanded
         val customColor = Preferences.notificationCustomBackgroundColor
         findPreference<Preference>(NOTIFICATION_CUSTOM_BACKGROUND_COLOR)?.summary =
             if (customColor == 0) {
@@ -951,6 +1075,19 @@ open class PreferenceScreenFragment :
             )
     }
 
+    private fun onUpdateHeadsetDeviceFilter() {
+        val tokens = Preferences.headsetDeviceFilterTokens
+        findPreference<Preference>(HEADSET_DEVICE_FILTER)?.summary =
+            if (!Preferences.headsetDeviceFilterEnabled || tokens.isEmpty()) {
+                getString(R.string.headset_device_filter_summary_default)
+            } else {
+                getString(
+                    R.string.headset_device_filter_summary_selected,
+                    OutputDeviceFilter.selectionCount(tokens),
+                )
+            }
+    }
+
     private fun onUpdateLyricsPreferences() {
         val hasBackgroundEffects =
             preferences.getString(LyricsViewSettings.Key.BACKGROUND_EFFECT, "none") != "none"
@@ -967,6 +1104,47 @@ open class PreferenceScreenFragment :
             ?.summary = getString(Preferences.clearQueueAction.titleRes)
     }
 
+    private fun onUpdateAlbumMerge() {
+        val selected = Preferences.albumMergeFields
+        findPreference<Preference>(ALBUM_MERGE_FIELDS)?.summary =
+            if (selected.isEmpty()) {
+                getString(R.string.album_merge_fields_summary)
+            } else {
+                val labels =
+                    AlbumMergeField.entries
+                        .filter { it in selected }
+                        .joinToString(", ") { getString(it.titleRes) }
+                getString(R.string.album_merge_fields_summary_selected, labels)
+            }
+    }
+
+    private fun onUpdateTagSplit() {
+        val separators = Preferences.tagSplitSettings.separators
+        val labels =
+            TagSplitSeparator.entries
+                .filter { it.token in separators }
+                .map { getString(it.labelRes) }
+        val customCount = Preferences.tagSplitCustomSeparators.size
+        val selectedLabels =
+            if (customCount == 0) {
+                labels
+            } else {
+                labels + getString(R.string.tag_split_custom_separators_summary_count, customCount)
+            }
+        findPreference<Preference>(TAG_SPLIT_SEPARATORS)?.summary =
+            if (selectedLabels.isEmpty()) {
+                getString(R.string.tag_split_separators_summary)
+            } else {
+                getString(R.string.tag_split_separators_summary_selected, selectedLabels.joinToString(", "))
+            }
+        findPreference<Preference>(TAG_SPLIT_CUSTOM_SEPARATORS)?.summary =
+            if (customCount == 0) {
+                getString(R.string.tag_split_custom_separators_summary)
+            } else {
+                getString(R.string.tag_split_custom_separators_summary_count, customCount)
+            }
+    }
+
     private fun onUpdateSortingIgnoreKeywords() {
         val count = Preferences.sortingIgnoreKeywords.size
         findPreference<Preference>(SORTING_IGNORE_KEYWORDS)?.summary =
@@ -974,6 +1152,19 @@ open class PreferenceScreenFragment :
                 getString(R.string.sorting_ignore_keywords_summary)
             } else {
                 getString(R.string.sorting_ignore_keywords_summary_count, count)
+            }
+    }
+
+    private fun onUpdateSongListInfo() {
+        val fields = Preferences.songListInfoFields
+        findPreference<Preference>(SONG_LIST_INFO_FIELDS)?.summary =
+            if (fields.isEmpty()) {
+                getString(R.string.song_list_info_fields_summary)
+            } else {
+                getString(
+                    R.string.song_list_info_fields_summary_value,
+                    fields.joinToString(", ") { getString(it.labelRes) },
+                )
             }
     }
 
@@ -1003,6 +1194,17 @@ open class PreferenceScreenFragment :
         context.showToast(R.string.rescan_library_started)
         LibraryRescan.scanAsync(context) {
             context.showToast(R.string.scan_finished)
+        }
+    }
+
+    private fun rescanSupplementaryLibrary(showResult: Boolean) {
+        ExtraFormatScanner.scanAsync { count ->
+            if (isAdded) {
+                if (showResult) {
+                    showToast(getString(R.string.supplementary_scan_finished, count))
+                }
+                libraryViewModel.forceReload(ReloadType.Songs)
+            }
         }
     }
 

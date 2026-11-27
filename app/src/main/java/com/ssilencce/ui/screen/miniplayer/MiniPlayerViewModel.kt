@@ -21,10 +21,12 @@ import androidx.media3.session.SessionToken
 import com.ssilencce.coil.CoverProvider
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.model.Song
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.media.resolvedArtistName
 import com.ssilencce.playback.PlaybackService
 import com.ssilencce.playback.ProgressObserver
 import com.ssilencce.util.Preferences
+import com.ssilencce.util.TagWebsiteFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -234,9 +236,9 @@ class MiniPlayerViewModel(
     private fun trackFromSong(song: Song): MiniPlayerTrack =
         MiniPlayerTrack(
             uri = song.uri,
-            title = song.title.ifBlank { fallbackTitle(song.uri) },
-            artist = song.resolvedArtistName().takeIf { it.isNotBlank() },
-            album = song.albumName.takeIf { it.isNotBlank() },
+            title = song.nowPlayingTitle().ifBlank { fallbackTitle(song.uri) },
+            artist = TagWebsiteFilter.forNowPlaying(song.resolvedArtistName())?.takeIf { it.isNotBlank() },
+            album = TagWebsiteFilter.forNowPlaying(song.albumName)?.takeIf { it.isNotBlank() },
             artworkUri = CoverProvider.getImageUri(CoverProvider.SONG_COVER_PATH, song.id),
             durationMs = song.duration,
             song = song,
@@ -252,15 +254,18 @@ class MiniPlayerViewModel(
                     retriever
                         .extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                         ?.takeIf { it.isNotBlank() }
+                        ?.let { TagWebsiteFilter.forNowPlaying(it) }
                         ?: fallbackTitle(uri),
                 artist =
                     retriever
                         .extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                        ?.takeIf { it.isNotBlank() },
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { TagWebsiteFilter.forNowPlaying(it) },
                 album =
                     retriever
                         .extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-                        ?.takeIf { it.isNotBlank() },
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { TagWebsiteFilter.forNowPlaying(it) },
                 artworkUri = null,
                 durationMs =
                     retriever

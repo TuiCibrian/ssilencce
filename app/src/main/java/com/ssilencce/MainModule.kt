@@ -65,6 +65,8 @@ import com.ssilencce.data.remote.lyrics.LyricsDownloadService
 import com.ssilencce.data.remote.musicbrainz.MusicBrainzService
 import com.ssilencce.data.remote.provideOkHttp
 import com.ssilencce.playback.SleepTimer
+import com.ssilencce.playback.cast.CastPcmTapAudioProcessor
+import com.ssilencce.playback.cast.CastSinkMuteAudioProcessor
 import com.ssilencce.playback.effects.ReverbController
 import com.ssilencce.playback.equalizer.EqualizerManager
 import com.ssilencce.playback.processor.BalanceAudioProcessor
@@ -147,6 +149,12 @@ private val mainModule =
         }
         single {
             MonoAudioProcessor()
+        }
+        single {
+            CastPcmTapAudioProcessor()
+        }
+        single {
+            CastSinkMuteAudioProcessor()
         }
         single {
             ReverbController()

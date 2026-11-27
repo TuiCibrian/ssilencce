@@ -114,6 +114,7 @@ import com.ssilencce.extensions.MIME_TYPE_PLAIN_TEXT
 import com.ssilencce.extensions.hasR
 import com.ssilencce.extensions.isLandscape
 import com.ssilencce.extensions.showToast
+import com.ssilencce.ui.component.compose.BalanceWarningCard
 import com.ssilencce.ui.component.compose.ButtonGroup
 import com.ssilencce.ui.component.compose.CollapsibleAppBarScaffold
 import com.ssilencce.ui.component.compose.ConfirmDialog
@@ -156,6 +157,11 @@ fun EqualizerScreen(
     val aurora = Preferences.isAuroraAppearance
     var auroraSoundPage by rememberSaveable { mutableStateOf(false) }
     val outputDevice by eqViewModel.audioDevice.collectAsStateWithLifecycle()
+    val balance by eqViewModel.balanceState.collectAsStateWithLifecycle()
+    var balanceWarningDismissed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(balance.isCentered) {
+        if (balance.isCentered) balanceWarningDismissed = false
+    }
 
     val hasSystemEqualizer = remember { eqViewModel.hasSystemEqualizer(context) }
 
@@ -688,6 +694,15 @@ fun EqualizerScreen(
                             icon = painterResource(R.drawable.ic_equalizer_24dp),
                             title = stringResource(R.string.not_supported),
                             modifier = Modifier.fillParentMaxSize(),
+                        )
+                    }
+                }
+                if (!balance.isCentered && !balanceWarningDismissed) {
+                    item(key = "balance-warning") {
+                        BalanceWarningCard(
+                            center = balance.center,
+                            onReset = { eqViewModel.setBalance(0f) },
+                            onDismiss = { balanceWarningDismissed = true },
                         )
                     }
                 }

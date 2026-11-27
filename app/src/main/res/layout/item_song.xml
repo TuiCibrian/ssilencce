@@ -4,15 +4,15 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="@dimen/list_item_song_height"
+    android:layout_height="wrap_content"
+    android:minHeight="@dimen/list_item_song_height"
     android:background="@drawable/rect_selector_strong"
     android:paddingTop="8dp"
     android:paddingBottom="8dp"
     android:paddingStart="16dp"
     android:paddingEnd="8dp"
     android:clickable="true"
-    android:focusable="true"
-    android:orientation="horizontal">
+    android:focusable="true">
 
     <FrameLayout
         android:id="@+id/image_container"
@@ -35,22 +35,41 @@
 
     </FrameLayout>
 
-    <com.google.android.material.textview.MaterialTextView
-        android:id="@+id/title"
+    <LinearLayout
+        android:id="@+id/title_container"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
         android:layout_marginStart="16dp"
-        android:maxLines="1"
-        android:scrollbars="none"
-        android:textAlignment="viewStart"
-        android:textAppearance="?textAppearanceTitleMedium"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@+id/time"
-        app:layout_constraintHorizontal_bias="0.5"
         app:layout_constraintStart_toEndOf="@+id/image_container"
-        app:layout_constraintTop_toTopOf="parent"
-        tools:text="@tools:sample/lorem"/>
+        app:layout_constraintTop_toTopOf="parent">
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:scrollbars="none"
+            android:textAlignment="viewStart"
+            android:textAppearance="?textAppearanceTitleMedium"
+            tools:text="@tools:sample/lorem"/>
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/text_extra"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textAppearance="?textAppearanceBodySmall"
+            android:textColor="?android:attr/textColorSecondary"
+            android:visibility="gone"
+            tools:text="@tools:sample/lorem"
+            tools:visibility="visible"/>
+
+    </LinearLayout>
 
     <com.google.android.material.textview.MaterialTextView
         android:id="@+id/time"

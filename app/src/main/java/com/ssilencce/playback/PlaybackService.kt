@@ -1,8 +1,10 @@
 package com.ssilencce.playback
 
+import android.Manifest.permission.BLUETOOTH_CONNECT
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Service
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothProfile
@@ -11,12 +13,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -76,7 +80,11 @@ import com.ssilencce.core.appwidgets.WidgetTheme
 import com.ssilencce.core.appwidgets.state.PlaybackState
 import com.ssilencce.core.appwidgets.state.PlaybackStateDefinition
 import com.ssilencce.core.audio.AudioOutputObserver
+import com.ssilencce.core.audio.OutputDeviceCatalog
 import com.ssilencce.core.model.action.HeadsetButtonAction
+import com.ssilencce.core.model.action.HeadsetNextPreviousMode
+import com.ssilencce.core.model.audiodevice.AudioDevice
+import com.ssilencce.core.model.audiodevice.AudioDeviceType
 import com.ssilencce.core.model.equalizer.TempoState
 import com.ssilencce.core.model.player.MetadataField
 import com.ssilencce.core.model.player.NotificationStyle
@@ -92,11 +100,15 @@ import com.ssilencce.data.local.room.TrackPositionDao
 import com.ssilencce.data.model.Song
 import com.ssilencce.data.model.network.NetworkFeature
 import com.ssilencce.data.model.network.ScrobblingService
+import com.ssilencce.extensions.hasS
 import com.ssilencce.extensions.isBluetoothA2dpConnected
 import com.ssilencce.extensions.isBluetoothA2dpDisconnected
 import com.ssilencce.extensions.showToast
+import com.ssilencce.playback.cast.CastDecodeRegistry
+import com.ssilencce.playback.cast.CastPcmTapAudioProcessor
 import com.ssilencce.playback.cast.CastPlayback
 import com.ssilencce.playback.cast.CastPlaybackProvider
+import com.ssilencce.playback.cast.CastSinkMuteAudioProcessor
 import com.ssilencce.playback.crossfade.CrossfadeConfig
 import com.ssilencce.playback.crossfade.CrossfadeController
 import com.ssilencce.playback.crossfade.CrossfadePlayer
@@ -105,6 +117,7 @@ import com.ssilencce.playback.extractor.ExtraExtractorsFactory
 import com.ssilencce.playback.library.AutoMediaButtons
 import com.ssilencce.playback.library.LibraryProvider
 import com.ssilencce.playback.library.MediaIDs
+import com.ssilencce.playback.notification.ClassicMediaNotificationProvider
 import com.ssilencce.playback.notification.CustomLayoutMediaNotificationProvider
 import com.ssilencce.playback.notification.NotificationArtworkPolicy
 import com.ssilencce.playback.notification.SsilencceMediaNotificationProvider
@@ -113,6 +126,7 @@ import com.ssilencce.playback.processor.MonoAudioProcessor
 import com.ssilencce.playback.processor.ReplayGainAudioProcessor
 import com.ssilencce.playback.renderer.AlacWorkaroundCodecSelector
 import com.ssilencce.playback.renderer.SsilencceRenderersFactory
+import com.ssilencce.playback.renderer.audioOnlyTrackSelector
 import com.ssilencce.ui.screen.MainActivity
 import com.ssilencce.ui.screen.lockscreen.LockScreenPlaybackClock
 import com.ssilencce.ui.screen.lockscreen.LockScreenScreenOffReceiver
@@ -132,6 +146,7 @@ import com.ssilencce.util.HEADSET_CLICK_DELAY_MS
 import com.ssilencce.util.HEADSET_DOUBLE_CLICK_ACTION
 import com.ssilencce.util.HEADSET_FOUR_PLUS_SEEK_FORWARD
 import com.ssilencce.util.HEADSET_LONG_PRESS_ACTION
+import com.ssilencce.util.HEADSET_NEXT_PREVIOUS_MODE
 import com.ssilencce.util.HEADSET_SINGLE_CLICK_ACTION
 import com.ssilencce.util.HEADSET_TRIPLE_CLICK_ACTION
 import com.ssilencce.util.IGNORE_AUDIO_FOCUS
@@ -163,6 +178,7 @@ import com.ssilencce.util.SESSION_RECOVERY
 import com.ssilencce.util.SLEEP_TIMER_STOP_MUSIC_ONLY_IN_FOREGROUND
 import com.ssilencce.util.STOP_WHEN_CLOSED_FROM_RECENTS
 import com.ssilencce.util.SongPlayCountHelper
+import com.ssilencce.util.TagWebsiteFilter
 import com.ssilencce.util.WIDGET_DYNAMIC_COLORS
 import com.ssilencce.util.WIDGET_IMAGE_CORNER_RADIUS
 import com.ssilencce.util.WIDGET_SMALL_LAYOUT_STYLE
@@ -227,6 +243,8 @@ class PlaybackService :
     private val balanceProcessor: BalanceAudioProcessor by inject()
     private val monoProcessor: MonoAudioProcessor by inject()
     private val replayGainProcessor: ReplayGainAudioProcessor by inject()
+    private val castPcmTapProcessor: CastPcmTapAudioProcessor by inject()
+    private val castSinkMuteProcessor: CastSinkMuteAudioProcessor by inject()
 
     private lateinit var nm: NotificationManager
     private lateinit var persistentStorage: PersistentStorage
@@ -237,6 +255,7 @@ class PlaybackService :
     private lateinit var sessionPlayer: Player
     private lateinit var systemNotificationProvider: SsilencceMediaNotificationProvider
     private lateinit var customNotificationProvider: CustomLayoutMediaNotificationProvider
+    private lateinit var classicNotificationProvider: ClassicMediaNotificationProvider
     private var mediaSession: MediaLibrarySession? = null
 
     /** The player that is currently audible: the Cast receiver when a session is active. */
@@ -253,6 +272,7 @@ class PlaybackService :
             override fun run() {
                 if (!::player.isInitialized || !activePlayer.isPlaying) return
                 if (!Preferences.notificationStyle.showsSeekBar) return
+                if (isNotificationProgressDeferredForScreen()) return
                 refreshNotificationActions()
                 uiHandler.postDelayed(this, NOTIFICATION_PROGRESS_TICK_MS)
             }
@@ -293,6 +313,7 @@ class PlaybackService :
     private val headsetClickRunnable = Runnable { dispatchScheduledHeadsetClick() }
 
     private var lastPlaybackState: PlaybackState? = null
+    private var notificationClosed = false
     private var widgetUpdateJob: Job? = null
     private lateinit var volumeController: PlaybackVolumeController
     private lateinit var fadeController: PlaybackFadeController
@@ -338,6 +359,65 @@ class PlaybackService :
         activePlayer.pause()
     }
 
+    /**
+     * Close is a deliberate teardown, not an ordinary pause: it pauses immediately (no fade),
+     * persists the paused snapshot and removes the notification even when the activity keeps
+     * the service bound. The queue stays loaded so an explicit later play resumes normally.
+     */
+    private fun closePlaybackFromNotification() {
+        notificationClosed = true
+        if (::classicNotificationProvider.isInitialized) {
+            classicNotificationProvider.suspendRebuilds()
+        }
+        uiHandler.removeCallbacks(notificationProgressRunnable)
+        pausePlaybackForClose()
+        if (::persistentStorage.isInitialized) {
+            persistentStorage.persistStateNow()
+        }
+        updateNotificationProgressUpdates()
+        removePlaybackNotification()
+        // Clear a notification update that was already queued before the gate was set. Async
+        // artwork rebuilds are suspended, so no later update can undo this removal.
+        uiHandler.post {
+            if (notificationClosed) removePlaybackNotification()
+        }
+        stopSelf()
+    }
+
+    private fun pausePlaybackForClose() {
+        pausedByMute = false
+        playDeferredByMute = false
+        resumeAutoplayPolicy.onUserPause()
+        if (::audioFocusController.isInitialized) {
+            audioFocusController.onUserPause()
+        }
+        if (::crossfadeController.isInitialized) {
+            crossfadeController.cancel()
+        }
+        if (::fadeController.isInitialized) {
+            fadeController.cancel()
+        }
+        if (::player.isInitialized) {
+            player.pauseWithoutFade()
+        }
+        if (::sessionPlayer.isInitialized && sessionPlayer !== player) {
+            sessionPlayer.pause()
+        }
+    }
+
+    private fun removePlaybackNotification() {
+        stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        nm.cancel(NOTIFICATION_ID)
+    }
+
+    private fun resumeNotificationAfterClose() {
+        notificationClosed = false
+        if (::classicNotificationProvider.isInitialized) {
+            classicNotificationProvider.resumeRebuilds()
+        }
+        uiHandler.post { refreshNotificationActions() }
+    }
+
     private fun pauseForDisconnect() {
         val playbackWasActive = player.playWhenReady
         pausePlayback()
@@ -348,6 +428,77 @@ class PlaybackService :
         if (!resumeAutoplayPolicy.canResumeOnConnect()) return
         resumeAutoplayPolicy.consumeResumeOnConnect()
         activePlayer.play()
+    }
+
+    /**
+     * Resume-on-connect for a known output device. The policy/state updates still happen for every
+     * route change; the output-device filter only decides whether playback may actually resume.
+     */
+    private fun handleRouteConnected(
+        device: AudioDevice?,
+        bluetooth: Boolean,
+    ) {
+        resumeAutoplayPolicy.onRouteConnected()
+        if (!Preferences.isResumeOnConnect(bluetooth)) return
+        if (!Preferences.isOutputDeviceAllowed(device)) return
+        resumeAfterConnect()
+    }
+
+    private fun bluetoothOutputDevice(intent: Intent): AudioDevice {
+        val device =
+            IntentCompat.getParcelableExtra(
+                intent,
+                BluetoothDevice.EXTRA_DEVICE,
+                BluetoothDevice::class.java,
+            )
+        // Reading the address/name requires BLUETOOTH_CONNECT on API 31+; older releases use the
+        // legacy BLUETOOTH permission. The broadcast can arrive after the grant was revoked, so
+        // fail closed instead of crashing.
+        val address =
+            if (!hasS() || checkSelfPermission(BLUETOOTH_CONNECT) == PERMISSION_GRANTED) {
+                try {
+                    device?.address
+                } catch (_: SecurityException) {
+                    null
+                }
+            } else {
+                null
+            }
+        val name =
+            if (!hasS() || checkSelfPermission(BLUETOOTH_CONNECT) == PERMISSION_GRANTED) {
+                try {
+                    device?.name
+                } catch (_: SecurityException) {
+                    null
+                }
+            } else {
+                null
+            }
+        val direct = OutputDeviceCatalog.bluetoothA2dpDevice(address = address, name = name)
+        if (Preferences.isOutputDeviceAllowed(direct)) return direct
+        // The broadcast and the audio stack can expose different identities depending on the
+        // BLUETOOTH_CONNECT timing (address vs advertised name). Accept any descriptor for the
+        // same device that matches the saved selection before giving up.
+        val nameOnly = OutputDeviceCatalog.bluetoothA2dpDevice(address = null, name = name)
+        if (Preferences.isOutputDeviceAllowed(nameOnly)) return nameOnly
+        val catalogDevice =
+            OutputDeviceCatalog
+                .currentOutputDevice(this)
+                ?.takeIf { it.type == AudioDeviceType.BluetoothA2dp }
+        if (catalogDevice != null && Preferences.isOutputDeviceAllowed(catalogDevice)) {
+            return catalogDevice
+        }
+        return direct
+    }
+
+    /**
+     * Headset button mapping is scoped to the active output device only when the user opted into
+     * filtering; otherwise the legacy all-device behavior is kept without querying the audio stack.
+     */
+    private fun isHeadsetMappingAllowed(): Boolean {
+        if (!Preferences.headsetDeviceFilterEnabled) return true
+        if (Preferences.headsetDeviceFilterTokens.isEmpty()) return true
+        return Preferences.isOutputDeviceAllowed(OutputDeviceCatalog.currentOutputDevice(this))
     }
 
     /**
@@ -426,6 +577,27 @@ class PlaybackService :
         }
     }
 
+    /**
+     * Dedicated Next/Previous override. Returns true when the event belongs to this feature and
+     * must not reach the default transport handling. Held-button repeats are consumed without
+     * seeking again so a single AVRCP press cannot overshoot the configured amount.
+     */
+    private fun handleNextPreviousOverride(keyEvent: KeyEvent): Boolean {
+        val mode = Preferences.headsetNextPreviousMode
+        if (mode == HeadsetNextPreviousMode.SkipTracks) return false
+        if (!::player.isInitialized) return false
+        if (keyEvent.action != KeyEvent.ACTION_DOWN || keyEvent.repeatCount > 0) return true
+        val seek = mode == HeadsetNextPreviousMode.Seek || isSeekControlsAvailable()
+        val forward = keyEvent.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT
+        when {
+            seek && forward -> activePlayer.seekForward()
+            seek -> activePlayer.seekBack()
+            forward -> activePlayer.seekToNext()
+            else -> activePlayer.seekToPrevious()
+        }
+        return true
+    }
+
     private fun resetHeadsetClickState() {
         uiHandler.removeCallbacks(headsetClickRunnable)
         headsetButtonController.reset()
@@ -472,11 +644,16 @@ class PlaybackService :
     private val fadeOutDuration: Long
         get() = Preferences.fadeOutDurationMs.toLong()
 
+    private val hasCastPlayback: Boolean
+        get() = resources.getBoolean(R.bool.enable_cast_playback)
+
     private fun isSeekControlsAvailable(): Boolean = Preferences.isSeekControlsAvailable(activePlayer.duration)
 
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        // A process kept alive without onDestroy must not leave the Cast sink mute/capture latched.
+        CastDecodeRegistry.release()
         nm = requireNotNull(getSystemService<NotificationManager>())
         createNotificationChannel()
 
@@ -510,6 +687,7 @@ class PlaybackService :
             )
 
         playerThread.start()
+        CastDecodeRegistry.setCaptureSupported(!equalizerManager.audioFloatOutput.value)
         player =
             AdvancedForwardingPlayer(
                 ExoPlayer
@@ -522,13 +700,16 @@ class PlaybackService :
                             .setUsage(C.USAGE_MEDIA)
                             .build(),
                         handleAudioFocus,
-                    ).setRenderersFactory(
+                    ).setTrackSelector(audioOnlyTrackSelector(this))
+                    .setRenderersFactory(
                         SsilencceRenderersFactory(
                             this,
                             balanceProcessor,
                             monoProcessor,
                             replayGainProcessor,
                             isGaplessEnabled = { Preferences.isGaplessPlaybackEnabled },
+                            castPcmTapProcessor = castPcmTapProcessor.takeIf { hasCastPlayback },
+                            castSinkMuteProcessor = castSinkMuteProcessor.takeIf { hasCastPlayback },
                         ).setEnableAudioFloatOutput(equalizerManager.audioFloatOutput.value)
                             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                             .setMediaCodecSelector(AlacWorkaroundCodecSelector())
@@ -676,6 +857,15 @@ class PlaybackService :
                 favoriteStateProvider = { currentSongIsFavorite },
                 seekControlsAvailableProvider = ::isSeekControlsAvailable,
             )
+        classicNotificationProvider =
+            ClassicMediaNotificationProvider(
+                this,
+                { _ -> NOTIFICATION_ID },
+                CHANNEL_ID,
+                R.string.playing_notification_name,
+                favoriteStateProvider = { currentSongIsFavorite },
+                seekControlsAvailableProvider = ::isSeekControlsAvailable,
+            )
         applyNotificationStyle(updateNotification = false)
 
         mediaStoreObserver.init(this)
@@ -762,6 +952,22 @@ class PlaybackService :
         updateLockScreenReceiver()
     }
 
+    /**
+     * Media3 asks the service for every notification refresh. While the user has closed the
+     * notification, skip the manager update entirely; a bound activity keeps this service alive,
+     * so Media3 would otherwise repost the paused notification on the next player event.
+     */
+    override fun onUpdateNotification(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ) {
+        if (notificationClosed) {
+            removePlaybackNotification()
+            return
+        }
+        super.onUpdateNotification(session, startInForegroundRequired)
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         if ((!isPlaybackOngoing && !isInTransientFocusLoss) ||
             preferences.getBoolean(STOP_WHEN_CLOSED_FROM_RECENTS, false)
@@ -795,11 +1001,18 @@ class PlaybackService :
             runCatching { unregisterReceiver(lockScreenReceiver) }
             lockScreenReceiverRegistered = false
         }
+        if (notificationScreenReceiverRegistered) {
+            runCatching { unregisterReceiver(notificationScreenReceiver) }
+            notificationScreenReceiverRegistered = false
+        }
         eqStateHandler?.removeCallbacksAndMessages(null)
         uiHandler.removeCallbacks(abRepeatRunnable)
         uiHandler.removeCallbacks(notificationProgressRunnable)
         if (::customNotificationProvider.isInitialized) {
             customNotificationProvider.release()
+        }
+        if (::classicNotificationProvider.isInitialized) {
+            classicNotificationProvider.release()
         }
         resetHeadsetClickState()
         serviceScope.cancel()
@@ -816,6 +1029,7 @@ class PlaybackService :
         if (::castPlayback.isInitialized) {
             castPlayback.release()
         }
+        CastDecodeRegistry.release()
         if (::sessionPlayer.isInitialized) {
             // In Cast flavors this releases both the remote player and the local player.
             sessionPlayer.release()
@@ -847,6 +1061,16 @@ class PlaybackService :
 
             ACTION_CYCLE_REPEAT -> {
                 cycleRepeat()
+                return START_STICKY
+            }
+
+            ACTION_NEXT -> {
+                if (::player.isInitialized) activePlayer.seekToNext()
+                return START_STICKY
+            }
+
+            ACTION_PREVIOUS -> {
+                if (::player.isInitialized) activePlayer.seekToPrevious()
                 return START_STICKY
             }
         }
@@ -945,6 +1169,11 @@ class PlaybackService :
         if (ke == null) {
             return super.onMediaButtonEvent(session, controllerInfo, intent)
         }
+        val mappingAllowed = isHeadsetMappingAllowed()
+        if (ke.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || ke.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+            if (mappingAllowed && handleNextPreviousOverride(ke)) return true
+            return super.onMediaButtonEvent(session, controllerInfo, intent)
+        }
         if (ke.keyCode in headsetSeekKeyCodes && !isSeekControlsAvailable()) {
             // Dedicated FF/RW keys fall back to the next/previous item for short audio.
             if (ke.action == KeyEvent.ACTION_DOWN && ke.repeatCount == 0) {
@@ -957,6 +1186,11 @@ class PlaybackService :
             return true
         }
         if (ke.keyCode !in headsetKeyCodes) {
+            return super.onMediaButtonEvent(session, controllerInfo, intent)
+        }
+        if (!mappingAllowed) {
+            // Filtered-out output: leave the default MediaSession behavior untouched.
+            resetHeadsetClickState()
             return super.onMediaButtonEvent(session, controllerInfo, intent)
         }
         if (ke.action == KeyEvent.ACTION_DOWN) {
@@ -1312,7 +1546,7 @@ class PlaybackService :
             }
 
             Playback.CLOSE_NOTIFICATION -> {
-                pauseAllPlayersAndStopSelf()
+                closePlaybackFromNotification()
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
 
@@ -1541,6 +1775,9 @@ class PlaybackService :
         playWhenReady: Boolean,
         reason: Int,
     ) {
+        if (playWhenReady && notificationClosed) {
+            resumeNotificationAfterClose()
+        }
         if (playWhenReady) {
             resumeAutoplayPolicy.onPlaybackStarted()
         }
@@ -1753,7 +1990,7 @@ class PlaybackService :
     }
 
     private fun persistTrackPositionOnDestroy() {
-        if (!rememberTrackPosition || !player.isPlaying) return
+        if (isCasting || !rememberTrackPosition || !player.isPlaying) return
         val mediaId = lastKnownMediaId ?: player.currentMediaItem?.mediaId ?: return
         val duration = if (lastKnownDurationMs > 0) lastKnownDurationMs else player.duration
         val position = player.currentPosition.coerceAtLeast(0L)
@@ -2079,6 +2316,7 @@ class PlaybackService :
             HEADSET_LONG_PRESS_ACTION,
             HEADSET_FOUR_PLUS_SEEK_FORWARD,
             HEADSET_CLICK_DELAY_MS,
+            HEADSET_NEXT_PREVIOUS_MODE,
             -> {
                 resetHeadsetClickState()
             }
@@ -2385,8 +2623,8 @@ class PlaybackService :
                 isFavorite = if (hideGhostMetadata) false else isFavorite,
                 isShuffleMode = isShuffleMode,
                 repeatMode = repeatMode,
-                currentTitle = if (hideGhostMetadata) getString(R.string.ghost_hidden_track) else song.title,
-                currentArtist = if (hideGhostMetadata) getString(R.string.ghost_mode_title) else song.artistName,
+                currentTitle = if (hideGhostMetadata) getString(R.string.ghost_hidden_track) else (TagWebsiteFilter.forNowPlaying(song.title) ?: song.title),
+                currentArtist = if (hideGhostMetadata) getString(R.string.ghost_mode_title) else (TagWebsiteFilter.forNowPlaying(song.artistName) ?: song.artistName),
                 additionalInfo = additionalInfo.takeUnless { hideGhostMetadata },
                 artworkData = artworkData.takeUnless { hideGhostMetadata },
                 widgetTheme = widgetTheme.takeUnless { hideGhostMetadata },
@@ -2679,16 +2917,22 @@ class PlaybackService :
 
     /**
      * Installs the provider for the selected notification style and restarts the seek-bar refresh
-     * loop. The system style keeps the existing Media3 provider.
+     * loop. Classic uses the app-rendered provider, the system style keeps the Media3 provider.
      */
     private fun applyNotificationStyle(updateNotification: Boolean = true) {
-        if (!::systemNotificationProvider.isInitialized || !::customNotificationProvider.isInitialized) {
+        if (!::systemNotificationProvider.isInitialized ||
+            !::customNotificationProvider.isInitialized ||
+            !::classicNotificationProvider.isInitialized
+        ) {
             return
         }
-        val style = Preferences.notificationStyle
-        setMediaNotificationProvider(
-            if (style == NotificationStyle.System) systemNotificationProvider else customNotificationProvider,
-        )
+        val provider =
+            when (Preferences.notificationStyle) {
+                NotificationStyle.Classic -> classicNotificationProvider
+                NotificationStyle.System -> systemNotificationProvider
+                else -> customNotificationProvider
+            }
+        setMediaNotificationProvider(provider)
         updateNotificationProgressUpdates()
         if (updateNotification) {
             uiHandler.post { refreshNotificationActions() }
@@ -2697,13 +2941,44 @@ class PlaybackService :
 
     private fun updateNotificationProgressUpdates() {
         uiHandler.removeCallbacks(notificationProgressRunnable)
+        updateNotificationScreenReceiver()
         if (!::player.isInitialized ||
             !activePlayer.isPlaying ||
-            !Preferences.notificationStyle.showsSeekBar
+            !Preferences.notificationStyle.showsSeekBar ||
+            isNotificationProgressDeferredForScreen()
         ) {
             return
         }
         uiHandler.postDelayed(notificationProgressRunnable, NOTIFICATION_PROGRESS_TICK_MS)
+    }
+
+    /**
+     * Classic redraws its seek bar while the screen is interactive only. The receiver registered
+     * by [updateNotificationScreenReceiver] restarts the refresh when the screen comes back on.
+     */
+    private fun isNotificationProgressDeferredForScreen(): Boolean {
+        if (Preferences.notificationStyle != NotificationStyle.Classic) return false
+        val powerManager = getSystemService<PowerManager>() ?: return false
+        return !powerManager.isInteractive
+    }
+
+    private fun updateNotificationScreenReceiver() {
+        if (!::player.isInitialized) return
+        val shouldRegister =
+            Preferences.notificationStyle == NotificationStyle.Classic &&
+                activePlayer.isPlaying
+        if (shouldRegister == notificationScreenReceiverRegistered) return
+        if (shouldRegister) {
+            ContextCompat.registerReceiver(
+                this,
+                notificationScreenReceiver,
+                notificationScreenIntentFilter,
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        } else {
+            runCatching { unregisterReceiver(notificationScreenReceiver) }
+        }
+        notificationScreenReceiverRegistered = shouldRegister
     }
 
     private fun openAddToPlaylist() {
@@ -2917,6 +3192,33 @@ class PlaybackService :
     private val lockScreenReceiver = LockScreenScreenOffReceiver()
     private val lockScreenReceiverIntentFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
 
+    private var notificationScreenReceiverRegistered = false
+    private val notificationScreenReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context?,
+                intent: Intent?,
+            ) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_ON -> {
+                        uiHandler.post {
+                            refreshNotificationActions()
+                            updateNotificationProgressUpdates()
+                        }
+                    }
+
+                    Intent.ACTION_SCREEN_OFF -> {
+                        uiHandler.removeCallbacks(notificationProgressRunnable)
+                    }
+                }
+            }
+        }
+    private val notificationScreenIntentFilter =
+        IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+
     private var bluetoothConnectedRegistered = false
     private val bluetoothConnectedIntentFilter =
         IntentFilter().apply {
@@ -2934,10 +3236,7 @@ class PlaybackService :
                     BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
                         when (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)) {
                             BluetoothA2dp.STATE_CONNECTED -> {
-                                resumeAutoplayPolicy.onRouteConnected()
-                                if (Preferences.isResumeOnConnect(true)) {
-                                    resumeAfterConnect()
-                                }
+                                handleRouteConnected(bluetoothOutputDevice(intent), bluetooth = true)
                             }
 
                             BluetoothA2dp.STATE_DISCONNECTED -> {
@@ -2950,10 +3249,7 @@ class PlaybackService :
 
                     BluetoothDevice.ACTION_ACL_CONNECTED -> {
                         if (context.isBluetoothA2dpConnected()) {
-                            resumeAutoplayPolicy.onRouteConnected()
-                            if (Preferences.isResumeOnConnect(true)) {
-                                resumeAfterConnect()
-                            }
+                            handleRouteConnected(bluetoothOutputDevice(intent), bluetooth = true)
                         }
                     }
 
@@ -2985,8 +3281,11 @@ class PlaybackService :
 
                         // Check whether the current song is empty which means the playing queue hasn't restored yet
                         1 -> {
+                            val device = OutputDeviceCatalog.wiredHeadsetDevice()
                             resumeAutoplayPolicy.onRouteConnected()
-                            if (Preferences.isResumeOnConnect(false)) {
+                            if (Preferences.isResumeOnConnect(false) &&
+                                Preferences.isOutputDeviceAllowed(device)
+                            ) {
                                 if (activePlayer.currentMediaItem != null) {
                                     resumeAfterConnect()
                                 } else {
@@ -3026,6 +3325,8 @@ class PlaybackService :
         const val ACTION_TOGGLE_SHUFFLE = "$PACKAGE_NAME.action.ACTION_TOGGLE_SHUFFLE"
         const val ACTION_CYCLE_REPEAT = "$PACKAGE_NAME.action.ACTION_CYCLE_REPEAT"
         const val ACTION_TOGGLE_FAVORITE = "$PACKAGE_NAME.action.ACTION_TOGGLE_FAVORITE"
+        const val ACTION_NEXT = "$PACKAGE_NAME.action.ACTION_NEXT"
+        const val ACTION_PREVIOUS = "$PACKAGE_NAME.action.ACTION_PREVIOUS"
 
         private const val NOTIFICATION_ID = 1
         private const val CHANNEL_ID = "playing_notification"

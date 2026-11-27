@@ -29,6 +29,7 @@ import com.ssilencce.extensions.extraNotNull
 import com.ssilencce.extensions.toHtml
 import com.ssilencce.extensions.withArgs
 import com.ssilencce.ui.screen.library.LibraryViewModel
+import com.ssilencce.util.TagWebsiteFilter
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 class RemoveFromPlaylistDialog : DialogFragment() {
@@ -43,7 +44,7 @@ class RemoveFromPlaylistDialog : DialogFragment() {
             content = getString(R.string.remove_x_songs_from_playlist, songs.size).toHtml()
         } else {
             title = R.string.remove_song_from_playlist_title
-            content = getString(R.string.remove_song_x_from_playlist, songs[0].title).toHtml()
+            content = getString(R.string.remove_song_x_from_playlist, TagWebsiteFilter.forEverywhere(songs[0].title) ?: songs[0].title).toHtml()
         }
         return MaterialAlertDialogBuilder(requireContext())
             .setTitle(title)

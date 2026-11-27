@@ -20,6 +20,8 @@ package com.ssilencce.ui.screen.settings
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.XmlResourceParser
+import com.ssilencce.R
+import com.ssilencce.util.CAST_DECODE_ON_DEVICE
 import org.xmlpull.v1.XmlPullParser
 
 data class SettingsSearchResult(
@@ -30,6 +32,8 @@ data class SettingsSearchResult(
 )
 
 object SettingsSearchIndex {
+    private val CAST_KEYS = setOf(CAST_DECODE_ON_DEVICE, "cast_settings")
+
     @SuppressLint("ResourceType")
     fun build(context: Context): List<SettingsSearchResult> =
         SettingsScreen.entries.flatMap { screen ->
@@ -64,11 +68,12 @@ object SettingsSearchIndex {
         while (eventType != XmlPullParser.END_DOCUMENT) {
             if (eventType == XmlPullParser.START_TAG) {
                 val title = parser.readTextAttribute(context, "title")
-                if (title != null) {
+                val key = parser.readStringAttribute("key")
+                if (title != null && isAvailable(context, key)) {
                     results +=
                         SettingsSearchResult(
                             screen = screen,
-                            key = parser.readStringAttribute("key"),
+                            key = key,
                             title = title,
                             summary = parser.readTextAttribute(context, "summary"),
                         )
@@ -78,6 +83,11 @@ object SettingsSearchIndex {
         }
         return results
     }
+
+    private fun isAvailable(
+        context: Context,
+        key: String?,
+    ): Boolean = key !in CAST_KEYS || context.resources.getBoolean(R.bool.enable_cast_playback)
 
     private fun XmlResourceParser.readTextAttribute(
         context: Context,

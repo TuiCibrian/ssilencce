@@ -38,6 +38,7 @@
     </string-array>
 
     <string-array name="pref_notification_style_entries">
+        <item>@string/notification_style_classic</item>
         <item>@string/notification_style_system</item>
         <item>@string/notification_style_small</item>
         <item>@string/notification_style_big_simple</item>
@@ -45,6 +46,7 @@
     </string-array>
 
     <string-array name="pref_notification_style_values">
+        <item>classic</item>
         <item>system</item>
         <item>small</item>
         <item>big_simple</item>
@@ -73,6 +75,18 @@
         <item>FollowSort</item>
         <item>Title</item>
         <item>FileName</item>
+    </string-array>
+
+    <string-array name="pref_hide_website_info_entries">
+        <item>@string/hide_website_info_off</item>
+        <item>@string/hide_website_info_current_song</item>
+        <item>@string/hide_website_info_everywhere</item>
+    </string-array>
+
+    <string-array name="pref_hide_website_info_values">
+        <item>OFF</item>
+        <item>CURRENT_SONG</item>
+        <item>EVERYWHERE</item>
     </string-array>
 
     <string-array name="pref_tab_titles_mode_entries">
@@ -195,6 +209,38 @@
         <item>queue</item>
         <item>add_to_playlist</item>
         <item>delete</item>
+    </string-array>
+
+    <string-array name="pref_album_merge_field_entries">
+        <item>@string/album_merge_field_album_artist</item>
+        <item>@string/album_merge_field_year</item>
+        <item>@string/album_merge_field_folder</item>
+    </string-array>
+
+    <string-array name="pref_album_merge_field_values">
+        <item>album_artist</item>
+        <item>year</item>
+        <item>folder</item>
+    </string-array>
+
+    <string-array name="pref_tag_split_separator_entries">
+        <item>@string/tag_split_separator_semicolon</item>
+        <item>@string/tag_split_separator_slash</item>
+        <item>@string/tag_split_separator_comma</item>
+        <item>@string/tag_split_separator_ampersand</item>
+        <item>@string/tag_split_separator_featuring</item>
+    </string-array>
+
+    <string-array name="pref_tag_split_separator_values">
+        <item>semicolon</item>
+        <item>slash</item>
+        <item>comma</item>
+        <item>ampersand</item>
+        <item>featuring</item>
+    </string-array>
+
+    <string-array name="pref_tag_split_separator_default_values">
+        <item>semicolon</item>
     </string-array>
 
     <string-array name="pref_play_on_startup_entries">

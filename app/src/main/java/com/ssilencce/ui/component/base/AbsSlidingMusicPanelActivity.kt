@@ -77,6 +77,12 @@ import com.ssilencce.R
 import com.ssilencce.core.model.CategoryInfo
 import com.ssilencce.core.model.LibraryMargin
 import com.ssilencce.core.model.action.QueueClearingBehavior
+import com.ssilencce.core.model.navigation.NAVIGATION_CUSTOMIZATION_AURORA_DRAWER_DISCOVER
+import com.ssilencce.core.model.navigation.NAVIGATION_CUSTOMIZATION_AURORA_DRAWER_LIBRARY
+import com.ssilencce.core.model.navigation.NAVIGATION_CUSTOMIZATION_AURORA_DRAWER_SYSTEM
+import com.ssilencce.core.model.navigation.NAVIGATION_CUSTOMIZATION_AURORA_MORE
+import com.ssilencce.core.model.navigation.NAVIGATION_CUSTOMIZATION_AURORA_RIBBON
+import com.ssilencce.core.model.navigation.NavigationCustomizationGroup
 import com.ssilencce.core.model.theme.NowPlayingScreen
 import com.ssilencce.data.model.ContentType
 import com.ssilencce.data.model.search.SearchQuery
@@ -178,6 +184,11 @@ abstract class AbsSlidingMusicPanelActivity :
     private var auroraMoreExpanded by mutableStateOf(false)
     private var auroraDrawerVisible by mutableStateOf(false)
     private var auroraHoldToSearch by mutableStateOf(Preferences.holdTabToSearch)
+    private var auroraRibbonState by mutableStateOf(Preferences.navigationCustomization(NavigationCustomizationGroup.AuroraRibbon))
+    private var auroraMoreState by mutableStateOf(Preferences.navigationCustomization(NavigationCustomizationGroup.AuroraMore))
+    private var auroraDrawerLibraryState by mutableStateOf(Preferences.navigationCustomization(NavigationCustomizationGroup.AuroraDrawerLibrary))
+    private var auroraDrawerDiscoverState by mutableStateOf(Preferences.navigationCustomization(NavigationCustomizationGroup.AuroraDrawerDiscover))
+    private var auroraDrawerSystemState by mutableStateOf(Preferences.navigationCustomization(NavigationCustomizationGroup.AuroraDrawerSystem))
     private var auroraRibbonOccluded by mutableStateOf(false)
     private var auroraCategories by mutableStateOf(Preferences.libraryCategories)
     private val auroraFocusability = mutableMapOf<ViewGroup, Int>()
@@ -360,6 +371,8 @@ abstract class AbsSlidingMusicPanelActivity :
                     onMore = { updateAuroraMoreExpanded(!auroraMoreExpanded) },
                     onLibrary = ::showAuroraLibraryMenu,
                     onSearchCategory = if (auroraHoldToSearch) ::searchAuroraCategory else null,
+                    ribbonState = auroraRibbonState,
+                    moreState = auroraMoreState,
                 )
                 if (auroraDrawerVisible) {
                     AuroraLibraryDrawer(
@@ -369,6 +382,9 @@ abstract class AbsSlidingMusicPanelActivity :
                         onDismiss = { auroraDrawerVisible = false },
                         onTopTracks = { navigateAuroraDestination(R.id.nav_detail_list, detailArgs(ContentType.TopTracks)) },
                         onRecentlyAdded = { navigateAuroraDestination(R.id.nav_detail_list, detailArgs(ContentType.RecentSongs)) },
+                        libraryState = auroraDrawerLibraryState,
+                        discoverState = auroraDrawerDiscoverState,
+                        systemState = auroraDrawerSystemState,
                     )
                 }
             }
@@ -789,6 +805,26 @@ abstract class AbsSlidingMusicPanelActivity :
 
             LIBRARY_CATEGORIES -> {
                 updateTabs()
+            }
+
+            NAVIGATION_CUSTOMIZATION_AURORA_RIBBON -> {
+                auroraRibbonState = Preferences.navigationCustomization(NavigationCustomizationGroup.AuroraRibbon)
+            }
+
+            NAVIGATION_CUSTOMIZATION_AURORA_MORE -> {
+                auroraMoreState = Preferences.navigationCustomization(NavigationCustomizationGroup.AuroraMore)
+            }
+
+            NAVIGATION_CUSTOMIZATION_AURORA_DRAWER_LIBRARY -> {
+                auroraDrawerLibraryState = Preferences.navigationCustomization(NavigationCustomizationGroup.AuroraDrawerLibrary)
+            }
+
+            NAVIGATION_CUSTOMIZATION_AURORA_DRAWER_DISCOVER -> {
+                auroraDrawerDiscoverState = Preferences.navigationCustomization(NavigationCustomizationGroup.AuroraDrawerDiscover)
+            }
+
+            NAVIGATION_CUSTOMIZATION_AURORA_DRAWER_SYSTEM -> {
+                auroraDrawerSystemState = Preferences.navigationCustomization(NavigationCustomizationGroup.AuroraDrawerSystem)
             }
 
             NOW_PLAYING_SCREEN -> {

@@ -33,6 +33,7 @@ import com.ssilencce.core.model.player.iconButtonTintTarget
 import com.ssilencce.core.model.player.tintTarget
 import com.ssilencce.data.model.Song
 import com.ssilencce.databinding.FragmentM3PlayerPlaybackControlsBinding
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.ui.component.base.AbsPlayerControlsFragment
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_NEXT
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
@@ -94,7 +95,7 @@ class M3PlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_m3_
         nextSong: Song,
     ) {
         _binding?.let { nonNullBinding ->
-            nonNullBinding.title.text = currentSong.title
+            nonNullBinding.title.text = currentSong.nowPlayingTitle()
             nonNullBinding.text.text = getSongArtist(currentSong)
         }
     }

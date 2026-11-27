@@ -14,6 +14,7 @@ import com.ssilencce.util.FADE_OUT_DURATION
 import com.ssilencce.util.GAPLESS_PLAYBACK
 import com.ssilencce.util.GHOST_MODE
 import com.ssilencce.util.HEADSET_BUTTON_MAPPING
+import com.ssilencce.util.HEADSET_DEVICE_FILTER
 import com.ssilencce.util.HOLD_TAB_TO_SEARCH
 import com.ssilencce.util.IGNORE_MEDIA_STORE
 import com.ssilencce.util.LARGER_HEADER_IMAGE
@@ -59,6 +60,7 @@ object SettingsVisibilityPolicy {
             FADE_OUT_DURATION,
             GAPLESS_PLAYBACK,
             HEADSET_BUTTON_MAPPING,
+            HEADSET_DEVICE_FILTER,
             REMEMBER_TRACK_POSITION,
             SESSION_RECOVERY,
             PAUSE_ON_ZERO_VOLUME,

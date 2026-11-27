@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted.
+Accepted. Partially superseded by ADR-066: Classic is now the default notification style and is
+not subject to the Android 13+ custom-layout replacement. The System option, the Small/Big custom
+styles and the rest of this decision remain in effect.
 
 ## Context
 
@@ -10,12 +12,14 @@ Media3's system style cannot show custom layouts, an upcoming-song list, a seek 
 colors, or a cover-derived background. Musicolet offers small / big simple / big advance
 notification styles. Android media notifications are platform-owned: custom RemoteViews are
 honored on older versions, while Android 13+ may replace them with system media controls. The
-existing system Media3 notification must remain the default so current behavior is unchanged.
+existing system Media3 notification had to remain selectable so users can restore the system
+media-controls card.
 
 ## Decision
 
-Add a persisted `NotificationStyle` (System / Small / BigSimple / BigAdvanced, default System).
-For custom styles install `CustomLayoutMediaNotificationProvider`, a `MediaNotification.Provider`
+Add a persisted `NotificationStyle` (Classic / System / Small / BigSimple / BigAdvanced). Classic is
+the app-rendered default from ADR-066. For custom styles install
+`CustomLayoutMediaNotificationProvider`, a `MediaNotification.Provider`
 that builds RemoteViews with `DecoratedMediaCustomViewStyle`, reuses the notification-plus
 compact/expanded layout and session commands, and adds seek-bar, upcoming-song and
 background-color behavior. Background colors come from the app theme, the cover palette, or a
@@ -25,9 +29,9 @@ refreshes run on the main thread only while a big style is playing.
 
 ## Consequences
 
-- The default notification path is unchanged. Custom styles depend on the platform honoring custom
-  media layouts, so Android 13+ may silently fall back to the system media controls; the setting
-  summary documents this.
+- Classic is the default per ADR-066. The System option keeps the Media3 media-controls
+  notification; Small/Big custom styles depend on the platform honoring custom media layouts, so
+  Android 13+ may silently fall back to the system media controls for those styles.
 - The custom provider must keep its actions in sync with available session commands and cache
   artwork/palette work off the main thread.
 - Always-expanded layouts may be clamped by Android 11+ notification height limits.
@@ -39,5 +43,6 @@ refreshes run on the main thread only while a big style is playing.
 ## Related
 
 - ADR-030 (Glance widgets), ADR-053 (flavor-scoped Chromecast), ADR-060 (ghost mode),
-  ADR-064 (custom media notification provider).
-- `openspec/changes/notification-styles/`, `openspec/changes/merge-notification-styles/`.
+  ADR-064 (custom media notification provider), ADR-066 (Classic default).
+- `openspec/changes/notification-styles/`, `openspec/changes/merge-notification-styles/`,
+  `openspec/changes/notification-classic/`.

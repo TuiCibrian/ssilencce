@@ -45,6 +45,7 @@ import com.ssilencce.ui.component.base.AbsPlayerFragment
 import com.ssilencce.ui.component.views.getPlaceholderDrawable
 import com.ssilencce.util.DISPLAY_NEXT_SONG
 import com.ssilencce.util.Preferences
+import com.ssilencce.util.TagWebsiteFilter
 
 /**
  * @author Christians M. A. (mardous)
@@ -86,7 +87,7 @@ class FullCoverPlayerFragment :
             playerViewModel.nextSongFlow.collect { nextSong ->
                 if (nextSong != Song.emptySong) {
                     _binding?.nextSongAlbumArt?.songImage(nextSong)
-                    _binding?.nextSongText?.text = nextSong.title
+                    _binding?.nextSongText?.text = TagWebsiteFilter.forEverywhere(nextSong.title) ?: nextSong.title
                 } else {
                     _binding?.nextSongText?.setText(R.string.list_end)
                     _binding?.nextSongAlbumArt?.setImageDrawable(errorDrawable)

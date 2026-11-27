@@ -5,12 +5,14 @@ import android.os.Build
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.ssilencce.R
-import com.ssilencce.coil.CoverProvider.Companion.ALBUM_ARTIST_COVER_PATH
 import com.ssilencce.coil.CoverProvider.Companion.ALBUM_COVER_PATH
 import com.ssilencce.coil.CoverProvider.Companion.ARTIST_COVER_PATH
 import com.ssilencce.coil.CoverProvider.Companion.GENRE_COVER_PATH
 import com.ssilencce.coil.CoverProvider.Companion.PLAYLIST_COVER_PATH
-import com.ssilencce.coil.CoverProvider.Companion.getImageUri
+import com.ssilencce.coil.CoverProvider.Companion.SONG_COVER_PATH
+import com.ssilencce.coil.CoverProvider.Companion.getAutoAlbumArtistArtUri
+import com.ssilencce.coil.CoverProvider.Companion.getAutoArtUri
+import com.ssilencce.coil.CoverProvider.Companion.getAutoComposerArtUri
 import com.ssilencce.core.model.CategoryInfo
 import com.ssilencce.core.model.filesystem.FileSystemItem
 import com.ssilencce.core.sort.FileSortMode
@@ -21,9 +23,11 @@ import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.media.albumInfo
 import com.ssilencce.extensions.media.artistInfo
 import com.ssilencce.extensions.media.asNumberOfSongs
+import com.ssilencce.extensions.media.displayName
 import com.ssilencce.extensions.media.songCountStr
 import com.ssilencce.playback.toMediaItems
 import com.ssilencce.util.Preferences
+import com.ssilencce.util.TagWebsiteFilter
 
 class LibraryProvider(
     private val repository: Repository,
@@ -167,7 +171,7 @@ class LibraryProvider(
                             ?: return null
                     val startIndex = currentQueue.indexOfFirst { it.mediaId == originalMediaId }
                     if (startIndex < 0) return null
-                    Pair(currentQueue, startIndex)
+                    Pair(currentQueue.map { it.withAutoArtwork() }, startIndex)
                 }
 
                 MediaIDs.PLAYLISTS -> {
@@ -258,10 +262,10 @@ class LibraryProvider(
                                 MediaMetadata
                                     .Builder()
                                     .setMediaType(MediaMetadata.MEDIA_TYPE_ALBUM)
-                                    .setArtworkUri(getImageUri(ALBUM_COVER_PATH, album.id))
+                                    .setArtworkUri(getAutoArtUri(ALBUM_COVER_PATH, album.id))
                                     .setIsBrowsable(true)
                                     .setIsPlayable(false)
-                                    .setTitle(album.name)
+                                    .setTitle(album.displayName())
                                     .setSubtitle(album.albumInfo())
                                     .build(),
                             ).build()
@@ -277,10 +281,10 @@ class LibraryProvider(
                                 MediaMetadata
                                     .Builder()
                                     .setMediaType(MediaMetadata.MEDIA_TYPE_ARTIST)
-                                    .setArtworkUri(getImageUri(ALBUM_ARTIST_COVER_PATH, albumArtist.name))
+                                    .setArtworkUri(getAutoAlbumArtistArtUri(albumArtist.name))
                                     .setIsBrowsable(true)
                                     .setIsPlayable(false)
-                                    .setTitle(albumArtist.name)
+                                    .setTitle(TagWebsiteFilter.forEverywhere(albumArtist.name) ?: albumArtist.name)
                                     .setSubtitle(albumArtist.artistInfo(context))
                                     .build(),
                             ).build()
@@ -296,10 +300,10 @@ class LibraryProvider(
                                 MediaMetadata
                                     .Builder()
                                     .setMediaType(MediaMetadata.MEDIA_TYPE_ARTIST)
-                                    .setArtworkUri(getImageUri(ARTIST_COVER_PATH, artist.id))
+                                    .setArtworkUri(getAutoArtUri(ARTIST_COVER_PATH, artist.id))
                                     .setIsBrowsable(true)
                                     .setIsPlayable(false)
-                                    .setTitle(artist.name)
+                                    .setTitle(TagWebsiteFilter.forEverywhere(artist.name) ?: artist.name)
                                     .setSubtitle(artist.artistInfo(context))
                                     .build(),
                             ).build()
@@ -315,7 +319,7 @@ class LibraryProvider(
                                 MediaMetadata
                                     .Builder()
                                     .setMediaType(MediaMetadata.MEDIA_TYPE_ARTIST)
-                                    .setArtworkUri(getImageUri(ARTIST_COVER_PATH, composer.id))
+                                    .setArtworkUri(getAutoComposerArtUri(composer.name))
                                     .setIsBrowsable(true)
                                     .setIsPlayable(false)
                                     .setTitle(composer.name)
@@ -334,7 +338,7 @@ class LibraryProvider(
                                 MediaMetadata
                                     .Builder()
                                     .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
-                                    .setArtworkUri(getImageUri(PLAYLIST_COVER_PATH, playlistWithSongs.playlistEntity.playListId))
+                                    .setArtworkUri(getAutoArtUri(PLAYLIST_COVER_PATH, playlistWithSongs.playlistEntity.playListId))
                                     .setIsBrowsable(true)
                                     .setIsPlayable(false)
                                     .setTitle(playlistWithSongs.playlistEntity.playlistName)
@@ -353,7 +357,7 @@ class LibraryProvider(
                                 MediaMetadata
                                     .Builder()
                                     .setMediaType(MediaMetadata.MEDIA_TYPE_GENRE)
-                                    .setArtworkUri(getImageUri(GENRE_COVER_PATH, genre.id))
+                                    .setArtworkUri(getAutoArtUri(GENRE_COVER_PATH, genre.id))
                                     .setIsBrowsable(true)
                                     .setIsPlayable(false)
                                     .setTitle(genre.name)
@@ -370,6 +374,7 @@ class LibraryProvider(
                 MediaIDs.CURRENT_QUEUE -> {
                     currentQueue.map { mediaItem ->
                         mediaItem
+                            .withAutoArtwork()
                             .buildUpon()
                             .setMediaId(
                                 MediaIDs.getPathId(
@@ -758,7 +763,21 @@ class LibraryProvider(
             )
         }
 
-    private fun Song.toAutoMediaItem(parent: String? = null): MediaItem = toMediaItem(if (parent.isNullOrEmpty()) id.toString() else MediaIDs.getPathId(parent, id))
+    private fun Song.toAutoMediaItem(parent: String? = null): MediaItem = toMediaItem(if (parent.isNullOrEmpty()) id.toString() else MediaIDs.getPathId(parent, id)).withAutoArtwork()
+
+    // Auto clients fetch artwork through the exported provider; use its bounded car-sized
+    // thumbnail instead of the full in-app cache entry.
+    private fun MediaItem.withAutoArtwork(): MediaItem {
+        val song = localConfiguration?.tag as? Song ?: return this
+        val artworkUri = getAutoArtUri(SONG_COVER_PATH, song.id) ?: return this
+        return buildUpon()
+            .setMediaMetadata(
+                mediaMetadata
+                    .buildUpon()
+                    .setArtworkUri(artworkUri)
+                    .build(),
+            ).build()
+    }
 
     companion object {
         // Internal ID for search requests

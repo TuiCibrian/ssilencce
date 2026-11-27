@@ -31,6 +31,7 @@ import com.ssilencce.coil.artistImage
 import com.ssilencce.coil.playlistImage
 import com.ssilencce.coil.songImage
 import com.ssilencce.core.model.list.SongListDisplayPolicy
+import com.ssilencce.core.model.list.SongListInfoField
 import com.ssilencce.data.local.room.PlaylistWithSongs
 import com.ssilencce.data.model.Album
 import com.ssilencce.data.model.Artist
@@ -38,6 +39,7 @@ import com.ssilencce.data.model.Genre
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.media.*
 import com.ssilencce.ui.ISearchCallback
+import com.ssilencce.ui.adapters.song.SongListInfoBinder
 import com.ssilencce.ui.component.base.AbsMultiSelectAdapter
 import com.ssilencce.ui.component.menu.OnClickMenu
 import com.ssilencce.util.Preferences
@@ -92,10 +94,11 @@ class SearchAdapter(
         holder: ViewHolder,
         position: Int,
     ) {
+        holder.textExtra?.isVisible = false
         when (getItemViewType(position)) {
             ALBUM -> {
                 val album = dataSet[position] as Album
-                holder.title?.text = album.name.displayArtistName()
+                holder.title?.text = album.displayName()
                 holder.text?.text = album.albumInfo()
                 holder.image?.let {
                     it.transitionName = album.id.toString()
@@ -120,6 +123,7 @@ class SearchAdapter(
                 holder.menu?.isGone = isChecked
                 holder.title?.text = getSongTitle(song)
                 holder.text?.let { it.text = getSongText(song, it.context) }
+                SongListInfoBinder.bind(holder.textExtra, holder.itemView.context, song)
                 holder.image?.songImage(song)
             }
 
@@ -142,7 +146,7 @@ class SearchAdapter(
         }
     }
 
-    private fun getSongTitle(song: Song): String = SongListDisplayPolicy.title(song, null, Preferences.songTitleMode)
+    private fun getSongTitle(song: Song): String = song.listTitle(null, Preferences.songTitleMode)
 
     private fun getSongText(
         song: Song,
@@ -150,6 +154,7 @@ class SearchAdapter(
     ): String {
         val baseText = song.songInfo()
         if (!Preferences.showListDateModified) return baseText
+        if (SongListInfoField.DateModified in Preferences.songListInfoFields) return baseText
         val dateModified = context.getString(R.string.list_date_modified, song.listDateModified(context))
         return SongListDisplayPolicy.appendDateModified(baseText, dateModified) ?: baseText
     }
@@ -165,6 +170,7 @@ class SearchAdapter(
         val image: ImageView? = itemView.findViewById(R.id.image)
         val title: TextView? = itemView.findViewById(R.id.title)
         val text: TextView? = itemView.findViewById(R.id.text)
+        val textExtra: TextView? = itemView.findViewById(R.id.text_extra)
         val menu: View? = itemView.findViewById(R.id.menu)
 
         init {

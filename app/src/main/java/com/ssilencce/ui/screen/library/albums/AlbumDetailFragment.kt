@@ -51,6 +51,7 @@ import com.ssilencce.extensions.isLandscape
 import com.ssilencce.extensions.materialSharedAxis
 import com.ssilencce.extensions.media.asReadableDuration
 import com.ssilencce.extensions.media.displayArtistName
+import com.ssilencce.extensions.media.displayName
 import com.ssilencce.extensions.media.isArtistNameUnknown
 import com.ssilencce.extensions.navigation.albumDetailArgs
 import com.ssilencce.extensions.navigation.artistDetailArgs
@@ -222,7 +223,7 @@ class AlbumDetailFragment :
                 headerBinding.image.removeHorizontalMarginIfRequired()
                 headerBinding.image.albumImage(getAlbum()) { crossfade(false) }
 
-                headerBinding.title.text = getAlbum().name
+                headerBinding.title.text = getAlbum().displayName()
 
                 val artistName = if (albumArtistExists) getAlbum().albumArtistName else getAlbum().artistName
                 headerBinding.subtitle.setOnClickListener { goToArtist() }
@@ -388,7 +389,7 @@ class AlbumDetailFragment :
         if (albumValue != null) {
             if (!albumValue.wiki?.content.isNullOrEmpty()) {
                 biography = albumValue.wiki.content
-                wikiAdapter.update(getString(R.string.about_x_title, getAlbum().name), biography)
+                wikiAdapter.update(getString(R.string.about_x_title, getAlbum().displayName()), biography)
             }
         }
 

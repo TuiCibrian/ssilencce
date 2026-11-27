@@ -103,6 +103,19 @@ object LibraryRescan : KoinComponent {
             }
     }
 
+    /**
+     * Opt-in scan shortly after the app process starts. It shares the mount debounce, so a
+     * mounted volume and the startup request collapse into one scan, and it skips a scan when
+     * another one already ran recently (for example after a quick restart).
+     */
+    fun scheduleOnStartIfNeeded(context: Context) {
+        if (!Preferences.scanOnStart) return
+        val appContext = context.applicationContext
+        if (!hasScanPermission(appContext)) return
+        if (System.currentTimeMillis() - Preferences.lastLibraryScanTime < STARTUP_FRESH_MS) return
+        scheduleDebounced(appContext, STARTUP_DELAY_MS)
+    }
+
     suspend fun scan(
         context: Context,
         includeFolders: List<String>? = null,
@@ -116,6 +129,7 @@ object LibraryRescan : KoinComponent {
         // MediaStore does not index DSF/DFF (and misses some AIFF) files, so refresh the
         // supplementary cache at the same time as the system scan.
         runCatching { ExtraFormatScanner.scan(context.applicationContext) }
+        Preferences.lastLibraryScanTime = System.currentTimeMillis()
         return scanned
     }
 
@@ -174,5 +188,7 @@ object LibraryRescan : KoinComponent {
     }
 
     private const val DEFAULT_DEBOUNCE_MS = 2_500L
+    private const val STARTUP_DELAY_MS = 5_000L
+    private const val STARTUP_FRESH_MS = 15 * 60 * 1000L
     private const val SCAN_TIMEOUT_MS = 120_000L
 }

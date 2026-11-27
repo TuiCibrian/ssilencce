@@ -57,6 +57,7 @@ import com.ssilencce.playback.Playback
 import com.ssilencce.playback.RepeatPolicy
 import com.ssilencce.util.GhostMode
 import com.ssilencce.util.Preferences
+import com.ssilencce.util.TagWebsiteFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -161,11 +162,13 @@ class CustomLayoutMediaNotificationProvider(
 
         val durationMs = player.duration.coerceAtLeast(0L)
         val positionMs = player.currentPosition.coerceAtLeast(0L)
+        val rawTitle = metadata?.title?.toString().orEmpty()
+        val rawArtist = metadata?.artist?.toString().orEmpty()
         val content =
             NotificationContent(
                 style = style,
-                title = if (ghostPlayback) appContext.getString(R.string.ghost_hidden_track) else metadata?.title?.toString().orEmpty(),
-                artist = if (ghostPlayback) appContext.getString(R.string.ghost_mode_title) else metadata?.artist?.toString().orEmpty(),
+                title = if (ghostPlayback) appContext.getString(R.string.ghost_hidden_track) else (TagWebsiteFilter.forNowPlaying(rawTitle) ?: rawTitle),
+                artist = if (ghostPlayback) appContext.getString(R.string.ghost_mode_title) else (TagWebsiteFilter.forNowPlaying(rawArtist) ?: rawArtist),
                 artwork = if (ghostPlayback) null else artwork,
                 colors = colors,
                 compactActionSpecs = compactActionSpecs,
@@ -726,7 +729,9 @@ class CustomLayoutMediaNotificationProvider(
             val metadata = player.getMediaItemAt(index).mediaMetadata
             val title = metadata.title?.toString() ?: metadata.displayTitle?.toString().orEmpty()
             if (title.isBlank()) continue
-            tracks += UpcomingTrack(title, metadata.artist?.toString())
+            val visibleTitle = TagWebsiteFilter.forEverywhere(title) ?: title
+            val visibleArtist = metadata.artist?.toString()?.let { TagWebsiteFilter.forEverywhere(it) }
+            tracks += UpcomingTrack(visibleTitle, visibleArtist)
         }
         return tracks
     }

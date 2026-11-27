@@ -23,7 +23,7 @@ import android.content.Intent
 import com.ssilencce.util.Preferences
 
 /**
- * Schedules a debounced library rescan when a storage volume becomes available.
+ * Schedules a debounced library rescan when a storage volume becomes available or goes away.
  *
  * The user opts in through the setup wizard or Library settings; the default keeps the previous
  * behavior (MediaStore refreshes on its own).
@@ -33,7 +33,16 @@ class MediaMountRescanReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent,
     ) {
-        if (intent.action != Intent.ACTION_MEDIA_MOUNTED) return
+        when (intent.action) {
+            Intent.ACTION_MEDIA_MOUNTED,
+            Intent.ACTION_MEDIA_UNMOUNTED,
+            Intent.ACTION_MEDIA_EJECT,
+            Intent.ACTION_MEDIA_REMOVED,
+            Intent.ACTION_MEDIA_BAD_REMOVAL,
+            -> Unit
+
+            else -> return
+        }
         if (!Preferences.autoRescanOnMediaMount) return
         if (!LibraryRescan.hasScanPermission(context)) return
         LibraryRescan.scheduleDebounced(context.applicationContext)

@@ -20,6 +20,8 @@ package com.ssilencce.ui.adapters.album
 import androidx.fragment.app.FragmentActivity
 import com.ssilencce.R
 import com.ssilencce.data.model.Album
+import com.ssilencce.extensions.media.songCountStr
+import com.ssilencce.extensions.utilities.buildInfoString
 import com.ssilencce.ui.IAlbumCallback
 
 /**
@@ -30,14 +32,22 @@ class SimpleAlbumAdapter(
     dataSet: List<Album>,
     itemLayoutRes: Int,
     callback: IAlbumCallback? = null,
+    private val showSongCount: Boolean = false,
 ) : AlbumAdapter(activity, dataSet, itemLayoutRes, callback = callback) {
     override fun getAlbumText(
         holder: ViewHolder,
         album: Album,
-    ): String? =
-        if (album.year > 0) {
-            album.year.toString()
+    ): String? {
+        val yearText =
+            if (album.year > 0) {
+                album.year.toString()
+            } else {
+                holder.itemView.resources.getString(R.string.unknown_year)
+            }
+        return if (showSongCount) {
+            buildInfoString(yearText, album.songCountStr(holder.itemView.context))
         } else {
-            holder.itemView.resources.getString(R.string.unknown_year)
+            yearText
         }
+    }
 }

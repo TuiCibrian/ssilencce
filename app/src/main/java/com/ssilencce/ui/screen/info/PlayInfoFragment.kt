@@ -39,6 +39,7 @@ import com.ssilencce.extensions.media.displayName
 import com.ssilencce.extensions.resources.show
 import com.ssilencce.extensions.utilities.dateStr
 import com.ssilencce.ui.component.base.AbsMainActivityFragment
+import com.ssilencce.util.TagWebsiteFilter
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 /**
@@ -77,7 +78,7 @@ class PlayInfoFragment : AbsMainActivityFragment(R.layout.fragment_play_info) {
                 if (album == Album.empty) {
                     getOnBackPressedDispatcher().onBackPressed()
                 } else {
-                    binding.itemName.text = album.name
+                    binding.itemName.text = album.displayName()
                     binding.albumCover.albumImage(album)
                     loadInfo(album.songs)
                 }
@@ -120,7 +121,7 @@ class PlayInfoFragment : AbsMainActivityFragment(R.layout.fragment_play_info) {
                                 context.getString(R.string.song_stat_never_label)
                             }
                         }
-                    binding.container.addInfo(layoutInflater, song.title, playInfo, vertical = true)
+                    binding.container.addInfo(layoutInflater, TagWebsiteFilter.forEverywhere(song.title) ?: song.title, playInfo, vertical = true)
                 }
             }
         }

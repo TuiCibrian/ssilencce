@@ -290,7 +290,7 @@
             app:summary="@string/notification_style_summary"
             app:entries="@array/pref_notification_style_entries"
             app:entryValues="@array/pref_notification_style_values"
-            app:defaultValue="system"
+            app:defaultValue="classic"
             app:layout="@layout/list_item_view"
             app:key="notification_style"/>
 
@@ -388,6 +388,14 @@
             app:layout="@layout/list_item_view"
             app:key="headset_button_mapping"/>
 
+        <com.ssilencce.ui.component.preferences.CustomDialogPreference
+            app:iconSpaceReserved="true"
+            app:title="@string/headset_device_filter_title"
+            app:summary="@string/headset_device_filter_summary_default"
+            app:persistent="false"
+            app:layout="@layout/list_item_view"
+            app:key="headset_device_filter"/>
+
     </PreferenceCategory>
 
     <PreferenceCategory
@@ -471,6 +479,22 @@
             app:layout="@layout/list_item_view"
             app:widgetLayout="@layout/preference_switch"
             app:key="session_recovery"/>
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/cast_settings_title"
+        app:key="cast_settings"
+        app:layout="@layout/preference_category_title">
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_cast_24dp"
+            app:title="@string/cast_decode_on_device_title"
+            app:summary="@string/cast_decode_on_device_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="cast_decode_on_device"/>
 
     </PreferenceCategory>
 

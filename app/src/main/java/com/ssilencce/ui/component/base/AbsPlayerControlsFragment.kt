@@ -56,6 +56,7 @@ import com.ssilencce.util.ANIMATE_PLAYER_CONTROL
 import com.ssilencce.util.DISPLAY_ALBUM_TITLE
 import com.ssilencce.util.DISPLAY_EXTRA_INFO
 import com.ssilencce.util.ENABLE_SCROLLING_TEXT
+import com.ssilencce.util.HIDE_WEBSITE_INFO_MODE
 import com.ssilencce.util.NOW_PLAYING_EXTRA_INFO
 import com.ssilencce.util.PREFER_ALBUM_ARTIST_NAME
 import com.ssilencce.util.Preferences
@@ -105,6 +106,7 @@ abstract class AbsPlayerControlsFragment(
     private var lastDisabledPlaybackControlsColor: Int = 0
 
     private var isShown = false
+    private var seekStartProgress = 0L
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -266,10 +268,16 @@ abstract class AbsPlayerControlsFragment(
                     }
                 }
 
-                override fun onStartTrackingTouch(slider: MusicSlider) {}
+                override fun onStartTrackingTouch(slider: MusicSlider) {
+                    seekStartProgress = playerViewModel.progress.coerceAtLeast(0L)
+                }
 
                 override fun onStopTrackingTouch(slider: MusicSlider) {
                     playerViewModel.seekTo(slider.value.toLong())
+                }
+
+                override fun onSeekCancelled(slider: MusicSlider) {
+                    onUpdateSlider(seekStartProgress, playerViewModel.duration)
                 }
             },
         )
@@ -415,6 +423,7 @@ abstract class AbsPlayerControlsFragment(
 
             DISPLAY_ALBUM_TITLE,
             PREFER_ALBUM_ARTIST_NAME,
+            HIDE_WEBSITE_INFO_MODE,
             -> {
                 onSongInfoChanged(playerViewModel.currentSong, playerViewModel.nextSong)
             }

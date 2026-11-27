@@ -17,6 +17,7 @@
 
 package com.ssilencce.extensions.navigation
 
+import android.os.Bundle
 import android.view.View
 import androidx.annotation.IdRes
 import androidx.fragment.app.Fragment
@@ -28,8 +29,11 @@ import androidx.navigation.fragment.FragmentNavigator
 import androidx.navigation.fragment.FragmentNavigatorExtras
 import com.ssilencce.core.model.ArtistNamePolicy
 import com.ssilencce.core.model.CategoryInfo
+import com.ssilencce.core.model.TagSplitField
+import com.ssilencce.core.model.TagSplitPolicy
 import com.ssilencce.data.SearchFilter
 import com.ssilencce.data.model.*
+import com.ssilencce.extensions.media.resolvedArtistName
 import com.ssilencce.ui.screen.info.PlayInfoFragmentArgs
 import com.ssilencce.ui.screen.info.SongDetailFragmentArgs
 import com.ssilencce.ui.screen.library.albums.AlbumDetailFragmentArgs
@@ -103,19 +107,48 @@ fun artistDetailArgs(artist: Artist) =
         else -> artistDetailArgs(artist.id, null)
     }
 
-fun artistDetailArgs(album: Album) =
-    if (shouldUseAlbumArtist(album.safeGetFirstSong().artistName, album.albumArtistName)) {
-        artistDetailArgs(-1, album.albumArtistName)
-    } else {
-        artistDetailArgs(album.artistId, null)
+fun artistDetailArgs(album: Album): Bundle {
+    val song = album.safeGetFirstSong()
+    val settings = Preferences.tagSplitSettings
+    if (shouldUseAlbumArtist(song.artistName, album.albumArtistName)) {
+        val albumArtistName =
+            if (settings.isEnabled(TagSplitField.AlbumArtist)) {
+                TagSplitPolicy.split(album.albumArtistName, settings).firstOrNull() ?: album.albumArtistName
+            } else {
+                album.albumArtistName
+            }
+        return artistDetailArgs(-1, albumArtistName)
     }
+    if (settings.isEnabled(TagSplitField.Artist)) {
+        TagSplitPolicy.split(song.resolvedArtistName(), settings).firstOrNull()?.let { splitName ->
+            val artistId = TagSplitPolicy.artistIdForName(splitName)
+            TagSplitPolicy.rememberSplitArtist(artistId, splitName)
+            return artistDetailArgs(artistId)
+        }
+    }
+    return artistDetailArgs(album.artistId, null)
+}
 
-fun artistDetailArgs(song: Song) =
+fun artistDetailArgs(song: Song): Bundle {
+    val settings = Preferences.tagSplitSettings
     if (shouldUseAlbumArtist(song.artistName, song.albumArtistName)) {
-        artistDetailArgs(-1, song.albumArtistName)
-    } else {
-        artistDetailArgs(song.artistId, null)
+        val albumArtistName =
+            if (settings.isEnabled(TagSplitField.AlbumArtist)) {
+                TagSplitPolicy.split(song.albumArtistName, settings).firstOrNull() ?: song.albumArtistName
+            } else {
+                song.albumArtistName
+            }
+        return artistDetailArgs(-1, albumArtistName)
     }
+    if (settings.isEnabled(TagSplitField.Artist)) {
+        TagSplitPolicy.split(song.resolvedArtistName(), settings).firstOrNull()?.let { splitName ->
+            val artistId = TagSplitPolicy.artistIdForName(splitName)
+            TagSplitPolicy.rememberSplitArtist(artistId, splitName)
+            return artistDetailArgs(artistId)
+        }
+    }
+    return artistDetailArgs(song.artistId)
+}
 
 private fun shouldUseAlbumArtist(
     artistName: String?,

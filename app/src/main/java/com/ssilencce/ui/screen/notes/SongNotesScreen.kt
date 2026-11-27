@@ -63,6 +63,7 @@ import com.ssilencce.R
 import com.ssilencce.data.model.Song
 import com.ssilencce.data.model.notes.SongBookmark
 import com.ssilencce.extensions.media.asReadableDuration
+import com.ssilencce.extensions.media.displayTitle
 import com.ssilencce.ui.component.compose.menu.MenuItem
 import com.ssilencce.ui.component.compose.menu.TopAppBarMenu
 import com.ssilencce.ui.screen.player.SeekTimeParser
@@ -108,7 +109,7 @@ fun SongNotesScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = song.title,
+                            text = song.displayTitle(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

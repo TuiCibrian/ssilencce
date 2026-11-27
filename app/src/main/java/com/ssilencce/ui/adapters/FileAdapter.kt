@@ -46,6 +46,7 @@ import com.ssilencce.extensions.plurals
 import com.ssilencce.extensions.resources.useAsIcon
 import com.ssilencce.extensions.utilities.buildInfoString
 import com.ssilencce.ui.IFileCallback
+import com.ssilencce.ui.adapters.song.SongListInfoBinder
 import com.ssilencce.ui.component.base.AbsMultiSelectAdapter
 import com.ssilencce.ui.component.base.MediaEntryViewHolder
 import com.ssilencce.ui.component.menu.OnClickMenu
@@ -89,6 +90,7 @@ class FileAdapter(
         holder.menu?.isGone = isChecked || getItemViewType(position) == VIEW_TYPE_OTHER
         holder.title?.text = getFileTitle(file)
         holder.text?.text = getFileText(holder, file)
+        SongListInfoBinder.bind(holder.textExtra, holder.itemView.context, file as? Song)
         if (getItemViewType(position) == VIEW_TYPE_SONG) {
             holder.image?.load(file) {
                 placeholderDrawableRes(holder.itemView.context, DEFAULT_SONG_IMAGE)

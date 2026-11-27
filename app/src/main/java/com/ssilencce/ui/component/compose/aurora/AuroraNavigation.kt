@@ -35,6 +35,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ssilencce.R
 import com.ssilencce.core.model.CategoryInfo
+import com.ssilencce.core.model.navigation.NavigationCustomizationGroup
+import com.ssilencce.core.model.navigation.NavigationCustomizationState
+import com.ssilencce.core.model.navigation.orderedItems
 import com.ssilencce.ui.theme.AuroraDesign
 import com.ssilencce.ui.theme.SsilencceTheme
 
@@ -50,27 +53,43 @@ fun AuroraNavigation(
     onLibrary: () -> Unit,
     modifier: Modifier = Modifier,
     onSearchCategory: ((Int) -> Unit)? = null,
+    ribbonState: NavigationCustomizationState = NavigationCustomizationState.default(NavigationCustomizationGroup.AuroraRibbon),
+    moreState: NavigationCustomizationState = NavigationCustomizationState.default(NavigationCustomizationGroup.AuroraMore),
 ) {
     Column(modifier.background(AuroraDesign.glassStrong).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).navigationBarsPadding()) {
         if (moreExpanded) {
             HorizontalDivider(color = AuroraDesign.border)
-            NavigationRow(64.dp) { item ->
-                NavigationItem(R.drawable.ic_search_24dp, R.string.search_label, destination == R.id.nav_search, { onNavigate(R.id.nav_search) }, item)
-                NavigationItem(R.drawable.icon_artist, R.string.artists_label, destination == R.id.nav_artists, { onNavigate(R.id.nav_artists) }, item, onLongClick = onSearchCategory?.let { { it(R.id.nav_artists) } })
-                NavigationItem(R.drawable.icon_playlist, R.string.playlists_label, destination == R.id.nav_playlists, { onNavigate(R.id.nav_playlists) }, item, onLongClick = onSearchCategory?.let { { it(R.id.nav_playlists) } })
-                NavigationItem(R.drawable.ic_lyrics_outline_24dp, R.string.action_show_lyrics, destination == R.id.nav_lyrics, { onNavigate(R.id.nav_lyrics) }, item, playerAvailable)
-                NavigationItem(R.drawable.icon_music, R.string.aurora_library_drawer, false, onLibrary, item)
-                NavigationItem(R.drawable.ic_settings_24dp, R.string.settings_title, destination == R.id.nav_settings, { onNavigate(R.id.nav_settings) }, item)
+            val moreItems = NavigationCustomizationGroup.AuroraMore.orderedItems(moreState)
+            if (moreItems.isNotEmpty()) {
+                NavigationRow(64.dp) { item ->
+                    moreItems.forEach { entry ->
+                        when (entry.key) {
+                            "search" -> NavigationItem(entry.iconRes, entry.titleRes, destination == R.id.nav_search, { onNavigate(R.id.nav_search) }, item)
+                            "artists" -> NavigationItem(entry.iconRes, entry.titleRes, destination == R.id.nav_artists, { onNavigate(R.id.nav_artists) }, item, onLongClick = onSearchCategory?.let { { it(R.id.nav_artists) } })
+                            "playlists" -> NavigationItem(entry.iconRes, entry.titleRes, destination == R.id.nav_playlists, { onNavigate(R.id.nav_playlists) }, item, onLongClick = onSearchCategory?.let { { it(R.id.nav_playlists) } })
+                            "lyrics" -> NavigationItem(entry.iconRes, entry.titleRes, destination == R.id.nav_lyrics, { onNavigate(R.id.nav_lyrics) }, item, playerAvailable)
+                            "library" -> NavigationItem(entry.iconRes, entry.titleRes, false, onLibrary, item)
+                            "settings" -> NavigationItem(entry.iconRes, entry.titleRes, destination == R.id.nav_settings, { onNavigate(R.id.nav_settings) }, item)
+                        }
+                    }
+                }
             }
         }
         HorizontalDivider(color = AuroraDesign.border)
-        NavigationRow(71.dp) { item ->
-            NavigationItem(R.drawable.icon_home, R.string.home_label, !playerExpanded && destination == R.id.nav_home, { onNavigate(R.id.nav_home) }, item, onLongClick = onSearchCategory?.let { { it(R.id.nav_home) } })
-            NavigationItem(R.drawable.ic_queue_music_24dp, R.string.aurora_queue_label, !playerExpanded && destination == R.id.nav_queue, { onNavigate(R.id.nav_queue) }, item)
-            NavigationItem(R.drawable.ic_play_24dp, R.string.aurora_player_label, playerExpanded, onPlayer, item, playerAvailable)
-            NavigationItem(R.drawable.icon_folder, R.string.folders_label, !playerExpanded && destination == R.id.nav_folders, { onNavigate(R.id.nav_folders) }, item, onLongClick = onSearchCategory?.let { { it(R.id.nav_folders) } })
-            NavigationItem(R.drawable.icon_album, R.string.albums_label, !playerExpanded && destination == R.id.nav_albums, { onNavigate(R.id.nav_albums) }, item, onLongClick = onSearchCategory?.let { { it(R.id.nav_albums) } })
-            NavigationItem(R.drawable.ic_more_horiz_24dp, R.string.action_more, moreExpanded, onMore, item)
+        val ribbonItems = NavigationCustomizationGroup.AuroraRibbon.orderedItems(ribbonState)
+        if (ribbonItems.isNotEmpty()) {
+            NavigationRow(71.dp) { item ->
+                ribbonItems.forEach { entry ->
+                    when (entry.key) {
+                        "home" -> NavigationItem(entry.iconRes, entry.titleRes, !playerExpanded && destination == R.id.nav_home, { onNavigate(R.id.nav_home) }, item, onLongClick = onSearchCategory?.let { { it(R.id.nav_home) } })
+                        "queue" -> NavigationItem(entry.iconRes, entry.titleRes, !playerExpanded && destination == R.id.nav_queue, { onNavigate(R.id.nav_queue) }, item)
+                        "player" -> NavigationItem(entry.iconRes, entry.titleRes, playerExpanded, onPlayer, item, playerAvailable)
+                        "folders" -> NavigationItem(entry.iconRes, entry.titleRes, !playerExpanded && destination == R.id.nav_folders, { onNavigate(R.id.nav_folders) }, item, onLongClick = onSearchCategory?.let { { it(R.id.nav_folders) } })
+                        "albums" -> NavigationItem(entry.iconRes, entry.titleRes, !playerExpanded && destination == R.id.nav_albums, { onNavigate(R.id.nav_albums) }, item, onLongClick = onSearchCategory?.let { { it(R.id.nav_albums) } })
+                        "more" -> NavigationItem(entry.iconRes, entry.titleRes, moreExpanded, onMore, item)
+                    }
+                }
+            }
         }
     }
 }
@@ -140,6 +159,9 @@ fun AuroraLibraryDrawer(
     onTopTracks: () -> Unit,
     onRecentlyAdded: () -> Unit,
     modifier: Modifier = Modifier,
+    libraryState: NavigationCustomizationState = NavigationCustomizationState.default(NavigationCustomizationGroup.AuroraDrawerLibrary),
+    discoverState: NavigationCustomizationState = NavigationCustomizationState.default(NavigationCustomizationGroup.AuroraDrawerDiscover),
+    systemState: NavigationCustomizationState = NavigationCustomizationState.default(NavigationCustomizationGroup.AuroraDrawerSystem),
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(modifier.fillMaxSize().background(Color.Black.copy(alpha = .52f)).clickable(onClickLabel = stringResource(R.string.close_action), onClick = onDismiss)) {
@@ -152,34 +174,52 @@ fun AuroraLibraryDrawer(
                         .padding(vertical = 12.dp),
                 ) {
                     AuroraDrawerHeader()
-                    AuroraDrawerGroup(R.string.aurora_drawer_group_library) {
-                        val referenceOrder = listOf(R.id.nav_songs, R.id.nav_albums, R.id.nav_artists, R.id.nav_folders, R.id.nav_playlists)
-                        categories
-                            .filterNot { it.category == CategoryInfo.Category.Queues }
-                            .sortedBy { info -> referenceOrder.indexOf(info.category.id).let { if (it < 0) Int.MAX_VALUE else it } }
-                            .forEach { info ->
-                                AuroraDrawerTabItem(
-                                    icon = auroraNavigationIcon(info.category.iconRes, info.category.id == destination),
-                                    title = info.category.titleRes,
-                                    selected = info.category.id == destination,
-                                    onClick = { onNavigate(info.category.id) },
-                                )
+                    val libraryItems = NavigationCustomizationGroup.AuroraDrawerLibrary.orderedItems(libraryState)
+                    if (libraryItems.isNotEmpty()) {
+                        AuroraDrawerGroup(R.string.aurora_drawer_group_library) {
+                            libraryItems.forEach { entry ->
+                                if (entry.key == "drawer_queue") {
+                                    AuroraDrawerTabItem(
+                                        icon = entry.iconRes,
+                                        title = entry.titleRes,
+                                        selected = destination == R.id.nav_queue,
+                                        onClick = { onNavigate(R.id.nav_queue) },
+                                    )
+                                } else {
+                                    val category = entry.category ?: return@forEach
+                                    val info = categories.firstOrNull { it.category == category } ?: return@forEach
+                                    AuroraDrawerTabItem(
+                                        icon = auroraNavigationIcon(info.category.iconRes, info.category.id == destination),
+                                        title = info.category.titleRes,
+                                        selected = info.category.id == destination,
+                                        onClick = { onNavigate(info.category.id) },
+                                    )
+                                }
                             }
-                        AuroraDrawerTabItem(
-                            icon = R.drawable.ic_queue_music_24dp,
-                            title = R.string.aurora_queue_label,
-                            selected = destination == R.id.nav_queue,
-                            onClick = { onNavigate(R.id.nav_queue) },
-                        )
+                        }
                     }
-                    AuroraDrawerGroup(R.string.aurora_drawer_group_discover) {
-                        AuroraDrawerActionItem(R.drawable.ic_trending_up_24dp, R.string.aurora_most_played, onTopTracks)
-                        AuroraDrawerActionItem(R.drawable.ic_history_24dp, R.string.aurora_recently_added, onRecentlyAdded)
-                        AuroraDrawerActionItem(R.drawable.ic_search_24dp, R.string.search_label) { onNavigate(R.id.nav_search) }
+                    val discoverItems = NavigationCustomizationGroup.AuroraDrawerDiscover.orderedItems(discoverState)
+                    if (discoverItems.isNotEmpty()) {
+                        AuroraDrawerGroup(R.string.aurora_drawer_group_discover) {
+                            discoverItems.forEach { entry ->
+                                when (entry.key) {
+                                    "most_played" -> AuroraDrawerActionItem(entry.iconRes, entry.titleRes, onTopTracks)
+                                    "recently_added" -> AuroraDrawerActionItem(entry.iconRes, entry.titleRes, onRecentlyAdded)
+                                    "search" -> AuroraDrawerActionItem(entry.iconRes, entry.titleRes) { onNavigate(R.id.nav_search) }
+                                }
+                            }
+                        }
                     }
-                    AuroraDrawerGroup(R.string.aurora_drawer_group_system) {
-                        AuroraDrawerActionItem(R.drawable.ic_equalizer_24dp, R.string.equalizer_label) { onNavigate(R.id.nav_equalizer) }
-                        AuroraDrawerActionItem(R.drawable.ic_settings_24dp, R.string.settings_title) { onNavigate(R.id.nav_settings) }
+                    val systemItems = NavigationCustomizationGroup.AuroraDrawerSystem.orderedItems(systemState)
+                    if (systemItems.isNotEmpty()) {
+                        AuroraDrawerGroup(R.string.aurora_drawer_group_system) {
+                            systemItems.forEach { entry ->
+                                when (entry.key) {
+                                    "equalizer" -> AuroraDrawerActionItem(entry.iconRes, entry.titleRes) { onNavigate(R.id.nav_equalizer) }
+                                    "settings" -> AuroraDrawerActionItem(entry.iconRes, entry.titleRes) { onNavigate(R.id.nav_settings) }
+                                }
+                            }
+                        }
                     }
                     AuroraUnavailableRow(R.string.aurora_composers)
                     AuroraUnavailableRow(R.string.aurora_custom_tags)

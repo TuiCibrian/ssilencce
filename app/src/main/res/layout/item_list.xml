@@ -53,6 +53,18 @@
             android:textColor="?colorOnSurfaceVariant"
             tools:text="@tools:sample/lorem"/>
 
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/text_extra"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textAppearance="?textAppearanceBodySmall"
+            android:textColor="?colorOnSurfaceVariant"
+            android:visibility="gone"
+            tools:text="@tools:sample/lorem"
+            tools:visibility="visible"/>
+
     </LinearLayout>
 
     <androidx.appcompat.widget.AppCompatImageView

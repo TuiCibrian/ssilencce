@@ -41,6 +41,7 @@ import com.ssilencce.core.model.player.iconButtonTintTarget
 import com.ssilencce.core.model.player.tintTarget
 import com.ssilencce.data.model.Song
 import com.ssilencce.databinding.FragmentFullCoverPlayerPlaybackControlsBinding
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.resources.showBounceAnimation
 import com.ssilencce.ui.component.base.AbsPlayerControlsFragment
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_NEXT
@@ -189,7 +190,7 @@ class FullCoverPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragm
         nextSong: Song,
     ) {
         _binding?.let { nonNullBinding ->
-            nonNullBinding.title.text = currentSong.title
+            nonNullBinding.title.text = currentSong.nowPlayingTitle()
             nonNullBinding.text.text = getSongArtist(currentSong)
         }
     }

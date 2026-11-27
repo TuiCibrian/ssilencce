@@ -18,10 +18,13 @@
 package com.ssilencce.ui.screen.setup
 
 import android.app.Application
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ssilencce.data.local.LibraryRescan
+import com.ssilencce.data.local.SafVolume
+import com.ssilencce.data.local.SafVolumeAccess
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.local.room.InclExclDao
 import com.ssilencce.data.local.room.InclExclEntity
@@ -40,6 +43,7 @@ import java.io.File
 enum class SetupWizardStep {
     Welcome,
     Folders,
+    StorageAccess,
     Scanning,
     Finish,
     ;
@@ -66,6 +70,8 @@ data class SetupWizardUiState(
     val includeFolders: List<String> = emptyList(),
     val excludeFolders: List<String> = emptyList(),
     val autoRescan: Boolean = false,
+    val safVolumes: List<SafVolume> = emptyList(),
+    val safError: Boolean = false,
     val scanState: SetupScanState = SetupScanState.Idle,
     val saving: Boolean = false,
     val saveCompleted: Boolean = false,
@@ -104,6 +110,7 @@ class SetupWizardViewModel(
                                     .sortedWith(String.CASE_INSENSITIVE_ORDER),
                             mainFolder = Preferences.startDirectory.path,
                             autoRescan = Preferences.autoRescanOnMediaMount,
+                            safVolumes = SafVolumeAccess.volumes(application),
                         )
                     }.getOrElse { error ->
                         Log.e(TAG, "Couldn't load the current library folders", error)
@@ -112,6 +119,7 @@ class SetupWizardViewModel(
                             excludeFolders = emptyList(),
                             mainFolder = FileUtil.getDefaultStartDirectory().path,
                             autoRescan = false,
+                            safVolumes = emptyList(),
                         )
                     }
                 }
@@ -122,6 +130,7 @@ class SetupWizardViewModel(
                     excludeFolders = loaded.excludeFolders,
                     mainFolder = loaded.mainFolder,
                     autoRescan = loaded.autoRescan,
+                    safVolumes = loaded.safVolumes,
                 )
             }
         }
@@ -188,6 +197,31 @@ class SetupWizardViewModel(
 
     fun setAutoRescan(enabled: Boolean) {
         _state.update { it.copy(autoRescan = enabled) }
+    }
+
+    fun addSafVolume(uri: Uri) {
+        viewModelScope.launch {
+            val added = withContext(Dispatchers.IO) { SafVolumeAccess.add(application, uri) }
+            val volumes = if (added) withContext(Dispatchers.IO) { SafVolumeAccess.volumes(application) } else null
+            _state.update {
+                if (volumes != null) {
+                    it.copy(safVolumes = volumes, safError = false)
+                } else {
+                    it.copy(safError = true)
+                }
+            }
+        }
+    }
+
+    fun removeSafVolume(uriString: String) {
+        viewModelScope.launch {
+            val volumes =
+                withContext(Dispatchers.IO) {
+                    SafVolumeAccess.remove(application, uriString)
+                    SafVolumeAccess.volumes(application)
+                }
+            _state.update { it.copy(safVolumes = volumes, safError = false) }
+        }
     }
 
     fun rescan() {
@@ -265,6 +299,7 @@ class SetupWizardViewModel(
         val excludeFolders: List<String>,
         val mainFolder: String,
         val autoRescan: Boolean,
+        val safVolumes: List<SafVolume>,
     )
 
     private companion object {

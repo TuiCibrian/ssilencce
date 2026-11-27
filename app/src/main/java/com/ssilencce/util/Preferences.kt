@@ -25,19 +25,32 @@ import androidx.core.content.edit
 import com.google.android.material.navigation.NavigationBarView
 import com.google.android.material.navigation.NavigationBarView.LabelVisibility
 import com.ssilencce.R
+import com.ssilencce.core.model.AlbumMergeField
 import com.ssilencce.core.model.CategoryInfo
 import com.ssilencce.core.model.Cutoff
 import com.ssilencce.core.model.NotPlayedDaysPolicy
+import com.ssilencce.core.model.TagSplitField
+import com.ssilencce.core.model.TagSplitPolicy
+import com.ssilencce.core.model.TagSplitSeparator
+import com.ssilencce.core.model.TagSplitSettings
 import com.ssilencce.core.model.action.FolderAction
 import com.ssilencce.core.model.action.HeadsetButtonAction
+import com.ssilencce.core.model.action.HeadsetNextPreviousMode
 import com.ssilencce.core.model.action.NowPlayingAction
 import com.ssilencce.core.model.action.QueueClearingBehavior
 import com.ssilencce.core.model.action.QuickAccessAction
 import com.ssilencce.core.model.action.SongClickBehavior
+import com.ssilencce.core.model.audiodevice.AudioDevice
+import com.ssilencce.core.model.audiodevice.OutputDeviceFilter
+import com.ssilencce.core.model.list.SongListInfoField
+import com.ssilencce.core.model.list.SongListInfoPolicy
 import com.ssilencce.core.model.list.SongTitleMode
 import com.ssilencce.core.model.lockscreen.LockScreenWallpaper
 import com.ssilencce.core.model.menu.MenuCustomizationGroup
 import com.ssilencce.core.model.menu.MenuCustomizationState
+import com.ssilencce.core.model.navigation.NavigationCustomizationGroup
+import com.ssilencce.core.model.navigation.NavigationCustomizationState
+import com.ssilencce.core.model.navigation.navigationCategoryKey
 import com.ssilencce.core.model.player.MetadataField
 import com.ssilencce.core.model.player.NotificationBackgroundMode
 import com.ssilencce.core.model.player.NotificationButtonLayout
@@ -47,6 +60,7 @@ import com.ssilencce.core.model.player.PlayerColorSchemeMode
 import com.ssilencce.core.model.player.PlayerTransition
 import com.ssilencce.core.model.shuffle.GroupShuffleMode
 import com.ssilencce.core.model.shuffle.ShuffleBehavior
+import com.ssilencce.core.model.tag.WebsiteInfoMode
 import com.ssilencce.core.model.theme.AppTheme
 import com.ssilencce.core.model.theme.NowPlayingScreen
 import com.ssilencce.core.sort.IgnoreKeywordPolicy
@@ -415,6 +429,61 @@ object Preferences : KoinComponent {
         preferences.edit { putString(group.preferenceKey, state.toPreference()) }
     }
 
+    /**
+     * Navigation customization. The legacy tabs reuse the library-category preference so the
+     * bottom navigation and the existing "Library categories" dialog stay in sync.
+     */
+    fun navigationCustomization(group: NavigationCustomizationGroup): NavigationCustomizationState =
+        if (group == NavigationCustomizationGroup.LegacyTabs) {
+            legacyNavigationState()
+        } else {
+            NavigationCustomizationState.fromPreference(
+                group,
+                preferences.getString(group.preferenceKey, null),
+            )
+        }
+
+    fun setNavigationCustomization(
+        group: NavigationCustomizationGroup,
+        state: NavigationCustomizationState,
+    ) {
+        if (group == NavigationCustomizationGroup.LegacyTabs) {
+            applyLegacyNavigationState(state)
+            return
+        }
+        preferences.edit { putString(group.preferenceKey, state.toPreference()) }
+    }
+
+    private fun legacyNavigationState(): NavigationCustomizationState {
+        val categories = libraryCategories
+        return NavigationCustomizationState(
+            order = categories.map { navigationCategoryKey(it.category) },
+            hidden = categories.filterNot { it.visible }.map { navigationCategoryKey(it.category) }.toSet(),
+        )
+    }
+
+    private fun applyLegacyNavigationState(state: NavigationCustomizationState) {
+        val known = CategoryInfo.Category.entries.filter { it.isAvailable }
+        val ordered =
+            state.order
+                .mapNotNull { key -> known.firstOrNull { navigationCategoryKey(it) == key } }
+                .ifEmpty { known }
+        val visible =
+            ordered
+                .filter { state.isEnabled(navigationCategoryKey(it)) }
+                .take(CategoryInfo.MAX_VISIBLE_CATEGORIES)
+                .toSet()
+                .let { selected ->
+                    // A corrupted or restored all-hidden state must never leave the app without tabs.
+                    if (selected.isEmpty()) setOf(ordered.first()) else selected
+                }
+        val missing =
+            CategoryInfo.Category.entries
+                .filter { it !in ordered }
+                .map { CategoryInfo(it, false) }
+        libraryCategories = ordered.map { CategoryInfo(it, it in visible) } + missing
+    }
+
     val animateControls: Boolean
         get() = preferences.getBoolean(ANIMATE_PLAYER_CONTROL, true)
 
@@ -436,6 +505,22 @@ object Preferences : KoinComponent {
 
     val showListDateModified: Boolean
         get() = preferences.getBoolean(SHOW_LIST_DATE_MODIFIED, false)
+
+    /** Extra fields rendered on the dedicated third line of supported song rows. */
+    val songListInfoFields: List<SongListInfoField>
+        get() = SongListInfoPolicy.decode(preferences.getString(SONG_LIST_INFO_FIELDS, null))
+
+    fun setSongListInfoFields(fields: Iterable<SongListInfoField>) {
+        preferences.edit { putString(SONG_LIST_INFO_FIELDS, SongListInfoPolicy.encode(fields)) }
+    }
+
+    var hideWebsiteInfoMode: WebsiteInfoMode
+        get() = preferences.enumValue(HIDE_WEBSITE_INFO_MODE, WebsiteInfoMode.OFF)
+        set(value) = preferences.edit { putString(HIDE_WEBSITE_INFO_MODE, value.name) }
+
+    var advancedTempoMode: Boolean
+        get() = preferences.getBoolean(ADVANCED_TEMPO_MODE, false)
+        set(value) = preferences.edit { putBoolean(ADVANCED_TEMPO_MODE, value) }
 
     fun getExtraInfoContent(
         key: String,
@@ -638,6 +723,14 @@ object Preferences : KoinComponent {
         get() = preferences.getBoolean(GAPLESS_PLAYBACK, true)
 
     /**
+     * Cast receivers normally fetch the source file. With this enabled the phone decodes the
+     * current item through its own pipeline and streams PCM instead. Opt-in, off by default.
+     */
+    var castDecodeOnDevice: Boolean
+        get() = preferences.getBoolean(CAST_DECODE_ON_DEVICE, false)
+        set(value) = preferences.edit { putBoolean(CAST_DECODE_ON_DEVICE, value) }
+
+    /**
      * Copies legacy transport preferences into their replacements once, so the settings
      * screens show the value the player is actually using.
      */
@@ -661,6 +754,15 @@ object Preferences : KoinComponent {
                         PREVIOUS_BUTTON_ALWAYS_PREVIOUS
                     },
                 )
+            }
+            if (!preferences.getBoolean(NOTIFICATION_STYLE_CLASSIC_MIGRATED, false)) {
+                // Classic is the new default. Users who never changed the old default (or had no
+                // stored value yet) move to it; an explicit custom style is preserved.
+                val storedStyle = preferences.nullString(NOTIFICATION_STYLE)
+                if (storedStyle == null || storedStyle == NotificationStyle.System.storedValue) {
+                    putString(NOTIFICATION_STYLE, NotificationStyle.Classic.storedValue)
+                }
+                putBoolean(NOTIFICATION_STYLE_CLASSIC_MIGRATED, true)
             }
         }
     }
@@ -695,6 +797,38 @@ object Preferences : KoinComponent {
                 )
             }
 
+    var headsetNextPreviousMode: HeadsetNextPreviousMode
+        get() = preferences.enumValue(HEADSET_NEXT_PREVIOUS_MODE, HeadsetNextPreviousMode.SkipTracks)
+        set(value) = preferences.edit { putString(HEADSET_NEXT_PREVIOUS_MODE, value.name) }
+
+    var headsetDeviceFilterEnabled: Boolean
+        get() = preferences.getBoolean(HEADSET_DEVICE_FILTER_ENABLED, false)
+        set(value) = preferences.edit { putBoolean(HEADSET_DEVICE_FILTER_ENABLED, value) }
+
+    var headsetDeviceFilterTokens: Set<String>
+        get() = preferences.getStringSet(HEADSET_DEVICE_FILTER, emptySet())?.toSet().orEmpty()
+        set(value) = preferences.edit { putStringSet(HEADSET_DEVICE_FILTER, value) }
+
+    /**
+     * Whether output-device scoped behavior (headset mapping, resume-on-connect) applies to
+     * [device]. Filtering is opt-in; disabled or an empty selection keeps the legacy behavior for
+     * every device. A null descriptor means the caller could not identify the output, so the
+     * legacy "apply" behavior is preserved instead of silently dropping the feature.
+     */
+    fun isOutputDeviceAllowed(device: AudioDevice?): Boolean {
+        if (!headsetDeviceFilterEnabled) return true
+        val tokens = headsetDeviceFilterTokens
+        if (tokens.isEmpty()) return true
+        return device == null || OutputDeviceFilter.allows(tokens, device)
+    }
+
+    fun resetHeadsetDeviceFilter() {
+        preferences.edit {
+            putBoolean(HEADSET_DEVICE_FILTER_ENABLED, false)
+            remove(HEADSET_DEVICE_FILTER)
+        }
+    }
+
     fun resetHeadsetButtonMapping() {
         preferences.edit {
             putString(HEADSET_SINGLE_CLICK_ACTION, HeadsetButtonAction.PlayPause.name)
@@ -703,6 +837,7 @@ object Preferences : KoinComponent {
             putString(HEADSET_LONG_PRESS_ACTION, HeadsetButtonAction.PlayPause.name)
             putBoolean(HEADSET_FOUR_PLUS_SEEK_FORWARD, false)
             putString(HEADSET_CLICK_DELAY_MS, HeadsetButtonPolicy.DEFAULT_DELAY_MS.toString())
+            putString(HEADSET_NEXT_PREVIOUS_MODE, HeadsetNextPreviousMode.SkipTracks.name)
         }
     }
 
@@ -743,11 +878,11 @@ object Preferences : KoinComponent {
         get() = preferences.getBoolean(NOTIFICATION_BROADCAST_ALBUM_ART, true)
         set(value) = preferences.edit { putBoolean(NOTIFICATION_BROADCAST_ALBUM_ART, value) }
 
-    /** Notification presentation; [NotificationStyle.System] keeps the Media3 layout. */
+    /** Notification presentation; [NotificationStyle.Classic] is the app-rendered default. */
     var notificationStyle: NotificationStyle
         get() =
             NotificationStyle.fromStoredValue(preferences.nullString(NOTIFICATION_STYLE))
-                ?: NotificationStyle.System
+                ?: NotificationStyle.Classic
         set(value) = preferences.edit { putString(NOTIFICATION_STYLE, value.storedValue) }
 
     /** Background used by the custom notification layouts. */
@@ -867,6 +1002,30 @@ object Preferences : KoinComponent {
         get() = preferences.getBoolean(AUTO_RESCAN_ON_MEDIA_MOUNT, false)
         set(value) = preferences.edit { putBoolean(AUTO_RESCAN_ON_MEDIA_MOUNT, value) }
 
+    var scanOnStart: Boolean
+        get() = preferences.getBoolean(SCAN_ON_START, false)
+        set(value) = preferences.edit { putBoolean(SCAN_ON_START, value) }
+
+    var scanVideosAsAudio: Boolean
+        get() = preferences.getBoolean(SCAN_VIDEOS_AS_AUDIO, false)
+        set(value) = preferences.edit { putBoolean(SCAN_VIDEOS_AS_AUDIO, value) }
+
+    var fullFileScanEnabled: Boolean
+        get() = preferences.getBoolean(FULL_FILE_SCAN, false)
+        set(value) = preferences.edit { putBoolean(FULL_FILE_SCAN, value) }
+
+    var lastLibraryScanTime: Long
+        get() = preferences.getLong(LAST_LIBRARY_SCAN_TIME, 0L)
+        set(value) = preferences.edit { putLong(LAST_LIBRARY_SCAN_TIME, value) }
+
+    var safVolumeUris: List<String>
+        get() = preferences.nullString(SAF_VOLUME_URIS).deserialize(emptyList())
+        set(value) = preferences.edit { putString(SAF_VOLUME_URIS, value.serialize()) }
+
+    /** Whether the supplementary index (extra formats, full-file scan or videos) is active. */
+    val supplementaryLibraryScanEnabled: Boolean
+        get() = extraFormatsScanEnabled || fullFileScanEnabled || scanVideosAsAudio
+
     var setupWizardCompleted: Boolean
         get() = preferences.getBoolean(SETUP_WIZARD_COMPLETED, true)
         set(value) = preferences.edit { putBoolean(SETUP_WIZARD_COMPLETED, value) }
@@ -876,6 +1035,58 @@ object Preferences : KoinComponent {
 
     val minimumSongCountForAlbum: Int
         get() = preferences.getInt(ALBUM_MINIMUM_SONGS, 1)
+
+    /** Off keeps the MediaStore album index (historical grouping). */
+    val albumMergeByName: Boolean
+        get() = preferences.getBoolean(ALBUM_MERGE_ENABLED, false)
+
+    /** Extra fields that must also match when [albumMergeByName] is enabled. */
+    val albumMergeFields: Set<AlbumMergeField>
+        get() =
+            preferences
+                .getStringSet(ALBUM_MERGE_FIELDS, emptySet())
+                .orEmpty()
+                .mapNotNull { AlbumMergeField.fromPreferenceValue(it) }
+                .toSet()
+
+    /**
+     * Snapshot of the multi-value tag settings. Fields are disabled by default, keeping the raw
+     * tag grouping until the user opts in.
+     */
+    val tagSplitSettings: TagSplitSettings
+        get() {
+            val enabledFields =
+                TagSplitField.entries
+                    .filter { preferences.getBoolean(it.preferenceKey, false) }
+                    .toSet()
+            val builtInSeparators =
+                preferences
+                    .getStringSet(
+                        TAG_SPLIT_SEPARATORS,
+                        setOf(TagSplitPolicy.DEFAULT_SEPARATOR_PREFERENCE),
+                    ).orEmpty()
+            val separators =
+                TagSplitSeparator.entries
+                    .filter { it.preferenceValue in builtInSeparators }
+                    .map { it.token } + tagSplitCustomSeparators
+            return TagSplitSettings(
+                enabledFields = enabledFields,
+                separators = separators.distinct(),
+            )
+        }
+
+    var tagSplitCustomSeparators: List<String>
+        get() =
+            TagSplitPolicy.sanitizeCustomSeparators(
+                preferences.getStringSet(TAG_SPLIT_CUSTOM_SEPARATORS, emptySet()).orEmpty(),
+            )
+        set(value) =
+            preferences.edit {
+                putStringSet(
+                    TAG_SPLIT_CUSTOM_SEPARATORS,
+                    TagSplitPolicy.sanitizeCustomSeparators(value).toSet(),
+                )
+            }
 
     val minimumSongDuration: Int
         get() = preferences.getInt(MINIMUM_SONG_DURATION, 15)
@@ -915,6 +1126,11 @@ object Preferences : KoinComponent {
     var savedArtworkCopyrightNoticeShown: Boolean
         get() = preferences.getBoolean(SAVED_ARTWORK_COPYRIGHT_NOTICE_SHOWN, false)
         set(value) = preferences.edit { putBoolean(SAVED_ARTWORK_COPYRIGHT_NOTICE_SHOWN, value) }
+
+    /** True once the Now Playing screen has hinted at a non-centered playback balance. */
+    var balanceOffCenterHintShown: Boolean
+        get() = preferences.getBoolean(BALANCE_OFF_CENTER_HINT_SHOWN, false)
+        set(value) = preferences.edit { putBoolean(BALANCE_OFF_CENTER_HINT_SHOWN, value) }
 
     var initializedBlacklist: Boolean
         get() = preferences.getBoolean(INITIALIZED_BLACKLIST, false)
@@ -1074,7 +1290,10 @@ const val CIRCLE_PLAY_BUTTON = "circle_play_button"
 const val ENABLE_SCROLLING_TEXT = "enable_scrolling_text"
 const val DISPLAY_ALBUM_TITLE = "display_album_title"
 const val SONG_TITLE_MODE = "song_title_mode"
+const val HIDE_WEBSITE_INFO_MODE = "hide_website_info_mode"
+const val ADVANCED_TEMPO_MODE = "advanced_tempo_mode"
 const val SHOW_LIST_DATE_MODIFIED = "show_list_date_modified"
+const val SONG_LIST_INFO_FIELDS = "song_list_info_fields"
 const val DISPLAY_EXTRA_INFO = "display_extra_info"
 const val NOW_PLAYING_EXTRA_INFO = "now_playing_extra_info"
 const val WIDGET_DYNAMIC_COLORS = "widget_dynamic_colors"
@@ -1100,6 +1319,7 @@ const val CROSSFADE_DURATION = "playback_crossfade_duration"
 const val CROSSFADE_ON_MANUAL_SKIP = "playback_crossfade_on_manual_skip"
 const val CROSSFADE_GAPLESS_ALBUMS = "playback_crossfade_gapless_albums"
 const val GAPLESS_PLAYBACK = "gapless_playback"
+const val CAST_DECODE_ON_DEVICE = "cast_decode_on_device"
 const val PREVIOUS_BUTTON_RESTART = "restart"
 const val PREVIOUS_BUTTON_ALWAYS_PREVIOUS = "previous"
 const val MAX_FADE_DURATION_MS = 4000
@@ -1136,6 +1356,9 @@ const val HEADSET_TRIPLE_CLICK_ACTION = "headset_triple_click_action"
 const val HEADSET_LONG_PRESS_ACTION = "headset_long_press_action"
 const val HEADSET_FOUR_PLUS_SEEK_FORWARD = "headset_four_plus_seek_forward"
 const val HEADSET_CLICK_DELAY_MS = "headset_click_delay_ms"
+const val HEADSET_NEXT_PREVIOUS_MODE = "headset_next_previous_mode"
+const val HEADSET_DEVICE_FILTER_ENABLED = "headset_device_filter_enabled"
+const val HEADSET_DEVICE_FILTER = "headset_device_filter"
 const val HEADSET_BUTTON_MAPPING = "headset_button_mapping"
 const val NOTIFICATION_BUTTON_LAYOUT = "notification_button_layout"
 const val NOTIFICATION_COMPACT_BUTTONS = "notification_compact_buttons"
@@ -1143,6 +1366,7 @@ const val NOTIFICATION_EXPANDED_BUTTONS = "notification_expanded_buttons"
 const val NOTIFICATION_REPLACE_CLOSE_WITH_ADD_TO_PLAYLIST = "notification_replace_close_with_add_to_playlist"
 const val NOTIFICATION_BROADCAST_ALBUM_ART = "notification_broadcast_album_art"
 const val NOTIFICATION_STYLE = "notification_style"
+const val NOTIFICATION_STYLE_CLASSIC_MIGRATED = "notification_style_classic_migrated"
 const val NOTIFICATION_BACKGROUND_MODE = "notification_background"
 const val NOTIFICATION_CUSTOM_BACKGROUND_COLOR = "notification_background_color"
 const val NOTIFICATION_ALWAYS_EXPANDED = "notification_always_expanded"
@@ -1171,11 +1395,20 @@ const val GHOST_FOLDERS = "ghost_folders"
 const val GHOST_PIN_HASH = "ghost_pin_hash"
 const val GHOST_PIN_SALT = "ghost_pin_salt"
 const val AUTO_RESCAN_ON_MEDIA_MOUNT = "auto_rescan_on_media_mount"
+const val SCAN_ON_START = "scan_on_start"
+const val SCAN_VIDEOS_AS_AUDIO = "scan_videos_as_audio"
+const val FULL_FILE_SCAN = "full_file_scan"
+const val SAF_VOLUME_URIS = "saf_volume_uris"
+const val LAST_LIBRARY_SCAN_TIME = "last_library_scan_time"
 const val SETUP_WIZARD_COMPLETED = "setup_wizard_completed"
 const val LIBRARY_RESCAN = "library_rescan"
 const val SETUP_WIZARD = "setup_wizard"
 const val ARTIST_MINIMUM_SONGS = "artist_minimum_songs"
 const val ALBUM_MINIMUM_SONGS = "album_minimum_songs"
+const val ALBUM_MERGE_ENABLED = "album_merge_enabled"
+const val ALBUM_MERGE_FIELDS = "album_merge_fields"
+const val TAG_SPLIT_SEPARATORS = "tag_split_separators"
+const val TAG_SPLIT_CUSTOM_SEPARATORS = "tag_split_custom_separators"
 const val MINIMUM_SONG_DURATION = "minimum_song_duration"
 const val MAXIMUM_SONG_DURATION = "maximum_song_duration"
 const val EXTRA_FORMATS_SCAN = "extra_formats_scan"
@@ -1194,6 +1427,8 @@ const val LAST_UPDATE_ID = "last_update_id"
 const val EXPERIMENTAL_UPDATES = "experimental_updates"
 const val START_DIRECTORY = "start_directory"
 const val SAVED_ARTWORK_COPYRIGHT_NOTICE_SHOWN = "saved_artwork_copyright_notice_shown"
+const val BALANCE_OFF_CENTER_HINT_SHOWN = "balance_off_center_hint_shown"
+
 const val INITIALIZED_BLACKLIST = "initialized_blacklist"
 const val HIERARCHY_FOLDER_VIEW = "hierarchy_folder_view"
 const val SWIPE_ANYWHERE = "swipe_anywhere"

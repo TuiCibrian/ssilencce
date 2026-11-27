@@ -33,14 +33,17 @@ import com.ssilencce.R
 import com.ssilencce.coil.DEFAULT_SONG_IMAGE
 import com.ssilencce.core.model.action.SongClickBehavior
 import com.ssilencce.core.model.list.SongListDisplayPolicy
+import com.ssilencce.core.model.list.SongListInfoField
 import com.ssilencce.core.model.sort.SortKey
 import com.ssilencce.core.sort.SongSortMode
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.isActivated
 import com.ssilencce.extensions.loadPaletteImage
 import com.ssilencce.extensions.media.asSectionName
+import com.ssilencce.extensions.media.displayAlbumName
 import com.ssilencce.extensions.media.displayArtistName
 import com.ssilencce.extensions.media.listDateModified
+import com.ssilencce.extensions.media.listTitle
 import com.ssilencce.extensions.media.songInfo
 import com.ssilencce.extensions.resources.hide
 import com.ssilencce.extensions.showToast
@@ -94,6 +97,7 @@ open class SongAdapter(
         holder.menu?.isGone = isChecked
         holder.title?.text = getSongTitle(song)
         holder.text?.text = getSongText(song)
+        SongListInfoBinder.bind(holder.textExtra, holder.itemView.context, song)
         // Check if imageContainer exists, so we can have a smooth transition without
         // CardView clipping, if it doesn't exist in current layout set transition name to image instead.
         if (holder.imageContainer != null) {
@@ -104,7 +108,7 @@ open class SongAdapter(
         holder.loadPaletteImage(song, DEFAULT_SONG_IMAGE)
     }
 
-    protected fun getSongTitle(song: Song): String = SongListDisplayPolicy.title(song, sortMode?.selectedKey, Preferences.songTitleMode)
+    protected fun getSongTitle(song: Song): String = song.listTitle(sortMode?.selectedKey, Preferences.songTitleMode)
 
     protected open fun getSongText(song: Song): String? =
         appendListDateModified(
@@ -118,7 +122,7 @@ open class SongAdapter(
                 }
 
                 SortKey.Album -> {
-                    buildInfoString(song.displayArtistName(), song.albumName)
+                    buildInfoString(song.displayArtistName(), song.displayAlbumName())
                 }
 
                 else -> {
@@ -133,6 +137,8 @@ open class SongAdapter(
         song: Song,
     ): String? {
         if (!Preferences.showListDateModified) return baseText
+        // The configurable extra line owns date modified when the user selected it there.
+        if (SongListInfoField.DateModified in Preferences.songListInfoFields) return baseText
         val dateModified = activity.getString(R.string.list_date_modified, song.listDateModified(activity))
         return SongListDisplayPolicy.appendDateModified(baseText, dateModified)
     }
@@ -163,7 +169,7 @@ open class SongAdapter(
         val song = dataSet.getOrNull(position) ?: return ""
         val displayTitle = getSongTitle(song)
         return when (sortMode?.selectedKey) {
-            SortKey.Album -> song.albumName.asSectionName(sortMode)
+            SortKey.Album -> song.displayAlbumName().asSectionName(sortMode)
             SortKey.Artist -> song.displayArtistName().asSectionName(sortMode)
             SortKey.Name -> displayTitle.asSectionName(sortMode)
             SortKey.Year -> ""

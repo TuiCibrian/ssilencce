@@ -51,6 +51,9 @@ import com.ssilencce.coil.store.PlaylistImageKeyer
 import com.ssilencce.coil.store.PlaylistMapper
 import com.ssilencce.coil.store.SongMapper
 import com.ssilencce.coil.store.YearMapper
+import com.ssilencce.data.local.LibraryRescan
+import com.ssilencce.core.model.list.SongListInfoPolicy
+import com.ssilencce.core.sort.SongPlayStatisticsCache
 import com.ssilencce.data.local.MediaMountRescanReceiver
 import com.ssilencce.data.local.ReplayGainTagExtractor
 import com.ssilencce.data.local.extra.ExtraFormatScanner
@@ -78,6 +81,7 @@ class App :
             modules(appModules)
         }
         ExtraFormatScanner.scheduleIfNeeded()
+        LibraryRescan.scheduleOnStartIfNeeded(this)
 
         if (BuildConfig.DEBUG) enableStrictMode()
 
@@ -107,12 +111,23 @@ class App :
             }
         }
         Preferences.migrateLegacyPlaybackPreferences()
+        if (SongListInfoPolicy.needsPlayStatistics(Preferences.songListInfoFields)) {
+            SongPlayStatisticsCache.ensureLoaded()
+        }
 
-        // Process-scoped delivery keeps the rescan off the battery unless a volume really mounts.
+        // Process-scoped delivery keeps the rescan off the battery unless storage really changes.
+        val mediaRescanFilter =
+            IntentFilter().apply {
+                addAction(Intent.ACTION_MEDIA_MOUNTED)
+                addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+                addAction(Intent.ACTION_MEDIA_EJECT)
+                addAction(Intent.ACTION_MEDIA_REMOVED)
+                addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+            }
         ContextCompat.registerReceiver(
             this,
             MediaMountRescanReceiver(),
-            IntentFilter(Intent.ACTION_MEDIA_MOUNTED),
+            mediaRescanFilter,
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
 

@@ -55,10 +55,12 @@ import androidx.fragment.app.DialogFragment
 import com.ssilencce.R
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.EXTRA_SONG
+import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.withArgs
 import com.ssilencce.ui.screen.player.art.ArtworkStore.WallpaperTarget
 import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.util.TagWebsiteFilter
 import kotlinx.coroutines.launch
 
 /**
@@ -184,7 +186,7 @@ private fun FullScreenArtScreen(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = song.title,
+                    text = song.nowPlayingTitle(),
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
@@ -192,7 +194,7 @@ private fun FullScreenArtScreen(
                 )
                 if (song.artistName.isNotBlank()) {
                     Text(
-                        text = song.artistName,
+                        text = TagWebsiteFilter.forNowPlaying(song.artistName).orEmpty(),
                         color = Color.White.copy(alpha = .72f),
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,

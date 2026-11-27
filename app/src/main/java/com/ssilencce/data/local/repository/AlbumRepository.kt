@@ -46,13 +46,30 @@ class RealAlbumRepository(
     private val songRepository: RealSongRepository,
 ) : AlbumRepository {
     override fun album(albumId: Long): Album {
-        val cursor =
-            songRepository.makeSongCursor(
-                AudioColumns.ALBUM_ID + "=?",
-                arrayOf(albumId.toString()),
-                DEFAULT_SORT_ORDER,
+        val strategy = AlbumGroupingStrategy.current()
+        if (AlbumGroupingPolicy.isIdentityAlbumId(albumId)) {
+            return if (strategy.mergeByName) {
+                mergedAlbum(albumId, strategy)
+            } else {
+                Album(albumId, Artist.UNKNOWN, null, 0, 0, emptyList())
+            }
+        }
+        val songs =
+            songRepository.songs(
+                songRepository.makeSongCursor(
+                    AudioColumns.ALBUM_ID + "=?",
+                    arrayOf(albumId.toString()),
+                    DEFAULT_SORT_ORDER,
+                ),
             )
-        return getAlbumFromSongs(albumId, songRepository.songs(cursor))
+        val identity = songs.firstOrNull()?.let { AlbumGroupingPolicy.identityKey(it, strategy) }
+        if (identity == null) {
+            return albumFromSongs(AlbumGroupKey.MediaStoreAlbum(albumId), songs)
+        }
+        return albumFromSongs(
+            AlbumGroupKey.MergedAlbum(identity),
+            songsForIdentity(identity, songs, strategy),
+        )
     }
 
     override fun albums(query: String): List<Album> {
@@ -98,9 +115,12 @@ class RealAlbumRepository(
                 )
             }
         val minSongCount = Preferences.minimumSongCountForAlbum
+        val strategy = AlbumGroupingStrategy.current()
+        val albumIdentity = AlbumGroupingPolicy.identityKey(album.safeGetFirstSong(), strategy)
         val songs = songRepository.songs(songCursor)
         return splitIntoAlbums(songs, sortMode = AlbumSortMode.SimilarAlbums).filter {
-            it.songCount >= minSongCount
+            it.songCount >= minSongCount &&
+                (albumIdentity == null || AlbumGroupingPolicy.identityKey(it.safeGetFirstSong(), strategy) != albumIdentity)
         }
     }
 
@@ -109,18 +129,78 @@ class RealAlbumRepository(
         sorted: Boolean,
         sortMode: AlbumSortMode,
     ): List<Album> {
+        val strategy = AlbumGroupingStrategy.current()
         val grouped =
             songs
-                .groupBy { it.albumId }
-                .map { getAlbumFromSongs(it.key, it.value) }
+                .groupBy { AlbumGroupingPolicy.groupKey(it, strategy) }
+                .map { (groupKey, groupedSongs) -> albumFromSongs(groupKey, groupedSongs) }
         if (!sorted) return grouped
         return with(sortMode) { grouped.sorted() }
     }
 
-    private fun getAlbumFromSongs(
-        id: Long,
+    /**
+     * A merged album may span several MediaStore albums or split a single one, so it cannot be
+     * resolved by an album-id cursor alone. Prefer the identity cached while grouping; otherwise
+     * rebuild the groups once and pick the matching synthetic id.
+     */
+    private fun mergedAlbum(
+        albumId: Long,
+        strategy: AlbumGroupingStrategy,
+    ): Album {
+        val cachedIdentity = AlbumGroupingPolicy.cachedIdentity(albumId)
+        if (cachedIdentity != null) {
+            val songs = songsForIdentity(cachedIdentity, emptyList(), strategy)
+            if (songs.isNotEmpty()) {
+                return albumFromSongs(AlbumGroupKey.MergedAlbum(cachedIdentity), songs)
+            }
+        }
+        val allSongs = songRepository.songs(songRepository.makeSongCursor(null, null, DEFAULT_SORT_ORDER))
+        allSongs
+            .groupBy { AlbumGroupingPolicy.groupKey(it, strategy) }
+            .forEach { (groupKey, songs) ->
+                if (groupKey is AlbumGroupKey.MergedAlbum &&
+                    AlbumGroupingPolicy.identityAlbumId(groupKey.identity) == albumId
+                ) {
+                    return albumFromSongs(groupKey, songs)
+                }
+            }
+        return Album(albumId, Artist.UNKNOWN, null, 0, 0, emptyList())
+    }
+
+    private fun songsForIdentity(
+        identity: AlbumIdentity,
+        seed: List<Song>,
+        strategy: AlbumGroupingStrategy,
+    ): List<Song> {
+        val candidates =
+            songRepository.songs(
+                songRepository.makeSongCursor(
+                    selection = "${AudioColumns.ALBUM} = ? COLLATE NOCASE",
+                    selectionValues = arrayOf(identity.albumName),
+                    sortOrder = DEFAULT_SORT_ORDER,
+                ),
+            )
+        val matched = candidates.filter { AlbumGroupingPolicy.identityKey(it, strategy) == identity }
+        if (matched.isNotEmpty()) {
+            return matched
+        }
+        // SQLite NOCASE cannot reproduce whitespace/Unicode normalisation; rescan once in that case.
+        val allSongs = songRepository.songs(songRepository.makeSongCursor(null, null, DEFAULT_SORT_ORDER))
+        return allSongs.filter { AlbumGroupingPolicy.identityKey(it, strategy) == identity }.ifEmpty { seed }
+    }
+
+    private fun albumFromSongs(
+        groupKey: AlbumGroupKey,
         songs: List<Song>,
     ): Album {
+        val albumId =
+            when (groupKey) {
+                is AlbumGroupKey.MediaStoreAlbum -> groupKey.albumId
+                is AlbumGroupKey.MergedAlbum -> AlbumGroupingPolicy.identityAlbumId(groupKey.identity)
+            }
+        if (songs.isEmpty()) {
+            return Album(albumId, Artist.UNKNOWN, null, 0, 0, emptyList())
+        }
         val orderedSongs = with(SongSortMode.AlbumSongs) { songs.sorted() }
         var artistName: String? = null
         var albumArtistName: String? = null
@@ -156,7 +236,7 @@ class RealAlbumRepository(
         }
 
         return Album(
-            id = id,
+            id = albumId,
             artistName = artistName ?: Artist.UNKNOWN,
             albumArtistName = albumArtistName,
             year = if (minYear == Int.MAX_VALUE) 0 else minYear,

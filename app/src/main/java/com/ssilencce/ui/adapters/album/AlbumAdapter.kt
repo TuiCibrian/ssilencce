@@ -36,6 +36,7 @@ import com.ssilencce.extensions.loadPaletteImage
 import com.ssilencce.extensions.media.albumInfo
 import com.ssilencce.extensions.media.asSectionName
 import com.ssilencce.extensions.media.displayArtistName
+import com.ssilencce.extensions.media.displayName
 import com.ssilencce.extensions.media.songCountStr
 import com.ssilencce.extensions.utilities.buildInfoString
 import com.ssilencce.ui.IAlbumCallback
@@ -93,7 +94,7 @@ open class AlbumAdapter(
         holder.loadPaletteImage(album, DEFAULT_ALBUM_IMAGE)
     }
 
-    private fun getAlbumTitle(album: Album): String = album.name
+    private fun getAlbumTitle(album: Album): String = album.displayName()
 
     protected open fun getAlbumText(
         holder: ViewHolder,
@@ -111,7 +112,7 @@ open class AlbumAdapter(
 
     override fun getIdentifier(position: Int): Album? = dataSet[position]
 
-    override fun getName(item: Album): String? = item.name
+    override fun getName(item: Album): String? = item.displayName()
 
     override fun onMultipleItemAction(
         menuItem: MenuItem,
@@ -127,8 +128,8 @@ open class AlbumAdapter(
         val album = dataSet.getOrNull(position) ?: return ""
         return when (sortMode?.selectedKey) {
             SortKey.Artist -> album.displayArtistName().asSectionName(sortMode)
-            SortKey.Name -> album.name.asSectionName(sortMode)
-            else -> album.name.asSectionName(sortMode)
+            SortKey.Name -> album.displayName().asSectionName(sortMode)
+            else -> album.displayName().asSectionName(sortMode)
         }
     }
 

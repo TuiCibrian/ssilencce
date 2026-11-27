@@ -1,14 +1,19 @@
 package com.ssilencce.ui.component.views
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.TypedArray
 import android.graphics.Color
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.SeekBar
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.appcompat.widget.AppCompatImageButton
 import androidx.core.content.withStyledAttributes
 import com.google.android.material.slider.Slider
 import com.ssilencce.R
@@ -37,6 +42,19 @@ class MusicSlider
         private var trackHeight = -1
         private var useSquiggly: Boolean = false
         private var blockGesture = false
+        private var seekStartValue = 0
+        private var seekCancelled = false
+
+        private val cancelSeekButton: ImageView =
+            AppCompatImageButton(context).apply {
+                setImageResource(R.drawable.ic_close_24dp)
+                background = AppCompatResources.getDrawable(context, R.drawable.seek_cancel_background)
+                imageTintList = ColorStateList.valueOf(Color.WHITE)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                contentDescription = context.getString(R.string.cancel_seek_target)
+                visibility = View.GONE
+                setOnClickListener { cancelSeek() }
+            }
 
         var touchOnlyOnThumb: Boolean = false
             set(value) {
@@ -153,8 +171,18 @@ class MusicSlider
                 }
             }
             addView(internalView)
+            addView(cancelSeekButton, cancelSeekButtonLayoutParams())
             setupInternalListener()
             updateTouchOnlyListener()
+        }
+
+        private fun cancelSeekButtonLayoutParams(): LayoutParams {
+            val size = (CANCEL_BUTTON_SIZE_DP * resources.displayMetrics.density).toInt()
+            val margin = (CANCEL_BUTTON_MARGIN_DP * resources.displayMetrics.density).toInt()
+            return LayoutParams(size, size).apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                marginStart = margin
+            }
         }
 
         private fun setupInternalListener() {
@@ -169,13 +197,12 @@ class MusicSlider
                     }
 
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {
-                        isTrackingTouch = true
+                        onTrackingStarted()
                         listener?.onStartTrackingTouch(this@MusicSlider)
                     }
 
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                        isTrackingTouch = false
-                        listener?.onStopTrackingTouch(this@MusicSlider)
+                        onTrackingStopped()
                     }
                 },
             )
@@ -185,13 +212,12 @@ class MusicSlider
             slider?.addOnSliderTouchListener(
                 object : Slider.OnSliderTouchListener {
                     override fun onStartTrackingTouch(slider: Slider) {
-                        isTrackingTouch = true
+                        onTrackingStarted()
                         listener?.onStartTrackingTouch(this@MusicSlider)
                     }
 
                     override fun onStopTrackingTouch(slider: Slider) {
-                        isTrackingTouch = false
-                        listener?.onStopTrackingTouch(this@MusicSlider)
+                        onTrackingStopped()
                     }
                 },
             )
@@ -206,6 +232,55 @@ class MusicSlider
                     null
                 },
             )
+        }
+
+        private fun onTrackingStarted() {
+            isTrackingTouch = true
+            seekStartValue = value
+            seekCancelled = false
+            cancelSeekButton.visibility = View.VISIBLE
+        }
+
+        private fun onTrackingStopped() {
+            isTrackingTouch = false
+            cancelSeekButton.visibility = View.GONE
+            if (seekCancelled) {
+                seekCancelled = false
+                return
+            }
+            listener?.onStopTrackingTouch(this)
+        }
+
+        /**
+         * Restores the value captured when the drag started. A synthetic cancel event stops the
+         * internal widget's tracking without committing a seek.
+         */
+        private fun cancelSeek() {
+            if (!isTrackingTouch) return
+            seekCancelled = true
+            value = seekStartValue
+            cancelSeekButton.visibility = View.GONE
+            dispatchCancelToInternalView()
+            isTrackingTouch = false
+            seekCancelled = false
+            listener?.onSeekCancelled(this)
+        }
+
+        private fun dispatchCancelToInternalView() {
+            val view = internalView ?: return
+            view.setOnTouchListener(null)
+            val event =
+                MotionEvent.obtain(
+                    android.os.SystemClock.uptimeMillis(),
+                    android.os.SystemClock.uptimeMillis(),
+                    MotionEvent.ACTION_CANCEL,
+                    0f,
+                    0f,
+                    0,
+                )
+            view.dispatchTouchEvent(event)
+            event.recycle()
+            updateTouchOnlyListener()
         }
 
         private fun handleThumbOnlyTouch(
@@ -251,6 +326,8 @@ class MusicSlider
             fun onStartTrackingTouch(slider: MusicSlider)
 
             fun onStopTrackingTouch(slider: MusicSlider)
+
+            fun onSeekCancelled(slider: MusicSlider) {}
         }
 
         private class ProgressViewState(
@@ -279,5 +356,7 @@ class MusicSlider
 
         private companion object {
             const val HIT_RADIUS_DP = 24f
+            const val CANCEL_BUTTON_SIZE_DP = 48f
+            const val CANCEL_BUTTON_MARGIN_DP = 4f
         }
     }

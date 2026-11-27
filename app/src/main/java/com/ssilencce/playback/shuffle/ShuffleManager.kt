@@ -8,6 +8,8 @@ import com.ssilencce.core.model.shuffle.ShuffleModeAvailabilityPolicy
 import com.ssilencce.core.model.shuffle.SpecialShuffleMode
 import com.ssilencce.core.sort.SongSortMode
 import com.ssilencce.data.SongProvider
+import com.ssilencce.data.local.repository.AlbumGroupingPolicy
+import com.ssilencce.data.local.repository.AlbumGroupingStrategy
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.model.ExpandedSong
 import com.ssilencce.data.model.Song
@@ -62,15 +64,16 @@ class ShuffleManager : KoinComponent {
                     }
 
                     SpecialShuffleMode.MostPlayedAlbums -> {
+                        val strategy = AlbumGroupingStrategy.current()
                         val albumWeights =
                             expandedSongs
-                                .groupBy { it.albumId }
+                                .groupBy { AlbumGroupingPolicy.groupKey(it, strategy) }
                                 .mapValues { entry ->
                                     ln(entry.value.sumOf { s -> s.playCount }.toDouble() + 1.0)
                                 }
 
                         weightedShuffle(expandedSongs) { song ->
-                            1.0 + (albumWeights[song.albumId] ?: 0.0)
+                            1.0 + (albumWeights[AlbumGroupingPolicy.groupKey(song, strategy)] ?: 0.0)
                         }
                     }
 

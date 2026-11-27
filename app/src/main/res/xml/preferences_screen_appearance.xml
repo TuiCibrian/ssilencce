@@ -147,6 +147,17 @@
             app:widgetLayout="@layout/preference_switch"
             app:key="show_list_date_modified"/>
 
+        <ListPreference
+            app:iconSpaceReserved="true"
+            app:title="@string/hide_website_info_title"
+            app:summary="@string/hide_website_info_summary"
+            app:entries="@array/pref_hide_website_info_entries"
+            app:entryValues="@array/pref_hide_website_info_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="OFF"
+            app:layout="@layout/list_item_view"
+            app:key="hide_website_info_mode"/>
+
     </PreferenceCategory>
 
     <PreferenceCategory
@@ -245,6 +256,36 @@
             app:persistent="false"
             app:layout="@layout/list_item_view"
             app:key="menu_customization_folder"/>
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/navigation_menu_category"
+        app:layout="@layout/preference_category_title">
+
+        <com.ssilencce.ui.component.preferences.CustomDialogPreference
+            app:icon="@drawable/ic_tab_24dp"
+            app:title="@string/navigation_aurora_bar_title"
+            app:summary="@string/navigation_aurora_bar_summary"
+            app:persistent="false"
+            app:layout="@layout/list_item_view"
+            app:key="navigation_customization_aurora_bar"/>
+
+        <com.ssilencce.ui.component.preferences.CustomDialogPreference
+            app:iconSpaceReserved="true"
+            app:title="@string/navigation_aurora_drawer_title"
+            app:summary="@string/navigation_aurora_drawer_summary"
+            app:persistent="false"
+            app:layout="@layout/list_item_view"
+            app:key="navigation_customization_aurora_drawer"/>
+
+        <com.ssilencce.ui.component.preferences.CustomDialogPreference
+            app:iconSpaceReserved="true"
+            app:title="@string/navigation_legacy_title"
+            app:summary="@string/navigation_legacy_summary"
+            app:persistent="false"
+            app:layout="@layout/list_item_view"
+            app:key="navigation_customization_legacy_tabs"/>
 
     </PreferenceCategory>
 

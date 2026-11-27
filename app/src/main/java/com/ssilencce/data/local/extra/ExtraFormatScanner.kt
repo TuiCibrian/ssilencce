@@ -19,8 +19,10 @@ package com.ssilencce.data.local.extra
 
 import android.Manifest.permission.READ_EXTERNAL_STORAGE
 import android.Manifest.permission.READ_MEDIA_AUDIO
+import android.Manifest.permission.READ_MEDIA_VIDEO
 import android.content.Context
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.database.Cursor
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -32,11 +34,13 @@ import com.ssilencce.extensions.hasT
 import com.ssilencce.playback.extractor.ExtraFormatKind
 import com.ssilencce.playback.extractor.ExtraFormatSupport
 import com.ssilencce.util.Preferences
+import com.ssilencce.util.StorageUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -83,14 +87,14 @@ object ExtraFormatScanner : KoinComponent {
     }
 
     fun scheduleIfNeeded() {
-        if (!Preferences.extraFormatsScanEnabled) return
+        if (!Preferences.supplementaryLibraryScanEnabled) return
         if (!hasScanPermission(context)) return
         if (System.currentTimeMillis() - ExtraFormatLibrary.cacheLastModified(context) < FRESH_AFTER_MS) return
         scheduledJob?.cancel()
         scheduledJob =
             scope.launch {
                 delay(STARTUP_DELAY_MS)
-                if (!Preferences.extraFormatsScanEnabled) return@launch
+                if (!Preferences.supplementaryLibraryScanEnabled) return@launch
                 runCatching { scan(context) }
                     .onFailure { Log.e(TAG, "Scheduled extra-format scan failed", it) }
             }
@@ -99,13 +103,12 @@ object ExtraFormatScanner : KoinComponent {
     suspend fun scan(context: Context): Int =
         scanMutex.withLock {
             withContext(Dispatchers.IO) {
-                if (!Preferences.extraFormatsScanEnabled) {
+                if (!Preferences.supplementaryLibraryScanEnabled) {
                     ExtraFormatLibrary.update(context, emptyList())
                     return@withContext 0
                 }
                 if (!hasScanPermission(context)) return@withContext ExtraFormatLibrary.songs(context).size
                 val knownPaths = mediaStorePaths(context)
-                val roots = scanRoots(context)
                 val blacklist =
                     if (Preferences.blacklistEnabled) {
                         inclExclDao.blackListPaths().map { it.path }
@@ -113,45 +116,131 @@ object ExtraFormatScanner : KoinComponent {
                         emptyList()
                     }
                 val discovered = ArrayList<ExtraFormatTrack>()
-                var visitedEntries = 0
-                for (root in roots) {
-                    if (visitedEntries >= MAX_FILES) break
-                    val queue = ArrayDeque<Pair<File, Int>>()
-                    queue.add(root to 0)
-                    while (queue.isNotEmpty() && visitedEntries < MAX_FILES) {
-                        ensureActive()
-                        val (directory, depth) = queue.removeFirst()
-                        val children = runCatching { directory.listFiles() }.getOrNull() ?: continue
-                        for (child in children) {
-                            if (visitedEntries >= MAX_FILES) break
-                            visitedEntries++
-                            if (child.isDirectory) {
-                                if (depth >= MAX_DEPTH) continue
-                                val name = child.name
-                                if (name.startsWith('.') || name.equals("Android", true)) continue
-                                if (isBlacklisted(child.path, blacklist)) continue
-                                queue.add(child to depth + 1)
-                                continue
-                            }
-                            if (!child.isFile || child.length() <= 0) continue
-                            val extension = child.extension.lowercase()
-                            if (extension !in ExtraFormatSupport.scannableExtensions) continue
-                            val path = child.path
-                            if (path in knownPaths) continue
-                            if (isBlacklisted(path, blacklist)) continue
-                            readTrack(child, extension)?.let { discovered.add(it) }
-                        }
-                    }
+                if (Preferences.extraFormatsScanEnabled || Preferences.fullFileScanEnabled) {
+                    discoverFiles(context, knownPaths, blacklist, discovered)
+                }
+                if (Preferences.scanVideosAsAudio) {
+                    discovered.addAll(discoverVideoTracks(context, knownPaths, blacklist))
                 }
                 val sorted =
                     discovered
                         .distinctBy { Triple(it.path, it.size, it.dateModifiedSeconds) }
                         .sortedBy { it.path }
                 ExtraFormatLibrary.update(context, sorted)
-                Log.i(TAG, "Indexed ${sorted.size} extra-format file(s)")
+                Log.i(TAG, "Indexed ${sorted.size} supplementary file(s)")
                 sorted.size
             }
         }
+
+    private suspend fun discoverFiles(
+        context: Context,
+        knownPaths: Set<String>,
+        blacklist: List<String>,
+        discovered: MutableList<ExtraFormatTrack>,
+    ) {
+        val roots = scanRoots(context)
+        var visitedEntries = 0
+        for (root in roots) {
+            if (visitedEntries >= MAX_FILES) break
+            val queue = ArrayDeque<Pair<File, Int>>()
+            queue.add(root to 0)
+            while (queue.isNotEmpty() && visitedEntries < MAX_FILES) {
+                currentCoroutineContext().ensureActive()
+                val (directory, depth) = queue.removeFirst()
+                val children = runCatching { directory.listFiles() }.getOrNull() ?: continue
+                for (child in children) {
+                    if (visitedEntries >= MAX_FILES) break
+                    visitedEntries++
+                    if (child.isDirectory) {
+                        if (depth >= MAX_DEPTH) continue
+                        val name = child.name
+                        if (name.startsWith('.') || name.equals("Android", true)) continue
+                        if (isBlacklisted(child.path, blacklist)) continue
+                        queue.add(child to depth + 1)
+                        continue
+                    }
+                    if (!child.isFile || child.length() <= 0) continue
+                    val extension = child.extension.lowercase()
+                    if (!isScannableFile(extension)) continue
+                    val path = child.path
+                    if (path in knownPaths) continue
+                    if (isBlacklisted(path, blacklist)) continue
+                    readTrack(child)?.let { discovered.add(it) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Walks MediaStore videos whose files live inside the included folders. Only the audio
+     * track is played; the video track is disabled by the playback track selector.
+     */
+    private fun discoverVideoTracks(
+        context: Context,
+        knownPaths: Set<String>,
+        blacklist: List<String>,
+    ): List<ExtraFormatTrack> {
+        if (!hasVideoScanPermission(context)) return emptyList()
+        val includedRoots = includedLibraryRoots()
+        val minDuration = Preferences.minimumSongDuration * 1000L
+        val maxDuration = Preferences.maximumSongDuration * 1000L
+        val projection =
+            arrayOf(
+                MediaStore.Video.Media.DATA,
+                MediaStore.Video.Media.TITLE,
+                MediaStore.Video.Media.ARTIST,
+                MediaStore.Video.Media.ALBUM,
+                MediaStore.Video.Media.DURATION,
+                MediaStore.Video.Media.SIZE,
+                MediaStore.Video.Media.DATE_ADDED,
+                MediaStore.Video.Media.DATE_MODIFIED,
+            )
+        val tracks = ArrayList<ExtraFormatTrack>()
+        runCatching {
+            context.contentResolver
+                .query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, projection, null, null, null)
+                ?.use { cursor ->
+                    val dataIndex = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATA)
+                    val durationIndex = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+                    val sizeIndex = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+                    val addedIndex = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+                    val modifiedIndex = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
+                    while (cursor.moveToNext() && tracks.size < MAX_VIDEO_FILES) {
+                        val path = cursor.getString(dataIndex)?.takeIf { it.isNotBlank() } ?: continue
+                        if (path in knownPaths) continue
+                        val canonicalPath = ExtraFormatTrackIds.canonicalPath(path)
+                        if (isBlacklisted(canonicalPath, blacklist)) continue
+                        if (includedRoots.isNotEmpty() &&
+                            includedRoots.none { canonicalPath.startsWith("$it${File.separator}") }
+                        ) {
+                            continue
+                        }
+                        val duration = cursor.getLong(durationIndex)
+                        if (duration < minDuration) continue
+                        if (maxDuration > 0 && duration > maxDuration) continue
+                        val file = File(path)
+                        if (!file.isFile) continue
+                        val modified = cursor.getLong(modifiedIndex).takeIf { it > 0 } ?: (file.lastModified() / 1000)
+                        tracks.add(
+                            ExtraFormatTrack(
+                                id = ExtraFormatTrackIds.forPath(canonicalPath),
+                                path = canonicalPath,
+                                title =
+                                    cursor.getStringOrNull(MediaStore.Video.Media.TITLE)?.trim()?.takeIf { it.isNotEmpty() }
+                                        ?: file.nameWithoutExtension,
+                                artist = cursor.getStringOrNull(MediaStore.Video.Media.ARTIST)?.trim().orEmpty(),
+                                album = cursor.getStringOrNull(MediaStore.Video.Media.ALBUM)?.trim().orEmpty(),
+                                durationMs = duration,
+                                size = cursor.getLong(sizeIndex).takeIf { it > 0 } ?: file.length(),
+                                dateAddedSeconds = cursor.getLong(addedIndex).takeIf { it > 0 } ?: modified,
+                                dateModifiedSeconds = modified,
+                            ),
+                        )
+                    }
+                }
+        }.onFailure { Log.w(TAG, "Could not read MediaStore videos", it) }
+        return tracks
+    }
 
     fun hasScanPermission(context: Context): Boolean =
         if (hasT()) {
@@ -160,14 +249,29 @@ object ExtraFormatScanner : KoinComponent {
             ContextCompat.checkSelfPermission(context, READ_EXTERNAL_STORAGE) == PERMISSION_GRANTED
         }
 
-    private fun readTrack(
-        file: File,
-        extension: String,
-    ): ExtraFormatTrack? {
-        val kind = ExtraFormatKind.entries.firstOrNull { extension in it.extensions } ?: return null
-        if (!ExtraFormatSupport.isPlayable(kind)) return null
+    fun hasVideoScanPermission(context: Context): Boolean =
+        if (hasT()) {
+            ContextCompat.checkSelfPermission(context, READ_MEDIA_VIDEO) == PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(context, READ_EXTERNAL_STORAGE) == PERMISSION_GRANTED
+        }
+
+    /** Permission string the settings toggle must request before enabling video scanning. */
+    fun videoScanPermission(): String = if (hasT()) READ_MEDIA_VIDEO else READ_EXTERNAL_STORAGE
+
+    private fun readTrack(file: File): ExtraFormatTrack? {
+        val extension = file.extension.lowercase()
+        val kind = ExtraFormatKind.entries.firstOrNull { extension in it.extensions }
+        if (kind != null) {
+            if (!ExtraFormatSupport.isPlayable(kind)) return null
+        } else if (!Preferences.fullFileScanEnabled) {
+            return null
+        }
         val metadata = runCatching { MetadataReader(Uri.fromFile(file)) }.getOrNull()
-        val duration = metadata?.durationMs() ?: ExtraFormatFileProbe.durationMs(file, kind) ?: return null
+        val duration =
+            metadata?.durationMs()
+                ?: kind?.let { ExtraFormatFileProbe.durationMs(file, it) }
+                ?: return null
         if (duration <= 0) return null
         val minDuration = Preferences.minimumSongDuration * 1000L
         val maxDuration = Preferences.maximumSongDuration * 1000L
@@ -241,6 +345,12 @@ object ExtraFormatScanner : KoinComponent {
                         .getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
                         ?.path
                         ?.let { add(it) }
+                    if (Preferences.fullFileScanEnabled) {
+                        // With no included folders, a full scan walks the mounted volumes instead
+                        // of only the folders MediaStore already knows about.
+                        addAll(StorageUtil.refreshStorageVolumes().map { it.filePath })
+                        add(Environment.getExternalStorageDirectory().path)
+                    }
                 }
             }
         val directories =
@@ -288,9 +398,50 @@ object ExtraFormatScanner : KoinComponent {
         blacklist: List<String>,
     ): Boolean = blacklist.any { path == it || path.startsWith("$it${File.separator}") }
 
+    /**
+     * Extra formats stay behind their own switch; the full-file scan only widens the walk to
+     * common audio extensions that MediaStore missed.
+     */
+    private fun isScannableFile(extension: String): Boolean =
+        if (extension in ExtraFormatSupport.scannableExtensions) {
+            Preferences.extraFormatsScanEnabled
+        } else {
+            Preferences.fullFileScanEnabled && extension in COMMON_AUDIO_EXTENSIONS
+        }
+
+    private fun includedLibraryRoots(): List<String> {
+        if (!Preferences.whitelistEnabled) return emptyList()
+        return runCatching {
+            inclExclDao.whitelistPaths().map { ExtraFormatTrackIds.canonicalPath(it.path) }
+        }.getOrDefault(emptyList())
+    }
+
     private fun String.leadingNumber(): Int = takeWhile { it.isDigit() }.toIntOrNull() ?: 0
+
+    private fun Cursor.getStringOrNull(column: String): String? = getColumnIndex(column).takeIf { it >= 0 }?.let { getString(it) }
+
+    private val COMMON_AUDIO_EXTENSIONS =
+        setOf(
+            "mp3",
+            "mp2",
+            "flac",
+            "m4a",
+            "m4b",
+            "aac",
+            "ogg",
+            "oga",
+            "opus",
+            "wav",
+            "wave",
+            "mka",
+            "ac3",
+            "eac3",
+            "dts",
+            "amr",
+        )
 
     private const val STARTUP_DELAY_MS = 4_000L
     private const val FRESH_AFTER_MS = 6 * 60 * 60 * 1000L
     private const val MAX_ROOTS = 256
+    private const val MAX_VIDEO_FILES = 20_000
 }

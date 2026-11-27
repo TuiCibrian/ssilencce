@@ -30,6 +30,14 @@
         app:layout="@layout/list_item_view"
         app:key="sorting_ignore_keywords"/>
 
+    <com.ssilencce.ui.component.preferences.CustomDialogPreference
+        app:icon="@drawable/ic_text_fields_24dp"
+        app:title="@string/song_list_info_fields_title"
+        app:summary="@string/song_list_info_fields_summary"
+        app:persistent="false"
+        app:layout="@layout/list_item_view"
+        app:key="song_list_info_fields"/>
+
     <PreferenceCategory
         app:title="@string/playlists_label"
         app:layout="@layout/preference_category_title">
@@ -63,6 +71,91 @@
             app:defaultValue="this_month"
             app:layout="@layout/list_item_view"
             app:key="last_added_interval"/>
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/albums_label"
+        app:layout="@layout/preference_category_title">
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_album_24dp"
+            app:title="@string/album_merge_title"
+            app:summary="@string/album_merge_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="album_merge_enabled"/>
+
+        <MultiSelectListPreference
+            app:iconSpaceReserved="true"
+            app:title="@string/album_merge_fields_title"
+            app:summary="@string/album_merge_fields_summary"
+            app:entries="@array/pref_album_merge_field_entries"
+            app:entryValues="@array/pref_album_merge_field_values"
+            app:dependency="album_merge_enabled"
+            app:layout="@layout/list_item_view"
+            app:key="album_merge_fields"/>
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/tag_split_title"
+        app:layout="@layout/preference_category_title">
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_artist_24dp"
+            app:title="@string/tag_split_artist_title"
+            app:summary="@string/tag_split_artist_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="tag_split_artist"/>
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_album_24dp"
+            app:title="@string/tag_split_album_artist_title"
+            app:summary="@string/tag_split_album_artist_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="tag_split_album_artist"/>
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_person_24dp"
+            app:title="@string/tag_split_composer_title"
+            app:summary="@string/tag_split_composer_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="tag_split_composer"/>
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_music_note_24dp"
+            app:title="@string/tag_split_genre_title"
+            app:summary="@string/tag_split_genre_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="tag_split_genre"/>
+
+        <MultiSelectListPreference
+            app:icon="@drawable/ic_sort_24dp"
+            app:title="@string/tag_split_separators_title"
+            app:summary="@string/tag_split_separators_summary"
+            app:entries="@array/pref_tag_split_separator_entries"
+            app:entryValues="@array/pref_tag_split_separator_values"
+            app:defaultValue="@array/pref_tag_split_separator_default_values"
+            app:layout="@layout/list_item_view"
+            app:key="tag_split_separators"/>
+
+        <com.ssilencce.ui.component.preferences.CustomDialogPreference
+            app:icon="@drawable/ic_edit_24dp"
+            app:title="@string/tag_split_custom_separators_title"
+            app:summary="@string/tag_split_custom_separators_summary"
+            app:persistent="false"
+            app:layout="@layout/list_item_view"
+            app:key="tag_split_custom_separators"/>
 
     </PreferenceCategory>
 
@@ -184,6 +277,33 @@
             app:layout="@layout/list_item_view"
             app:widgetLayout="@layout/preference_switch"
             app:key="extra_formats_scan"/>
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_search_24dp"
+            app:title="@string/full_file_scan_title"
+            app:summary="@string/full_file_scan_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="full_file_scan"/>
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_music_note_24dp"
+            app:title="@string/scan_videos_as_audio_title"
+            app:summary="@string/scan_videos_as_audio_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="scan_videos_as_audio"/>
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_restart_alt_24dp"
+            app:title="@string/scan_on_start_title"
+            app:summary="@string/scan_on_start_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="scan_on_start"/>
 
         <Preference
             app:icon="@drawable/ic_restart_alt_24dp"
