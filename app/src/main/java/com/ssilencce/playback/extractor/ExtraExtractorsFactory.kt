@@ -39,5 +39,5 @@ class ExtraExtractorsFactory(
         responseHeaders: Map<String, List<String>>,
     ): Array<Extractor> = extraExtractors() + delegate.createExtractors(uri, responseHeaders)
 
-    private fun extraExtractors(): Array<Extractor> = arrayOf(AiffExtractor(), DsdExtractor())
+    private fun extraExtractors(): Array<Extractor> = arrayOf(AiffExtractor(), DsdExtractor(), ApeExtractor(), AsfExtractor())
 }

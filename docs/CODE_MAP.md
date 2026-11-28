@@ -36,7 +36,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** AGP 9.3.1, KSP, Kotlin 2.3.21, `jvmToolchain(21)`, version catalog bundles.
   - **Consumed by:** Gradle wrapper, `.github/workflows/android.yml` and `release.yml`.
   - **Related files:** `gradle/libs.versions.toml`, `public.properties`, `AndroidManifest.xml`.
-  - **Notes:** `check(versionCode == currentVersionCode)`; current `Version.Beta(1,4,0,3)` maps to 1400103; release packaging tasks are refused without `keystore.properties` unless `-PallowDebugSigning=true`/`SSILENCCE_ALLOW_DEBUG_SIGNING=true` is passed, and a configured `storeFile` must exist; `github`/`fdroid` add `src/shared/java`.
+  - **Notes:** `check(versionCode == currentVersionCode)`; current `Version.Beta(1,4,0,3)` maps to 1400103; release packaging tasks are refused without `keystore.properties` unless `-PallowDebugSigning=true`/`SSILENCCE_ALLOW_DEBUG_SIGNING=true` is passed, and a configured `storeFile` must exist; `github`/`fdroid` add `src/shared/java`; all flavors depend on the local `:lib-decoder-ffmpeg` module.
 
 
 - `gradle/libs.versions.toml` — Version catalog for all dependencies (Media3, Compose, Koin, Ktor, Coil, Room, TagLib, etc.).
@@ -291,6 +291,17 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Consumed by:** EqualizerViewModel (AutoEq TXT import).
   - **Related files:** core/model/equalizer/autoeq/AutoEqProfile, EqualizerScreen.
   - **Notes:** Skips malformed bands; fallback name "AutoEq Preset"; strips .txt suffix.
+
+
+- `core/screencast/ScreencastDisplayStateHolder.kt` — Process-scoped active-display bridge.
+  - **Purpose:** Publish which external display is currently hosting the screencast presentation without making playback/equalizer code depend on the player UI.
+  - **Responsibilities:** Hold `ActiveScreencastDisplay`; derive a stable association key from the normalized display name (id fallback for unnamed displays); set/clear on presentation start/stop.
+  - **Inputs:** Display id and name from `ScreencastManager`.
+  - **Outputs:** `StateFlow<ActiveScreencastDisplay?>`.
+  - **Dependencies:** Kotlin coroutines Flow, `java.util.Locale`.
+  - **Consumed by:** `ScreencastManager`, `EqualizerManager`, `EqualizerViewModel`.
+  - **Related files:** `playback/equalizer/EqualizerManager.kt`, `ui/screen/player/screencast/ScreencastManager.kt`, `core/model/equalizer/EqProfile.kt`.
+  - **Notes:** Display ids are transient; profile keys use `display:<lowercased name>` so associations survive reconnects.
 
 
 - `core/model/CategoryInfo.kt` — Parcelable navigation category mapping (Home, Songs, Albums, Artists, Album artists, Composers, Queues...) with visibility (max 5).
@@ -556,24 +567,24 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** DynamicsProcessing requires API 28+.
 
 
-- `core/model/equalizer/EqProfile.kt` - Serializable EQ profile (name, band levels, type/device associations, custom/AutoEq).
+- `core/model/equalizer/EqProfile.kt` - Serializable EQ profile (name, band levels, type/device/display associations, custom/AutoEq).
   - **Purpose:** Persist a named EQ preset.
-  - **Responsibilities:** Store levels, broad type associations and optional exact device keys; validate; localized name/description; custom equals/hashCode.
-  - **Inputs:** Name, FloatArray levels, device associations, associated device keys.
-  - **Outputs:** JSON-serializable profile for export/import; missing `device_keys` defaults empty.
+  - **Responsibilities:** Store levels, broad type associations, optional exact device keys and display keys; validate; localized name/description; custom equals/hashCode.
+  - **Inputs:** Name, FloatArray levels, device associations, associated device keys, associated display keys.
+  - **Outputs:** JSON-serializable profile for export/import; missing `device_keys`/`display_keys` default empty.
   - **Dependencies:** kotlinx.serialization, AudioDeviceType, R.
   - **Consumed by:** EqualizerManager, EqualizerViewModel, EqualizerScreen.
-  - **Related files:** playback/equalizer/EqualizerManager.kt, ui/screen/equalizer/EqualizerViewModel.kt.
+  - **Related files:** playback/equalizer/EqualizerManager.kt, ui/screen/equalizer/EqualizerViewModel.kt, core/screencast/ScreencastDisplayStateHolder.kt.
   - **Notes:** CUSTOM_PRESET_NAME renders localized "Custom". Old profiles/exports remain compatible.
 
-- `core/model/equalizer/EqOutputAssociationPolicy.kt` - Pure exact-device/type association resolver.
+- `core/model/equalizer/EqOutputAssociationPolicy.kt` - Pure exact-display/device/type association resolver.
   - **Purpose:** Keep output-profile matching and overlap normalization deterministic and JVM-probeable.
-  - **Responsibilities:** Exact device key wins, type fallback, no-match null; overlap removal for save/edit.
-  - **Inputs:** Profile name + type-name/device-key sets, current type/key.
+  - **Responsibilities:** Active display key wins, then exact device key, then type fallback, no-match null; overlap removal for save/edit.
+  - **Inputs:** Profile name + type-name/device-key/display-key sets, current type/key/display key.
   - **Outputs:** Matching profile name or null; normalized association.
   - **Dependencies:** Kotlin standard library only.
   - **Consumed by:** EqualizerManager, compiled association probe.
-  - **Related files:** EqProfile.kt, EqualizerManager.kt, AudioDevice.kt.
+  - **Related files:** EqProfile.kt, EqualizerManager.kt, AudioDevice.kt, core/screencast/ScreencastDisplayStateHolder.kt.
   - **Notes:** Android-free; no match means the current profile is preserved.
 
 
@@ -675,6 +686,16 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Related files:** ui/screen/lyrics/LyricsScreen.kt, ui/component/compose/lyrics/KaraokeStyleText.kt.
   - **Notes:** Position offset applied from lyrics.offset.
 
+
+- `core/model/player/DecoderMode.kt` — User-facing decoder backend enum.
+  - **Purpose:** Persist which Media3 renderers the player may build.
+  - **Responsibilities:** `Automatic` / `System` / `Extensions` values, persisted by name (labels live in the settings arrays).
+  - **Inputs:** None (pure enum).
+  - **Outputs:** Persisted names read by `Preferences` and `DecoderRendererConfig`.
+  - **Dependencies:** None.
+  - **Consumed by:** `Preferences.decoderMode`, `DecoderRendererConfig`.
+  - **Related files:** `DecoderRendererConfig.kt`, `util/Preferences.kt`.
+  - **Notes:** Enum names are storage keys and must not be renamed.
 
 - `core/model/player/MetadataField.kt` — Selectable metadata field (Album, Genre, Year, Bitrate...) reading via MetadataReader.
   - **Purpose:** Configure player/widget extra info lines.
@@ -2217,13 +2238,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `playback/PlaybackService.kt` - MediaLibraryService owning the active local or Cast session player, equalizer, notifications, Bluetooth, widgets, audio focus, per-track resume, sleep timer, crossfade, A-B repeat and bounded session recovery (playback core).
   - **Purpose:** Central service hosting ExoPlayer, MediaLibrarySession, notifications and widget state.
-  - **Responsibilities:** ExoPlayer/MediaSession setup, library browsing callbacks, custom commands, scrobbling, play counts, widget updates, receivers; AudioFocusController ownership; remembered track-position observer; serialized TrackPositionWriter enqueueing; seek-generation/manual-seek protection; session-recovery autoplay; named-queue switch command; explicit queue re-shuffle command using a fresh seeded order and existing saveState; queue block-move command with repeated single-item moves and stop/current remapping. Headset button mapping runs through HeadsetButtonController: counted single/double/triple/4+, optional one-shot Seek forward, bounded delay and best-effort long-press; headset preference changes reset the callback/count.
+  - **Responsibilities:** ExoPlayer/MediaSession setup, decoder renderer configuration, library browsing callbacks, custom commands, scrobbling, play counts, widget updates, receivers; AudioFocusController ownership; remembered track-position observer; serialized TrackPositionWriter enqueueing; seek-generation/manual-seek protection; session-recovery autoplay; named-queue switch command; explicit queue re-shuffle command using a fresh seeded order and existing saveState; queue block-move command with repeated single-item moves and stop/current remapping. Headset button mapping runs through HeadsetButtonController: counted single/double/triple/4+, optional one-shot Seek forward, bounded delay and best-effort long-press; headset preference changes reset the callback/count. Publishes the applied global/per-song playback parameters to `CastStreamAudioEffectsState` when Cast is compiled in.
   - **Inputs:** MediaSession commands, SharedPreferences, MediaStoreObserver, AudioOutputObserver, Bluetooth/headset broadcasts.
   - **Outputs:** PlaybackState for Glance widgets, notifications, custom commands/events, persisted state, scrobbles, focus-ask event.
-  - **Dependencies:** AdvancedForwardingPlayer, EqualizerManager, SleepTimer, AudioOutputObserver, AudioFocusController, TrackPositionDao, TrackPositionWriter, Repository, LibraryProvider, SsilencceRenderersFactory, processors. HeadsetButtonController, HeadsetButtonPolicy, HeadsetButtonAction.
+  - **Dependencies:** AdvancedForwardingPlayer, EqualizerManager, SleepTimer, AudioOutputObserver, AudioFocusController, TrackPositionDao, TrackPositionWriter, Repository, LibraryProvider, SsilencceRenderersFactory, DecoderRendererConfig, processors. HeadsetButtonController, HeadsetButtonPolicy, HeadsetButtonAction.
   - **Consumed by:** MediaControllerOwner, WidgetExtension, PlaybackTileService, MainActivity (custom events), AndroidManifest service.
-  - **Related files:** Playback.kt, MediaIDs.kt, PersistentStorage.kt, AudioFocusController.kt, TrackPositionDao.kt, TrackPositionWriter.kt, PlaybackTileService.kt, MainModule.kt. HeadsetButtonPolicy.kt, core/model/action/HeadsetButtonAction.kt, util/Preferences.kt.
-  - **Notes:** Player runs on dedicated HandlerThread "Ssilencce-ExoPlayer"; foreground service timeout set. ExoPlayer's built-in focus handling is disabled because AudioFocusController owns it. Per-track writes are throttled for tracks ≥10 minutes and serialized through TrackPositionWriter; seek generations reject stale bookmark lookups. Pending Ask consent is request-bound, preserved by repeated play and synchronously cleared by explicit/no-op pause. Restore, saved-queue switch and focus state/consent commands require the app UID at advertisement and dispatch. Session recovery is opt-in via SESSION_RECOVERY and one-shot per process. PersistentStorage finishes its ordered queue snapshot before player release. A named-queue switch awaits a successful outgoing snapshot before binding/replacing the target; failure or an unstable timeline after bounded retries aborts it without mutating the departing binding/timeline (ADR-041, ADR-042, ADR-046, ADR-045). Only HEADSETHOOK and MEDIA_PLAY_PAUSE are counted; dedicated Next/Previous/FF/Rewind fall through to Media3. The headset callback owns its pending Runnable; updateEqualizerSessionState no longer cancels it, while preference changes and onDestroy do. Defaults preserve the legacy 1/2/3 behavior, 4+ off and 300 ms. The re-shuffle handler is app-UID-only, rejects shuffle-off/empty with ERROR_INVALID_STATE, starts the new ImprovedShuffleOrder at the current index and makes PersistentStorage.saveState() its only persistence call; it does not toggle shuffle or touch the timeline/repeat, named item list/order or active binding. The standard saveState path may refresh the active named queue's resume metadata (index/position/repeat/shuffle/updated_at) through PlaybackStateWriter/NamedQueueDao, which is existing ADR-041/045 behavior rather than a re-shuffle-specific snapshot write. The app-UID block-move handler validates parallel from/to arrays, applies repeated `moveMediaItem`, captures current/position/stop, remaps stop and current through the simulated old-to-new order, and persists the final full queue with `saveState(true)`; it does not touch shuffle/repeat or the named-queue binding.
+  - **Related files:** Playback.kt, MediaIDs.kt, PersistentStorage.kt, AudioFocusController.kt, TrackPositionDao.kt, TrackPositionWriter.kt, PlaybackTileService.kt, MainModule.kt. HeadsetButtonPolicy.kt, core/model/action/HeadsetButtonAction.kt, util/Preferences.kt, DecoderRendererConfig.kt.
+  - **Notes:** Player runs on dedicated HandlerThread "Ssilencce-ExoPlayer"; foreground service timeout set. ExoPlayer's built-in focus handling is disabled because AudioFocusController owns it. Per-track writes are throttled for tracks ≥10 minutes and serialized through TrackPositionWriter; seek generations reject stale bookmark lookups. Pending Ask consent is request-bound, preserved by repeated play and synchronously cleared by explicit/no-op pause. Restore, saved-queue switch and focus state/consent commands require the app UID at advertisement and dispatch. Session recovery is opt-in via SESSION_RECOVERY and one-shot per process. PersistentStorage finishes its ordered queue snapshot before player release. A named-queue switch awaits a successful outgoing snapshot before binding/replacing the target; failure or an unstable timeline after bounded retries aborts it without mutating the departing binding/timeline (ADR-041, ADR-042, ADR-046, ADR-045). Only HEADSETHOOK and MEDIA_PLAY_PAUSE are counted; dedicated Next/Previous/FF/Rewind fall through to Media3. The headset callback owns its pending Runnable; updateEqualizerSessionState no longer cancels it, while preference changes and onDestroy do. Defaults preserve the legacy 1/2/3 behavior, 4+ off and 300 ms. The re-shuffle handler is app-UID-only, rejects shuffle-off/empty with ERROR_INVALID_STATE, starts the new ImprovedShuffleOrder at the current index and makes PersistentStorage.saveState() its only persistence call; it does not toggle shuffle or touch the timeline/repeat, named item list/order or active binding. The standard saveState path may refresh the active named queue's resume metadata (index/position/repeat/shuffle/updated_at) through PlaybackStateWriter/NamedQueueDao, which is existing ADR-041/045 behavior rather than a re-shuffle-specific snapshot write. The app-UID block-move handler validates parallel from/to arrays, applies repeated `moveMediaItem`, captures current/position/stop, remaps stop and current through the simulated old-to-new order, and persists the final full queue with `saveState(true)`; it does not touch shuffle/repeat or the named-queue binding. Both decoder options are applied with `DecoderRendererConfig.apply(...)` around its `SsilencceRenderersFactory`; renderers are fixed per `ExoPlayer`, so a change takes effect at the next playback-service start. The Cast reader applies the same tempo to the streamed copy because the tap is before Media3's Sonic processor; that publication is gated by `R.bool.enable_cast_playback`.
 
 
 
@@ -2349,13 +2370,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `playback/equalizer/EqualizerManager.kt` — Central manager applying EQ/balance/replay-gain/bass effects per output device, persisted in DataStore.
   - **Purpose:** Orchestrate all audio-effect state and engine application.
-  - **Responsibilities:** eqDataStore persistence, state flows, engine lifecycle, profile CRUD/import, AutoEq, exact/type device selection and overlap normalization.
-  - **Inputs:** AudioOutputObserver, audioSessionId, DataStore prefs, EqProfile/AutoEqProfile.
-  - **Outputs:** Engine/processor config, StateFlows for UI, AudioEffect session broadcasts.
-  - **Dependencies:** EQEngine, BasicEQEngine, DynamicsProcessingEngine, processors, AudioOutputObserver, EqOutputAssociationPolicy, AudioEffect.
+  - **Responsibilities:** eqDataStore persistence, state flows, engine lifecycle, profile CRUD/import, AutoEq, exact/type/display device selection and overlap normalization, screencast-display profile override/restore, and publication of the effective chain to the Cast stream mirror when the flavor has Cast.
+  - **Inputs:** AudioOutputObserver, audioSessionId, DataStore prefs, EqProfile/AutoEqProfile, ScreencastDisplayStateHolder.
+  - **Outputs:** Engine/processor config, StateFlows for UI, AudioEffect session broadcasts, Cast equalizer snapshots.
+  - **Dependencies:** EQEngine, BasicEQEngine, DynamicsProcessingEngine, processors, AudioOutputObserver, EqOutputAssociationPolicy, ScreencastDisplayStateHolder, CastStreamAudioEffectsState, AudioEffect.
   - **Consumed by:** PlaybackService, EqualizerViewModel.
-  - **Related files:** EQEngine.kt, EqualizerFragment.kt, MainModule.kt.
-  - **Notes:** DataStore "equalizer"; EQ disabled under bit-perfect/audio offload; pro mode gates compressor/limiter. Exact key wins over type; no match preserves the current profile. AudioDevice/profiles/ready state are combined; redundant profile application is skipped; add/edit remove overlapping type/key claims.
+  - **Related files:** EQEngine.kt, EqualizerFragment.kt, MainModule.kt, core/screencast/ScreencastDisplayStateHolder.kt.
+  - **Notes:** DataStore "equalizer"; EQ disabled under bit-perfect/audio offload; pro mode gates compressor/limiter. Exact key wins over type; no match preserves the current profile. AudioDevice/profiles/ready state are combined; redundant profile application is skipped; add/edit remove overlapping type/key claims. An active screencast display association takes precedence while presenting and restores the pre-presentation profile on stop unless the user changed the profile/curve meanwhile; exact read of the persisted profile avoids StateFlow lag. The Cast snapshot collector is gated by `R.bool.enable_cast_playback`, is debounced and is inert outside the decode-on-device stream; system-equalizer mode, bit-perfect and audio offload keep `EqState.isUsable` false, so no curve is mirrored then.
 
 
 - `playback/equalizer/engine/EQEngine.kt` — Abstract base wrapping audiofx effects (BassBoost/Virtualizer/LoudnessEnhancer) with safe operations.
@@ -2457,15 +2478,25 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Falls back to extension decoders (FFmpeg) if none.
 
 
+- `playback/renderer/DecoderRendererConfig.kt` — Maps decoder preferences to Media3 renderers-factory options.
+  - **Purpose:** Translate decoder preferences into renderer configuration.
+  - **Responsibilities:** Map `DecoderMode` to `DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON/OFF/PREFER`; call `forceEnableMediaCodecAsynchronousQueueing()` when multi-threaded decoding is enabled.
+  - **Inputs:** a `DefaultRenderersFactory`, `DecoderMode` and the force-async boolean (read from `Preferences` by the callers).
+  - **Outputs:** configured `DefaultRenderersFactory`.
+  - **Dependencies:** Media3 `DefaultRenderersFactory` (`UnstableApi`), `DecoderMode`.
+  - **Consumed by:** `PlaybackService` and `CrossfadePlayer` player builders.
+  - **Related files:** `SsilencceRenderersFactory.kt`, `AlacWorkaroundCodecSelector.kt`.
+  - **Notes:** Options are applied before `ExoPlayer.Builder`, so a change takes effect at the next playback-service start; defaults preserve the previous hard-coded behavior and Media3's own MediaCodec queueing policy. `System` disables the extension renderers, so FFmpeg-only formats (e.g. APE, most WMA) cannot play in that mode.
+
 - `playback/renderer/SsilencceRenderersFactory.kt` - DefaultRenderersFactory subclass injecting balance, mono and ReplayGain processors into DefaultAudioSink and wrapping it in the gapless gate.
   - **Purpose:** Wire custom audio processors into playback.
-  - **Responsibilities:** buildAudioSink with both processors, float-output/playback-params passthrough.
-  - **Inputs:** Context, BalanceAudioProcessor, ReplayGainAudioProcessor.
+  - **Responsibilities:** buildAudioSink with balance/mono/ReplayGain processors plus the optional Cast PCM tap and sink mute, float-output/playback-params passthrough.
+  - **Inputs:** Context, BalanceAudioProcessor, ReplayGainAudioProcessor, optional Cast tap/mute processors.
   - **Outputs:** DefaultAudioSink with processor array.
   - **Dependencies:** DefaultRenderersFactory, DefaultAudioSink.
   - **Consumed by:** PlaybackService (ExoPlayer builder).
-  - **Related files:** BalanceAudioProcessor.kt, ReplayGainAudioProcessor.kt.
-  - **Notes:** Same MainModule-injected processor instances app-wide.
+  - **Related files:** BalanceAudioProcessor.kt, ReplayGainAudioProcessor.kt, CastPcmAudioProcessors.kt, DecoderRendererConfig.kt.
+  - **Notes:** Same MainModule-injected processor instances app-wide; the Cast processors are present only when the flavor enables Cast. The factory is wrapped by `DecoderRendererConfig.apply(...)` before being passed to `ExoPlayer.Builder`.
 
 
 - `playback/shuffle/ShuffleManager.kt` — Implements smart/weighted shuffle modes (pure random, most played, favorites, forgotten, recent, combined, by-group) plus album-artist/composer most-played strategies.
@@ -2734,15 +2765,15 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Batching avoids SQLite 10^6-byte query limit; SecurityException swallowed per batch.
 
 
-- `util/Preferences.kt` - Central typed SharedPreferences access for all app settings, including audio-focus mode, per-track resume, session recovery, active named-queue binding, song duration bounds, sort ignore keywords, crossfade/fade, transport keys, notification layout/style, ghost mode, lock screen, extra-format scan, shuffle behavior and per-song tempo.
+- `util/Preferences.kt` - Central typed SharedPreferences access for all app settings, including audio-focus mode, per-track resume, session recovery, active named-queue binding, song duration bounds, sort ignore keywords, crossfade/fade, transport keys, notification layout/style, ghost mode, lock screen, extra-format scan, shuffle behavior, per-song tempo, decoder mode and MediaCodec asynchronous queueing.
   - **Purpose:** Single typed access point for all app settings and preference keys.
-  - **Responsibilities:** Typed getters/setters (theme, player, queue, shuffle, cutoffs, not-played custom-day threshold, audio focus, per-track resume, session recovery, active named queue, minimum/maximum song duration, song title mode, list date-modified switch, folder actions, updates, independent Aurora appearance/motion, custom sort keywords); listener registration; enum helpers; preference keys. Headset button mapping keys/getters/setters with code defaults, delay normalization and reset-to-defaults.
+  - **Responsibilities:** Typed getters/setters (theme, player, queue, shuffle, cutoffs, not-played custom-day threshold, audio focus, per-track resume, session recovery, active named queue, minimum/maximum song duration, song title mode, list date-modified switch, folder actions, updates, independent Aurora appearance/motion, custom sort keywords, decoder mode and multi-threaded decoding); listener registration; enum helpers; preference keys. Headset button mapping keys/getters/setters with code defaults, delay normalization and reset-to-defaults.
   - **Inputs:** Injected SharedPreferences, model enums (NowPlayingAction, SongClickBehavior, AudioFocusMode...), `Cutoff`/`CategoryInfo`/`NotPlayedDaysPolicy`, string resources. HeadsetButtonAction, HeadsetButtonPolicy, IgnoreKeywordPolicy.
   - **Outputs:** Typed settings values; SharedPreferences writes via `edit`; constant keys.
   - **Dependencies:** SharedPreferences, AppCompatDelegate, CategoryInfo, Cutoff, NotPlayedDaysPolicy, FileUtil, Calendar/JSON helpers. HeadsetButtonPolicy, HeadsetButtonAction, IgnoreKeywordPolicy.
   - **Consumed by:** PlaybackService, AudioFocusController, MainActivity, AbsThemeActivity, AbsPlayerFragment, EqualizerViewModel, ViewExt, NavigationExt, nearly all UI.
   - **Related files:** `App.kt` (defaults), `extensions/SharedPreferencesExt.kt`, `extensions/utilities/Utilities.kt`, `extensions/utilities/CalendarExt.kt`, `util/AudioFocusMode.kt`, `core/sort/IgnoreKeywordPolicy.kt`.
-  - **Notes:** `LASTFM_LOGIN`/`LISTENBRAINZ_LOGIN` keys; lists serialized via kotlinx JSON; enums by name or ordinal. Audio-focus mode falls back to Ignore when the legacy IGNORE_AUDIO_FOCUS flag is set. Aurora does not overwrite saved alternative theme/player choices. Headset keys fall back to PlayPause/Next/Previous/PlayPause, 4+ off and 300 ms on existing installs; delay values outside 250/300/400/500/600 normalize to 300. `sorting_ignore_keywords` is a sanitized string set (default empty); it is read only while the article switch is on. `maximum_song_duration` defaults to 0 (unlimited); minimum defaults to 15 seconds. `not_played_days` defaults to 0, which resolves through the history interval; positive values produce an N-day cutoff and a localized plural description. `song_title_mode` defaults to FollowSort; `show_list_date_modified` defaults to false. `libraryCategories` filters unavailable Composers and appends new AlbumArtists/Composers/Queues entries invisible, preserving existing stored order and the original first five tabs.
+  - **Notes:** `LASTFM_LOGIN`/`LISTENBRAINZ_LOGIN` keys; lists serialized via kotlinx JSON; enums by name or ordinal. Audio-focus mode falls back to Ignore when the legacy IGNORE_AUDIO_FOCUS flag is set. Aurora does not overwrite saved alternative theme/player choices. Headset keys fall back to PlayPause/Next/Previous/PlayPause, 4+ off and 300 ms on existing installs; delay values outside 250/300/400/500/600 normalize to 300. `sorting_ignore_keywords` is a sanitized string set (default empty); it is read only while the article switch is on. `maximum_song_duration` defaults to 0 (unlimited); minimum defaults to 15 seconds. `not_played_days` defaults to 0, which resolves through the history interval; positive values produce an N-day cutoff and a localized plural description. `song_title_mode` defaults to FollowSort; `show_list_date_modified` defaults to false. `libraryCategories` filters unavailable Composers and appends new AlbumArtists/Composers/Queues entries invisible, preserving existing stored order and the original first five tabs. `decoder_mode` stores `DecoderMode` names with `Automatic` as the default; `media_codec_async_queueing` defaults false and, when enabled, forces MediaCodec asynchronous queueing.
 
 
 - `util/AuroraPreferences.kt` — Independent Aurora appearance and ribbon-motion preference keys.
@@ -3120,7 +3151,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Helpers `isFDroidBuild()`, `isPlayStoreBuild()`, `isExperimentalBuild()` (alpha/beta/rc regex).
 
 
-- `MainModule.kt` - Koin DI modules: network services, Room database (v9), repositories, playback components, media writers, image managers, ViewModels, audio clip exporter, ringtone store, screencast manager and setup wizard.
+- `MainModule.kt` - Koin DI modules: network services, Room database (v9), repositories, playback components, media writers, image managers, ViewModels, audio clip exporter, ringtone store, screencast manager/display bridge, setup wizard and Cast PCM tap/sink-mute processors.
   - **Purpose:** Defines the complete Koin dependency graph.
   - **Responsibilities:** `networkModule`, `mainModule`, `roomModule`, `dataModule`, `viewModule` definitions, including PlayEvent/TrackPosition/NamedQueue DAOs, NamedQueueRepository and the batch tag editor ViewModel.
   - **Inputs:** Ktor client, OkHttp, Room DAOs, audio processors, repositories, ViewModels.
@@ -4532,24 +4563,24 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/equalizer/EqualizerScreen.kt` — Full EQ UI: band sliders, bass boost, virtualizer, compressor, limiter, balance, tempo, replay gain, profile import/export.
   - **Purpose:** Render complete equalizer configuration screen.
-  - **Responsibilities:** Collect EqualizerViewModel flows, band waveform, sliders, dialogs (save/edit/delete/import/export/share), system EQ launcher, share via ShareCompat, snackbars; Aurora output-device header, real band-count/profile chips, accessible vertical bands and Bands/Sound pages. Profile saver/editor pass the current output and show the exact-device row.
-  - **Inputs:** LibraryViewModel, EqualizerViewModel, onBackClick; file picker Uris; current AudioDevice flow.
-  - **Outputs:** UI state changes; profile CRUD (type + device-key associations) and export events.
+  - **Responsibilities:** Collect EqualizerViewModel flows, band waveform, sliders, dialogs (save/edit/delete/import/export/share), system EQ launcher, share via ShareCompat, snackbars; Aurora output-device header, real band-count/profile chips, accessible vertical bands and Bands/Sound pages. Profile saver/editor pass the current output and show the exact-device row. Profile saver/editor also show a “Use with this display” row while a screencast presentation is active.
+  - **Inputs:** LibraryViewModel, EqualizerViewModel, onBackClick; file picker Uris; current AudioDevice and active screencast display flows.
+  - **Outputs:** UI state changes; profile CRUD (type + device-key + display-key associations) and export events.
   - **Dependencies:** EqualizerViewModel, EqualizerWaveform, TopAppBarMenu, ButtonGroup, MediaStoreWriter via VM, EqEngineMode, AudioDevice.
   - **Consumed by:** EqualizerFragment.
   - **Related files:** EqualizerFragment.kt, EqualizerViewModel.kt, EqualizerResult.kt, ui/component/compose/EqualizerWaveform.kt.
-  - **Notes:** Band count selector; AutoEq TXT import; pro-mode gates compressor/limiter. Aurora uses actual engine bands and the same commit/profile/effect commands; other appearances retain the original anatomy. “Use with this device” appears only when the current output has an exact key; type rows remain.
+  - **Notes:** Band count selector; AutoEq TXT import; pro-mode gates compressor/limiter. Aurora uses actual engine bands and the same commit/profile/effect commands; other appearances retain the original anatomy. “Use with this device” appears only when the current output has an exact key; type rows remain. The display row is offered only for the display that is currently presenting.
 
 
 - `ui/screen/equalizer/EqualizerViewModel.kt` — Exposes EqualizerManager state, implements profile import/export (JSON/TXT AutoEq), launches system AudioEffect.
   - **Purpose:** Bridge EqualizerManager and AudioOutputObserver state to UI.
-  - **Responsibilities:** Expose eqState/bandCapabilities/profiles flows, profile save/edit/delete/import/export including type/device-key associations, AutoEqTxtParser import, system equalizer intent, MediaStoreWriter export.
+  - **Responsibilities:** Expose eqState/bandCapabilities/profiles flows, profile save/edit/delete/import/export including type/device-key/display-key associations, screencast display pass-through, AutoEqTxtParser import, system equalizer intent, MediaStoreWriter export.
   - **Inputs:** ContentResolver, EqualizerManager, AudioOutputObserver, MediaStoreWriter.
   - **Outputs:** State flows and Channel events (export/import/save/delete).
   - **Dependencies:** EqualizerManager, AudioOutputObserver, AutoEqTxtParser, MediaStoreWriter, kotlinx.serialization Json, AudioEffect.
   - **Consumed by:** EqualizerScreen, SoundSettingsFragment, SoundSettingsScreen.
   - **Related files:** EqualizerScreen.kt, EqualizerResult.kt, playback/equalizer/EqualizerManager.kt, core/audio/AudioOutputObserver.kt.
-  - **Notes:** Share writes JSON to externalCacheDir; volume/tempo/balance/replayGain also exposed. Save/edit forward exact device keys from the current-output row.
+  - **Notes:** Share writes JSON to externalCacheDir; volume/tempo/balance/replayGain also exposed. Save/edit forward exact device keys and screencast display keys from the current-output rows.
 
 
 - `ui/screen/error/ErrorActivity.kt` — Crash-handler activity saving the report to a .log file, with copy/share/report/restart actions.
@@ -5546,7 +5577,7 @@ does not capture or restore the current item, position or play/pause intent. The
 
 - `ui/screen/player/aurora/AuroraPlayerFragment.kt` — Optional Compose chrome host using inherited player behavior.
   - **Purpose:** Adapt the saved native player style without replacing playback/cover/action logic.
-  - **Responsibilities:** Attach the existing CoverPagerFragment through AndroidView, view-owned composition, favorite/lyrics/panel state, inherited menus/dialogs, style-aware root sizing, and the `onOverflowItem(id)` callback: the action-row More surfaces are routed by inflating `menu_now_playing` in a non-shown `PopupMenu` container and dispatching through the inherited `onMenuItemClick` (same action set, no popup window).
+  - **Responsibilities:** Attach the existing CoverPagerFragment through AndroidView, view-owned composition, favorite/lyrics/panel state, inherited menus/dialogs, style-aware root sizing, and the `onOverflowItem(id)` callback: the action-row More surfaces are routed by inflating `menu_now_playing` in a non-shown `PopupMenu` container and dispatching through the inherited `onMenuItemClick` (same action set including screencast, no popup window).
   - **Inputs:** Saved NowPlayingScreen, PlayerViewModel and inherited cover/favorite callbacks.
   - **Outputs:** AuroraPlayerScreen composition; existing navigation/playback actions.
   - **Dependencies:** AbsPlayerFragment, FragmentRibbonPlayerBinding, SsilencceTheme, MainActivity.
@@ -5557,13 +5588,13 @@ does not capture or restore the current item, position or play/pause intent. The
 
 - `ui/screen/player/aurora/AuroraPlayerScreen.kt` — Style-aware Compose metadata, actions, progress and transport.
   - **Purpose:** Reference-based chrome for all seven saved player variants.
-  - **Responsibilities:** Native cover interoperability, full-cover/gradient/plain/M3/expressive/compact-Peek anatomy, lifecycle-collected playback state, seeking/remaining time, hold-to-seek, configured flings, reactive extra-info/album settings, gated marquee and accessible controls; a square cover centered in its stage (bounded by the available space, 360 dp normally and 280 dp compact) with a smooth pre-blurred cached bitmap halo (bounded raster cache, one drawImage per frame, no per-frame blur) matching the reference cover shadows, FullCover keeping its glass controls and reference backdrop behind header, cover and controls; the action-row More opens an anchored Material3 `DropdownMenu` whose items route by id through `onOverflowItem` (same action set).
+  - **Responsibilities:** Native cover interoperability, full-cover/gradient/plain/M3/expressive/compact-Peek anatomy, lifecycle-collected playback state, seeking/remaining time, hold-to-seek, configured flings, reactive extra-info/album settings, gated marquee and accessible controls; a square cover centered in its stage (bounded by the available space, 360 dp normally and 280 dp compact) with a smooth pre-blurred cached bitmap halo (bounded raster cache, one drawImage per frame, no per-frame blur) matching the reference cover shadows, FullCover keeping its glass controls and reference backdrop behind header, cover and controls; the action-row More opens an anchored Material3 `DropdownMenu` whose items route by id through `onOverflowItem` (same action set, including `action_screencast` after the optional Cast item).
   - **Inputs:** PlayerViewModel, cover View, favorite/lyrics/visibility state, shell navigation height and inherited action callbacks.
   - **Outputs:** Real playback commands, cover gestures and action/dialog callbacks.
   - **Dependencies:** Compose Foundation/Material 3, AndroidView, MusicSlider, MorphicIconButton, shared motion gates, Preferences.
   - **Consumed by:** AuroraPlayerFragment.
   - **Related files:** `ui/component/compose/aurora/AuroraRibbon.kt`, `ui/screen/player/PlayerViewModel.kt`.
-  - **Notes:** Progress collection is isolated and stops while collapsed; expressive rotation, squiggly and marquee motion honor lifecycle/system/power/user gates. Expressive has a Compose-owned accessible play action and switches to correct static play/pause icons when motion is disallowed; transport-edge sound/EQ actions reuse native routing. Platform safe-drawing insets protect landscape controls. Time and long-press controls expose remaining/total state and long-press labels.
+  - **Notes:** Progress collection is isolated and stops while collapsed; expressive rotation, squiggly and marquee motion honor lifecycle/system/power/user gates. Expressive has a Compose-owned accessible play action and switches to correct static play/pause icons when motion is disallowed; transport-edge sound/EQ actions reuse native routing. Platform safe-drawing insets protect landscape controls. Time and long-press controls expose remaining/total state and long-press labels. The default Aurora overflow exposes Screencast to display through the shared menu branch; no screencast logic is duplicated in the Aurora screen.
 
 
 ### res/ (resources)
@@ -5631,7 +5662,7 @@ does not capture or restore the current item, position or play/pause intent. The
   - **Dependencies:** AndroidX Preference, App Widget metadata, FileProvider paths.
   - **Consumed by:** PreferencesScreenFragment, manifest components, Glance widget receivers.
   - **Related files:** ui/screen/settings/, app/src/main/AndroidManifest.xml.
-  - **Notes:** Preference keys must match util/Preferences.kt constants. `preferences_screen_library.xml` includes the minimum and maximum song-duration SeekBars (`maximum_song_duration` 0..7200 s, 60 s step, 0 = no limit). `preferences_screen_playback.xml` adds the audio-focus mode and per-track/session-recovery keys; `preferences_screen_advanced.xml` hosts the custom `ScheduledBackupPreference` row and the Statistics category's `StatisticsCsvPreference` row; `provider_paths.xml` adds only the narrow `backup_share/` cache path used by the manual backup share sheet (ADR-042, ADR-043). New integration screens add `preferences_screen_battery.xml`, `preferences_screen_lock_screen.xml` and `preferences_screen_lock_screen_permissions.xml`; `preferences_screen_playback.xml` also hosts crossfade/fade/gapless/transport, notification layout/style and sleep-timer foreground-only keys, and `preferences_screen_library.xml` hosts extra-format indexing and folder scope/rescan actions. Static shortcuts use `app/src/main/res/xml/shortcuts.xml` (targetPackage `com.ssilencce`) plus the `app/src/debug/res/xml/shortcuts.xml` override (targetPackage `com.ssilencce.debug`); both target the exported `.activities.MainActivity` alias, and the duplicate four entries must stay in sync.
+  - **Notes:** Preference keys must match util/Preferences.kt constants. `preferences_screen_library.xml` includes the minimum and maximum song-duration SeekBars (`maximum_song_duration` 0..7200 s, 60 s step, 0 = no limit). `preferences_screen_playback.xml` adds the audio-focus mode and per-track/session-recovery keys; `preferences_screen_advanced.xml` hosts the custom `ScheduledBackupPreference` row and the Statistics category's `StatisticsCsvPreference` row; `provider_paths.xml` adds only the narrow `backup_share/` cache path used by the manual backup share sheet (ADR-042, ADR-043). New integration screens add `preferences_screen_battery.xml`, `preferences_screen_lock_screen.xml` and `preferences_screen_lock_screen_permissions.xml`; `preferences_screen_playback.xml` also hosts crossfade/fade/gapless/transport, notification layout/style, sleep-timer foreground-only and decoder-mode/MediaCodec-asynchronous-queueing keys, and `preferences_screen_library.xml` hosts extra-format indexing and folder scope/rescan actions. Static shortcuts use `app/src/main/res/xml/shortcuts.xml` (targetPackage `com.ssilencce`) plus the `app/src/debug/res/xml/shortcuts.xml` override (targetPackage `com.ssilencce.debug`); both target the exported `.activities.MainActivity` alias, and the duplicate four entries must stay in sync.
 
 
 - `res/font/`, `res/anim/`, `res/raw/` — Google Sans Flex font, fragment/item animations, keep.xml.
@@ -6494,18 +6525,18 @@ does not capture or restore the current item, position or play/pause intent. The
   - **Notes:** Albums/artists use separate negative synthetic ids and are not merged into MediaStore aggregates.
 
 - `data/local/extra/ExtraFormatScanner.kt` — Opt-in supplementary scanner.
-  - **Purpose:** Find AIFF/DSF/DFF files MediaStore does not index.
-  - **Responsibilities:** Scan allowed folders, six-hour freshness, blacklist/duration filters, ghost-folder filtering and cache refresh.
+  - **Purpose:** Find AIFF/DSF/DFF/APE/WMA files MediaStore does not index.
+  - **Responsibilities:** Scan allowed folders, six-hour freshness, blacklist/duration filters, ghost-folder filtering, probe-gated extension selection and cache refresh.
   - **Inputs:** Context, preferences, whitelist, ghost folders.
   - **Outputs:** Updated `ExtraFormatLibrary` cache.
   - **Dependencies:** `ExtraFormatFileProbe`, `MetadataReader`, `ExtraFormatSupport`, IO dispatcher.
   - **Consumed by:** `App`, `LibraryRescan`, library settings.
   - **Related files:** `ExtraFormatLibrary.kt`, `merge-extra-formats` decisions.
-  - **Notes:** Off by default; APE/WMA are excluded while unplayable.
+  - **Notes:** Off by default; APE/WMA are indexed only while `ExtraFormatSupport.isPlayable` reports a usable decoder (bundled FFmpeg for APE; platform MediaCodec or bundled FFmpeg for WMA).
 
 - `data/local/extra/ExtraFormatFileProbe.kt` — Header-only duration fallback.
-  - **Purpose:** Read AIFF/DSF/DFF duration when TagLib cannot report it.
-  - **Responsibilities:** Parse container headers without full decode.
+  - **Purpose:** Read AIFF/DSF/DFF/APE/ASF duration when TagLib cannot report it.
+  - **Responsibilities:** Parse container headers without full decode, including the APE descriptor and ASF file properties.
   - **Inputs:** File path/descriptor.
   - **Outputs:** Duration milliseconds or null.
   - **Dependencies:** Java IO.
@@ -6685,6 +6716,16 @@ does not capture or restore the current item, position or play/pause intent. The
   - **Related files:** `src/cast/.../CastPlaybackImpl.kt`, `src/nocast/.../CastPlaybackProvider.kt`.
   - **Notes:** `CastPlaybackProvider` exists only in flavor source sets.
 
+- `playback/cast/CastStreamAudioEffects.kt` — Immutable equalizer/tempo snapshots for the Cast PCM stream.
+  - **Purpose:** Give the cast-only stream reader a process-wide, allocation-light view of the equalizer chain and playback tempo that must be reproduced in software.
+  - **Responsibilities:** `CastStreamEqBand`, `CastStreamEqSettings` (bands, bass boost, virtualizer, loudness, compressor, limiter), `CastStreamCompressor`, `CastStreamLimiter`, `CastStreamTempo` (speed/pitch with sanitization) and the `CastStreamAudioEffectsState` volatile snapshot object.
+  - **Inputs:** Snapshots built by `EqualizerManager` and playback parameters from `PlaybackService`.
+  - **Outputs:** Volatile `eq`/`tempo` values read once per audio block by `CastStreamSoftwareEq` and `CastStreamAudioProcessor`; `CastDecodeMirror` reads the tempo to scale receiver positions.
+  - **Dependencies:** Kotlin standard library only.
+  - **Consumed by:** `CastStreamSoftwareEq.kt`, `CastStreamAudioProcessor.kt`, `CastDecodeMirror.kt`, `EqualizerManager.kt`, `PlaybackService.kt`.
+  - **Related files:** `CastStreamSoftwareEq.kt`, `CastStreamAudioProcessor.kt`, `playback/equalizer/EqualizerManager.kt`.
+  - **Notes:** Inert outside the decode-on-device WAV endpoint; the publisher collector skips fdroid.
+
 - `playback/crossfade/CrossfadeController.kt` — Dual-player crossfade state machine.
   - **Purpose:** Overlap the outgoing and incoming tracks with equal-power ramps.
   - **Responsibilities:** One-shot preload, secondary pre-buffer, ramps, main-player commit, handoff/release, abort on pause/seek/timeline/speed/queue changes, intercept manual next.
@@ -6697,12 +6738,12 @@ does not capture or restore the current item, position or play/pause intent. The
 
 - `playback/crossfade/CrossfadePlayer.kt` — Secondary pre-buffering player.
   - **Purpose:** Play the incoming track during the overlap.
-  - **Responsibilities:** Mirror renderers (balance, mono, ReplayGain, ALAC, FFmpeg, extractors, skip-silence, float), own an audio-priority thread, share the main audio session id, run `WAKE_MODE_NONE` without focus.
-  - **Inputs:** Context, audio session id, renderer options.
+  - **Responsibilities:** Mirror renderers (balance, mono, ReplayGain, ALAC, FFmpeg, extractors, skip-silence, float), mirror the main player's decoder mode and MediaCodec async-queueing setting through `DecoderRendererConfig.apply(...)`, own an audio-priority thread, share the main audio session id, run `WAKE_MODE_NONE` without focus.
+  - **Inputs:** Context, audio session id, renderer options, decoder mode/async-queueing flags.
   - **Outputs:** `ExoPlayer` and processors.
-  - **Dependencies:** `SsilencceRenderersFactory`, `ExtraExtractorsFactory`.
+  - **Dependencies:** `SsilencceRenderersFactory`, `ExtraExtractorsFactory`, `DecoderRendererConfig`.
   - **Consumed by:** `CrossfadeController`.
-  - **Related files:** `SsilencceRenderersFactory.kt`, `CrossfadeController.kt`.
+  - **Related files:** `SsilencceRenderersFactory.kt`, `CrossfadeController.kt`, `DecoderRendererConfig.kt`.
   - **Notes:** Released only when the playback service is destroyed.
 
 - `playback/crossfade/GaplessAlbumDetector.kt` — Album-continuity detector.
@@ -6726,14 +6767,14 @@ does not capture or restore the current item, position or play/pause intent. The
   - **Notes:** Disabled for bit-perfect/audio-offload; experimental label in UI.
 
 - `playback/extractor/ExtraExtractorsFactory.kt` — Extra-format extractor stack.
-  - **Purpose:** Prepend AIFF/DSD extractors to Media3's defaults.
-  - **Responsibilities:** Create fresh `AiffExtractor`/`DsdExtractor` instances per call.
+  - **Purpose:** Prepend AIFF/DSD/APE/ASF extractors to Media3's defaults.
+  - **Responsibilities:** Create fresh `AiffExtractor`/`DsdExtractor`/`ApeExtractor`/`AsfExtractor` instances per call.
   - **Inputs:** None.
   - **Outputs:** `ExtractorsFactory`.
-  - **Dependencies:** `DefaultExtractorsFactory`, `AiffExtractor`, `DsdExtractor`.
-  - **Consumed by:** `PlaybackService`, `CrossfadePlayer`.
-  - **Related files:** `AiffExtractor.kt`, `DsdExtractor.kt`.
-  - **Notes:** Stateful extractors are never shared between players.
+  - **Dependencies:** `DefaultExtractorsFactory`, `AiffExtractor`, `DsdExtractor`, `ApeExtractor`, `AsfExtractor`.
+  - **Consumed by:** `PlaybackService`, `CrossfadePlayer`, the external-audio mini player.
+  - **Related files:** `AiffExtractor.kt`, `DsdExtractor.kt`, `ApeExtractor.kt`, `AsfExtractor.kt`.
+  - **Notes:** Stateful extractors are never shared between players. The external-audio mini player installs the same factory and enables extension renderers, so extra formats play there without replacing the main queue.
 
 - `playback/extractor/AiffExtractor.kt` — AIFF/AIFC parser and PCM converter.
   - **Purpose:** Play AIFF/AIFC without a platform extractor.
@@ -6744,6 +6785,26 @@ does not capture or restore the current item, position or play/pause intent. The
   - **Consumed by:** `ExtraExtractorsFactory`.
   - **Related files:** `ExtractorSupport.kt`.
   - **Notes:** 24/32-bit integer is reduced to 16-bit where AudioTrack lacks packed encodings.
+
+- `playback/extractor/ApeExtractor.kt` - Monkey's Audio parser and frame demuxer.
+  - **Purpose:** Play .ape files without a platform extractor.
+  - **Responsibilities:** Skip leading ID3v2, validate the 3.98+ descriptor, read the seek table, synthesize the little-endian [blocks, skip] packet header expected by FFmpeg, frame-aligned seek map, reject older file versions; keep the last-read frame/size and rewind up to 6 overlapping bytes from the preceding packet when the aligned cursor lands ahead, otherwise return `RESULT_SEEK` to the frame position; reset the overlap state on seek and header parsing.
+  - **Inputs:** Extractor input.
+  - **Outputs:** Compressed APE samples, Format (extradata + bit depth) and SeekMap.
+  - **Dependencies:** `ExtractorSupport`, Media3 extractor APIs.
+  - **Consumed by:** `ExtraExtractorsFactory`.
+  - **Related files:** `ExtractorSupport.kt`, `lib-decoder-ffmpeg/`.
+  - **Notes:** Supports mono/stereo 8/16/24-bit APE; max frame count is bounded. Offline packet validation produced 37/37 packets byte-identical to ffprobe on `luckynight.ape`; focused default-GPU emulator retest passed APE playback/seeking with zero decode errors and WMA v1/v2 playback.
+
+- `playback/extractor/AsfExtractor.kt` - ASF/WMA header and packet parser.
+  - **Purpose:** Play WMA v1/v2/Pro inside ASF containers.
+  - **Responsibilities:** Parse file/stream properties (WAVEFORMATEX and WAVEFORMATEXTENSIBLE), map codec tags to wmav1/wmav2/wmapro, use the Maximum Data Packet Size as the default packet length while keeping the minimum for validation, scan packet headers into a seek table, parse payloads and re-chunk audio into block-align frames, derive WMA frame duration from sample rate/decode flags including the WMA Pro `decode_flags & 0x6 == 0x6` (−2 bits) case.
+  - **Inputs:** Extractor input.
+  - **Outputs:** Compressed WMA samples, Format (codec, extradata, block align, bit depth), SeekMap.
+  - **Dependencies:** `ExtractorSupport`, Media3 extractor APIs.
+  - **Consumed by:** `ExtraExtractorsFactory`.
+  - **Related files:** `ExtractorSupport.kt`, `lib-decoder-ffmpeg/`.
+  - **Notes:** WMA Lossless (`0x0163`) and WMA Voice (`0x000A`) are intentionally unsupported and rejected with explicit messages. Offline validation produced 431/431 packets byte-identical to ffprobe for generated WMA v1 and 431/431 for v2; WMA Pro remains source-reviewed only (no fixture), and the focused default-GPU emulator retest passed APE playback/seeking with zero decode errors and WMA v1/v2 playback.
 
 - `playback/extractor/DsdExtractor.kt` — DSF/DSDIFF parser.
   - **Purpose:** Decode 1-bit DSD into PCM for playback.
@@ -6777,12 +6838,12 @@ does not capture or restore the current item, position or play/pause intent. The
 
 - `playback/extractor/ExtraFormatSupport.kt` — Extra-format descriptors.
   - **Purpose:** Describe kinds, containers, codecs, decoders and playability.
-  - **Responsibilities:** Scanner extension gate, container/codec/decoder labels, API-gated playability.
+  - **Responsibilities:** Scanner extension gate, container/codec/decoder labels, APE/WMA probe-gated playability (APE needs `ape`; WMA accepts a platform decoder or `wmav1`/`wmav2`/`wmapro`).
   - **Inputs:** File extension/MIME.
   - **Outputs:** Descriptor/playability.
-  - **Dependencies:** `BundledFfmpegProbe`.
+  - **Dependencies:** `BundledFfmpegProbe` and platform MediaCodec lookup; playability reflects the available platform or bundled decoders at runtime.
   - **Consumed by:** `ExtraFormatScanner`, song info.
-  - **Related files:** `BundledFfmpegProbe.kt`.
+  - **Related files:** `BundledFfmpegProbe.kt`, `lib-decoder-ffmpeg/`.
   - **Notes:** `@OptIn(UnstableApi::class)` for container MIME constants.
 
 - `playback/extractor/BundledFfmpegProbe.kt` — FFmpeg capability probe.
@@ -6792,8 +6853,18 @@ does not capture or restore the current item, position or play/pause intent. The
   - **Outputs:** Availability and reason.
   - **Dependencies:** Media3 FFmpeg extension, MediaCodecList.
   - **Consumed by:** `ExtraFormatSupport`, song info.
-  - **Related files:** `ExtraFormatSupport.kt`.
-  - **Notes:** APE/WMA report unavailable because the packaged build has no decoder symbols.
+  - **Related files:** `ExtraFormatSupport.kt`, `lib-decoder-ffmpeg/`.
+  - **Notes:** The local build now contains ape/wmav1/wmav2/wmapro, so APE/WMA report available; a stripped or incompatible native build degrades to "decoder missing" instead of failing playback.
+
+- `lib-decoder-ffmpeg/` - Local Media3 FFmpeg decoder extension.
+  - **Purpose:** Ship the APE/WMA decoders and the extra JNI parameters Media3's stock bridge omits.
+  - **Responsibilities:** Vendored Media3 1.10.1 `FfmpegLibrary`/`FfmpegAudioDecoder`/`FfmpegAudioRenderer` Java sources; `Format.codecs` codec selection; JNI forwarding of bit rate, block align, bits per coded sample and channel layout; prebuilt `libffmpegJNI.so` for four ABIs; consumer proguard keeps.
+  - **Inputs:** `Format` fields and initialization data.
+  - **Outputs:** Decoded PCM through Media3's extension renderer.
+  - **Dependencies:** `media3-decoder`, `media3-exoplayer`, FFmpeg 6.0.1 static libraries.
+  - **Consumed by:** `DefaultRenderersFactory` extension loading; app module dependency (all flavors).
+  - **Related files:** `ExtraExtractorsFactory.kt`, `BundledFfmpegProbe.kt`, module `README.md`.
+  - **Notes:** FFmpeg build disables GPL/nonfree components; prebuilt libraries cover arm64-v8a, armeabi-v7a, x86 and x86_64. The rebuild recipe lives in `lib-decoder-ffmpeg/README.md`.
 
 - `playback/library/AutoMediaButtons.kt` — Android Auto media buttons.
   - **Purpose:** Build FF/Rewind, favorite and shuffle buttons for Auto.
@@ -7281,13 +7352,13 @@ does not capture or restore the current item, position or play/pause intent. The
 
 - `ui/screen/miniplayer/MiniPlayerViewModel.kt` — Local preview playback.
   - **Purpose:** Play one external/preview track without touching the main queue.
-  - **Responsibilities:** Resolve URI, own a local ExoPlayer, publish/seek/end state, gate start while muted, pause/restore the main controller and stop on Open in app.
+  - **Responsibilities:** Resolve URI, own a local ExoPlayer with extension renderers and a `DefaultMediaSourceFactory(context, ExtraExtractorsFactory(DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)))` that preserves the default URI data source, publish/seek/end state, gate start while muted, pause/restore the main controller and stop on Open in app.
   - **Inputs:** `MiniPlayerRequest`, `Repository`, preferences.
   - **Outputs:** UI state, main-session pause/play, open URI.
-  - **Dependencies:** Media3 ExoPlayer/MediaController, `Repository`, `CoverProvider`.
+  - **Dependencies:** Media3 ExoPlayer/MediaController, `DefaultRenderersFactory`, `DefaultMediaSourceFactory`, `ExtraExtractorsFactory`, `Repository`, `CoverProvider`.
   - **Consumed by:** `MiniPlayerActivity`, `MiniPlayerScreen`.
-  - **Related files:** `MiniPlayerModels.kt`.
-  - **Notes:** Checks `PlaybackService.isRunning`; no history/queue writes.
+  - **Related files:** `MiniPlayerModels.kt`, `ExtraExtractorsFactory.kt`.
+  - **Notes:** Checks `PlaybackService.isRunning`; no history/queue writes. Extra formats such as APE/WMA play from other apps without entering the main queue; constant-bitrate seeking is enabled for the mini player's extractor stack.
 
 - `ui/screen/miniplayer/MiniPlayerScreen.kt` — Mini player UI.
   - **Purpose:** Render artwork, play/pause, seek, mute feedback and Open in app.
@@ -7401,23 +7472,23 @@ does not capture or restore the current item, position or play/pause intent. The
 
 - `ui/screen/player/screencast/ScreencastManager.kt` — External-display presentation owner.
   - **Purpose:** Discover presentation displays and drive the Now Playing presentation.
-  - **Responsibilities:** Enumerate displays/live-video route, show/hide presentation, open chooser/settings, connect a read-only MediaController, publish metadata/position/lyrics and stop on display removal.
-  - **Inputs:** Context, `Repository`, `LyricsRepository`, display/player events.
+  - **Responsibilities:** Enumerate displays/live-video route, show/hide presentation, open chooser/settings, connect a read-only MediaController, publish metadata/position/lyrics, publish/clear the active display in `ScreencastDisplayStateHolder` and stop on display removal.
+  - **Inputs:** Context, `Repository`, `LyricsRepository`, `ScreencastDisplayStateHolder`, display/player events.
   - **Outputs:** display/active/state flows and presentation lifecycle.
-  - **Dependencies:** DisplayManager, MediaRouter, Presentation, MediaController, `ScreencastLyricsLoader`.
+  - **Dependencies:** DisplayManager, MediaRouter, Presentation, MediaController, `ScreencastLyricsLoader`, `ScreencastDisplayStateHolder`.
   - **Consumed by:** `AbsPlayerFragment`, picker, Koin `dataModule`.
-  - **Related files:** `ScreencastPresentation.kt`, `ScreencastModels.kt`.
+  - **Related files:** `ScreencastPresentation.kt`, `ScreencastModels.kt`, `core/screencast/ScreencastDisplayStateHolder.kt`.
   - **Notes:** No MediaProjection/audio route change; 500 ms ticker only while visible and playing.
 
 - `ui/screen/player/screencast/ScreencastPresentation.kt` — External-display window.
   - **Purpose:** Host the Compose Now Playing screen on a chosen display.
-  - **Responsibilities:** ComposeView, forced dark theme, hidden system bars, keep display awake, collect manager state.
-  - **Inputs:** Outer context, `Display`, state flow.
+  - **Responsibilities:** ComposeView, forced dark theme, hidden system bars, keep display awake, collect manager state; owns the window-scoped `LifecycleOwner`, `ViewModelStoreOwner` and `SavedStateRegistryOwner` Compose requires, restores its saved state before composing, attaches the view-tree owners before `setContent`/attach, drives CREATED/RESUMED/CREATED/DESTROYED and idempotently disposes the composition and clears the `ViewModelStore` on dismiss.
+  - **Inputs:** Outer context, `Display`, state flow, saved instance state.
   - **Outputs:** Full-screen external window.
-  - **Dependencies:** `android.app.Presentation`, Compose, `SsilencceTheme`.
+  - **Dependencies:** `android.app.Presentation`, Compose, `SsilencceTheme`, `LifecycleRegistry`, `SavedStateRegistryController`, `ViewModelStore`, view-tree owner extension functions.
   - **Consumed by:** `ScreencastManager`.
-  - **Related files:** `ScreencastNowPlayingScreen.kt`.
-  - **Notes:** `FLAG_KEEP_SCREEN_ON` applies to the presentation only.
+  - **Related files:** `ScreencastNowPlayingScreen.kt`, `ScreencastManager.kt`.
+  - **Notes:** `FLAG_KEEP_SCREEN_ON` applies to the presentation only. A Presentation window does not inherit the Activity's view-tree owners; the owners are attached to the ComposeView before it is shown, and the composition uses `DisposeOnViewTreeLifecycleDestroyed`. An INITIALIZED guard avoids the "no event down from INITIALIZED" failure when `show()` fails before `onCreate`.
 
 - `ui/screen/player/screencast/ScreencastNowPlayingScreen.kt` — External Now Playing UI.
   - **Purpose:** Render cover, metadata, lyrics and progress.
@@ -7593,13 +7664,33 @@ does not capture or restore the current item, position or play/pause intent. The
 
 - `app/src/cast/java/com/ssilencce/playback/cast/CastMediaServer.kt` — Embedded LAN HTTP server.
   - **Purpose:** Serve the current queue's audio and artwork to the receiver.
-  - **Responsibilities:** Bind a random LAN port, register tokenised resources, parse GET/HEAD, serve `Range`/`206`, use `AssetFileDescriptor`/file streams and clear resources on stop.
+  - **Responsibilities:** Bind a random LAN port, register tokenised resources, parse GET/HEAD, serve `Range`/`206`, use `AssetFileDescriptor`/file streams, wrap live PCM reads in a `CastStreamAudioProcessor`, reset it on `resetGeneration` changes, write processed chunks, drain the tempo tail before the end chunk and clear resources on stop.
   - **Inputs:** Context, registered URIs/MIME types, HTTP requests.
   - **Outputs:** `baseUrl`, media streams and range responses.
-  - **Dependencies:** `ServerSocket`, `ContentResolver`, `NetworkInterface`.
+  - **Dependencies:** `ServerSocket`, `ContentResolver`, `NetworkInterface`, `CastStreamAudioProcessor`.
   - **Consumed by:** `CastPlaybackImpl`, `CastMediaItemConverter`.
-  - **Related files:** `CastMediaItemConverter.kt`.
-  - **Notes:** No wakelock/polling; only registered token paths are served.
+  - **Related files:** `CastMediaItemConverter.kt`, `CastStreamAudioProcessor.kt`, `CastStreamSoftwareEq.kt`.
+  - **Notes:** No wakelock/polling; only registered token paths are served. DSP runs on the HTTP writer thread; the server still never blocks the audio thread, and live readers are cancelled on stop.
+
+- `app/src/cast/java/com/ssilencce/playback/cast/CastStreamAudioProcessor.kt` — Per-connection Cast WAV DSP stage.
+  - **Purpose:** Apply the mirrored equalizer chain and playback tempo to the tapped PCM before it is written to the receiver, on the HTTP writer thread.
+  - **Responsibilities:** Build a `CastStreamSoftwareEq` for the stream format, run its in-place EQ, drive a Media3 `SonicAudioProcessor` for speed/pitch, reuse bounded input/output buffers, reset on `CastPcmStream.resetGeneration` changes and drain the tempo tail at end of stream.
+  - **Inputs:** 16-bit LE PCM chunks from `CastPcmStream`, `CastStreamAudioEffectsState`.
+  - **Outputs:** Processed 16-bit LE bytes (`output`/`outputLength`) for `CastMediaServer`.
+  - **Dependencies:** Media3 `SonicAudioProcessor`/`AudioProcessor.AudioFormat`.
+  - **Consumed by:** `CastMediaServer.serveLivePcm` (one instance per HTTP connection).
+  - **Related files:** `CastStreamSoftwareEq.kt`, `CastStreamAudioEffects.kt`, `CastMediaServer.kt`.
+  - **Notes:** Runs only while a receiver has the live WAV open; no audio-thread work, no wake locks, no per-block allocations once buffers stabilize. Sonic stays bypassed at 1x/1x.
+
+- `app/src/cast/java/com/ssilencce/playback/cast/CastStreamSoftwareEq.kt` — Software equalizer/dynamics mirror.
+  - **Purpose:** Reproduce the in-app equalizer chain for the tapped Cast PCM with IIR/biquad filters.
+  - **Responsibilities:** One peaking biquad per effective engine band (Q derived from log-frequency spacing), a 90 Hz low shelf for bass boost, a mid/side virtualizer approximation, loudness gain with a safety limiter, a linked wideband compressor and a peak limiter with the user's attack/release/ratio/knee/pre/post parameters; per-block smoothing of gains; in-place 16-bit LE processing.
+  - **Inputs:** `CastStreamEqSettings` snapshots, PCM blocks, sample rate/channel count.
+  - **Outputs:** Mutated PCM blocks; `false` when no section/dynamics is active.
+  - **Dependencies:** Kotlin math only; no Android audio effects.
+  - **Consumed by:** `CastStreamAudioProcessor`.
+  - **Related files:** `CastStreamAudioEffects.kt`, `EqualizerManager.kt`.
+  - **Notes:** Supports 1-16 channels (virtualizer only for stereo); filters are bypassed when their gain is below 0.05 dB, so a flat curve costs nothing. Resets filter state when a band is bypassed.
 
 - `app/src/cast/java/com/ssilencce/playback/cast/CastMediaItemConverter.kt` — Local↔Cast item adapter.
   - **Purpose:** Rewrite local content/file URIs to HTTP URLs for the receiver.
@@ -7724,7 +7815,7 @@ does not capture or restore the current item, position or play/pause intent. The
 - `res/menu/menu_media_selection.xml` — Shuffle play and Shuffle and then… CAB entries.
 - `res/values/strings.xml` — English labels for all new controls; no translated file was edited.
 - `res/xml/preferences_screen_library.xml` — extra-format indexing and folder scope/rescan rows.
-- `res/xml/preferences_screen_playback.xml` — crossfade/fade/gapless/transport, notification layout/style, lock-screen trigger and sleep-timer foreground-only rows.
+- `res/xml/preferences_screen_playback.xml` — crossfade/fade/gapless/transport, notification layout/style, lock-screen trigger, sleep-timer foreground-only rows, and the decoder mode / MediaCodec asynchronous queueing rows.
 - `res/xml/preferences_screen_now_playing.xml` — keep screen on, touch-only-on-thumb and quick-access shortcuts.
 - `res/xml/provider_paths.xml` — `now_playing_share/` cache path for the screenshot.
 - `res/navigation/graph_main.xml`, `graph_settings.xml` — notes, ghost search/settings and lock-screen destinations.
@@ -7899,13 +7990,13 @@ does not capture or restore the current item, position or play/pause intent. The
 
 - `playback/cast/CastPcmStream.kt` — Bounded PCM stream and process-wide decode registry for Cast.
   - **Purpose:** Carry 16-bit PCM from the audio sink to the embedded Cast HTTP server without unbounded memory.
-  - **Responsibilities:** Per-media-item ring buffer (4 s, 64 KiB–2 MiB, oldest complete frames dropped), format pinned on first buffer, blocking reads with timeout, reader attach/detach callbacks, finish/drain, reset, buffer release when idle and cancellation; `CastDecodeRegistry` keeps capture flag, current media id, stream map, reader set and main-thread reader listener.
+  - **Responsibilities:** Per-media-item ring buffer (4 s, 64 KiB–2 MiB, oldest complete frames dropped), format pinned on first buffer, blocking reads with timeout, reader attach/detach callbacks, finish/drain, reset, buffer release when idle and cancellation; `CastDecodeRegistry` keeps capture flag, current media id, stream map, reader set and main-thread reader listener; `resetGeneration` counter bumped by `reset()` and `clearBuffer()` so the reader-side DSP can drop stale tempo/EQ state on seek/replay.
   - **Inputs:** `PcmAudioFormat`, captured bytes from `CastPcmTapAudioProcessor`, reader sockets.
   - **Outputs:** Byte chunks for `CastMediaServer`, reader attach/detach events for the mirror.
   - **Dependencies:** `java.lang.Object` monitor, `Handler(Looper.getMainLooper())`.
   - **Consumed by:** `CastPcmAudioProcessors.kt`, `CastMediaServer.kt`, `CastMediaItemConverter.kt`, `CastDecodeMirror.kt`.
   - **Related files:** `CastPcmAudioProcessors.kt`, `CastDecodeMirror.kt`.
-  - **Notes:** `offer` never blocks the render thread; a format change is ignored rather than reinterpreting buffered bytes.
+  - **Notes:** `offer` never blocks the render thread; a format change is ignored rather than reinterpreting buffered bytes. The generation is read before each processed block; it is not bumped by backpressure pauses or by the item's natural end.
 
 - `playback/cast/CastPcmAudioProcessors.kt` — Transparent Cast PCM tap and sink-mute processors.
   - **Purpose:** Capture the post-processing signal and keep the mirrored local output inaudible.
@@ -7915,17 +8006,17 @@ does not capture or restore the current item, position or play/pause intent. The
   - **Dependencies:** Media3 `BaseAudioProcessor`, `CastDecodeRegistry`.
   - **Consumed by:** `SsilencceRenderersFactory` (main player only; crossfade players do not include them).
   - **Related files:** `CastPcmStream.kt`, `playback/renderer/SsilencceRenderersFactory.kt`, `MainModule.kt`.
-  - **Notes:** Off by default: one volatile read per buffer and a plain copy when not capturing. The tap sits after balance/mono/ReplayGain; EQ (an output `AudioEffect`) and Sonic tempo are not captured.
+  - **Notes:** Off by default: one volatile read per buffer and a plain copy when not capturing. The tap sits after balance/mono/ReplayGain and before Media3's Sonic processor, so it captures source-rate PCM; the equalizer and tempo are applied afterwards by the cast reader in `CastStreamAudioProcessor`/`CastStreamSoftwareEq`.
 
 - `app/src/cast/java/com/ssilencce/playback/cast/CastDecodeMirror.kt` — Local decode mirror for Cast.
   - **Purpose:** Keep the local ExoPlayer decoding the item the receiver is playing so the tap can stream it, without a second player instance.
-  - **Responsibilities:** Drive play intent/prepare/seek on the raw local `ExoPlayer` from the session player; match items by media id (shuffle/reorder safe); enable/disable registry capture and follow reader attach/detach so production starts only when the receiver reads the item's stream; pause an item with no open stream and apply ring backpressure when a prefetched item runs ahead; react to the preference and stop on session end/release.
+  - **Responsibilities:** Drive play intent/prepare/seek on the raw local `ExoPlayer` from the session player; match items by media id (shuffle/reorder safe); enable/disable registry capture and follow reader attach/detach so production starts only when the receiver reads the item's stream; pause an item with no open stream and apply ring backpressure when a prefetched item runs ahead; scale receiver positions from stream time to media time with the active stream tempo (speed, not pitch) before seeking the local player; react to the preference and stop on session end/release.
   - **Inputs:** Local `AdvancedForwardingPlayer`, session `Player` events, `Preferences.castDecodeOnDevice`.
   - **Outputs:** Local player commands, registry capture/active-item changes.
   - **Dependencies:** Media3 `Player`/`ExoPlayer`, `CastDecodeRegistry`, `Preferences`.
   - **Consumed by:** `CastPlaybackImpl`.
   - **Related files:** `CastPlaybackImpl.kt`, `CastPcmStream.kt`, `CastMediaServer.kt`.
-  - **Notes:** The equalizer and playback speed are intentionally not mirrored. The local sink is muted; no extra wake lock is taken. Only compiled in the github/playstore cast source set.
+  - **Notes:** The equalizer and playback speed are mirrored in the streamed PCM by the Cast reader, not by the local sink. The local sink is muted; no extra wake lock is taken. Only compiled in the github/playstore cast source set.
 
 #### UI: library, settings and dialogs
 
@@ -8133,9 +8224,21 @@ does not capture or restore the current item, position or play/pause intent. The
 - `coil/CoverProvider.kt` — exported read-only endpoint; numeric ids or opaque `art/<token>` routes; `"r"`-only `openFile`/`openAssetFile`/`openTypedAssetFile`; image-only MIME; inert query/insert/update/delete; Disable album art and Ghost mode before cache reads; bounded 128/256/512/1024 px thumbnails; atomic JPEG writes; 7-day/128 MB pruner; 512 px Auto URIs.
 - `playback/library/LibraryProvider.kt` — Auto/AAOS playable items use `getAutoArtUri()` (512 px); album artists and composers use opaque token routes.
 - `app/src/main/AndroidManifest.xml` — documents the exported read-only `CoverProvider` and sets `grantUriPermissions="false"`.
-- `app/src/cast/java/com/ssilencce/playback/cast/CastMediaServer.kt` — serves live decoded PCM as chunked `audio/wav` with unknown RIFF/data sizes and `Accept-Ranges: none`; cancels live readers/resources on stop.
+- `app/src/cast/java/com/ssilencce/playback/cast/CastMediaServer.kt` — serves live decoded PCM as chunked `audio/wav` with unknown RIFF/data sizes and `Accept-Ranges: none`, processing each chunk through the software equalizer/tempo stage; cancels live readers/resources on stop.
+- `app/src/cast/java/com/ssilencce/playback/cast/CastStreamAudioProcessor.kt` — per-connection WAV DSP stage (equalizer mirror + Sonic tempo/pitch) on the HTTP writer thread.
+- `app/src/cast/java/com/ssilencce/playback/cast/CastStreamSoftwareEq.kt` — biquad EQ, bass shelf, virtualizer, loudness and linked compressor/limiter for the live stream.
 - `app/src/cast/java/com/ssilencce/playback/cast/CastMediaItemConverter.kt` — registers a decoded live stream when `castDecodeOnDevice` is on and the item has a media id; otherwise keeps the source-file URL.
 - `app/src/cast/java/com/ssilencce/playback/cast/CastPlaybackImpl.kt` — creates/attaches `CastDecodeMirror`, stops it before ending a session/server and releases it with the server.
 - `playback/renderer/SsilencceRenderersFactory.kt` — appends the optional Cast PCM tap and sink mute after ReplayGain (mute last); crossfade players call the factory without them.
 - `app/build.gradle.kts` — `enable_cast_playback` resValue (`true` github/playstore, `false` fdroid).
-- `docs/architecture/ADR-053-flavor-scoped-chromecast.md` — partially superseded by ADR-069 for the opt-in decode-on-device mode.
+- `docs/architecture/ADR-053-flavor-scoped-chromecast.md` — partially superseded by ADR-069 for the opt-in decode-on-device mode, including its equalizer/tempo stream mirror.
+
+### 2026-11 run3 additions and integration updates
+
+- `core/model/player/DecoderMode.kt`, `playback/renderer/DecoderRendererConfig.kt` — decoder backend and opt-in MediaCodec asynchronous queueing applied around `SsilencceRenderersFactory`; `decoder_mode`/`media_codec_async_queueing` preferences and Playback → Advanced rows; renderers are fixed per player, so a change takes effect at the next playback-service start.
+- `lib-decoder-ffmpeg/` — local Media3 1.10.1 FFmpeg extension (FFmpeg 6.0.1, no GPL/nonfree components) with ape/wmav1/wmav2/wmapro and JNI bit rate/block align/bits per coded sample/channel layout forwarding; prebuilt `libffmpegJNI.so` for arm64-v8a/armeabi-v7a/x86/x86_64; replaces the Jellyfin `media3-ffmpeg-decoder` dependency in all flavors.
+- `playback/extractor/ApeExtractor.kt`, `AsfExtractor.kt` — APE 3.98+ and ASF/WMA v1/v2/Pro demuxers registered by `ExtraExtractorsFactory`; `ExtraFormatSupport`/`BundledFfmpegProbe`/`ExtraFormatFileProbe` advertise, probe and measure the new formats; the external-audio mini player enables extension renderers and the same custom extractor factory. Run-3 fixes reuse up to 6 overlapping APE packet bytes (or seek back), use the maximum ASF packet size by default, handle the WMA Pro `0x6` frame-length case and emit explicit WMA Lossless/Voice messages; offline packet checks match ffprobe 37/37 for APE and 431/431 for generated WMA v1/v2, with APE playback/seeking and WMA v1/v2 playback passing the focused default-GPU emulator retest.
+- `playback/cast/CastStreamAudioEffects.kt`, `app/src/cast/.../CastStreamAudioProcessor.kt`, `CastStreamSoftwareEq.kt` — reader-side equalizer/tempo mirror for decode-on-device; `EqualizerManager` and `PlaybackService` publish snapshots, `CastPcmStream.resetGeneration` resets the DSP, and receiver positions scale by speed.
+- `core/screencast/ScreencastDisplayStateHolder.kt`, `core/model/equalizer/EqProfile.kt`, `EqOutputAssociationPolicy.kt`, `playback/equalizer/EqualizerManager.kt`, `ui/screen/equalizer/EqualizerScreen.kt`, `EqualizerViewModel.kt`, `ui/screen/player/screencast/ScreencastManager.kt` — display-keyed EQ profile association with precedence while presenting and restore on stop.
+- `res/values/arrays.xml`, `res/values/strings.xml` — decoder mode labels/values and notes; `res/xml/preferences_screen_playback.xml` hosts the decoder rows.
+- `ui/screen/player/screencast/ScreencastPresentation.kt`, `ui/screen/player/aurora/AuroraPlayerScreen.kt` — run-3 QA fixes: window-scoped lifecycle/saved-state/view-model owners with idempotent composition cleanup, and `action_screencast` in the default Aurora overflow routed through the existing menu branch (focused default-GPU emulator retest passed launch, association save, stop and prior-profile restoration on a simulated display).

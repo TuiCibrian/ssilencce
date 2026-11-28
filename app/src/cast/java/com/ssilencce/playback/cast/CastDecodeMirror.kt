@@ -24,8 +24,10 @@ import com.ssilencce.util.Preferences
  * reaches the end of an item it pauses at the start of the next one (the registry follows the local
  * item, which is the real audio boundary) until that item's stream is read.
  *
- * Playback speed is not mirrored: the tap runs before Media3's Sonic processor, so the stream is
- * always source-rate PCM and the receiver plays it at 1x.
+ * Playback speed is mirrored by the stream processor: the tap runs before Media3's Sonic
+ * processor, so the reader applies the same speed and pitch to the streamed copy and the receiver
+ * plays it at 1x. The receiver's position is in stream time, so seeks from the receiver are scaled
+ * back to media time with the same speed.
  */
 @OptIn(UnstableApi::class)
 internal class CastDecodeMirror(
@@ -225,8 +227,20 @@ internal class CastDecodeMirror(
         if (index == C.INDEX_UNSET) return
         CastDecodeRegistry.setActiveMediaItem(mediaId)
         if (seek) {
-            control.seekTo(index, session.currentPosition.coerceAtLeast(0L))
+            control.seekTo(index, sessionPositionInMediaTime(session))
         }
+    }
+
+    /**
+     * The receiver plays the streamed copy at 1x, while the stream carries the local tempo applied.
+     * Its position is therefore measured in stream time and must be scaled by speed to become a
+     * media position for the local player. Pitch changes do not affect the item duration.
+     */
+    private fun sessionPositionInMediaTime(session: Player): Long {
+        val position = session.currentPosition.coerceAtLeast(0L)
+        val speed = CastStreamAudioEffectsState.tempo.speed
+        if (speed <= 0f || speed == 1f) return position
+        return (position * speed).toLong().coerceAtLeast(0L)
     }
 
     /**

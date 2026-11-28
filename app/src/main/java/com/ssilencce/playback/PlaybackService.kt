@@ -46,7 +46,6 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DecoderReuseEvaluation
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -109,6 +108,7 @@ import com.ssilencce.playback.cast.CastPcmTapAudioProcessor
 import com.ssilencce.playback.cast.CastPlayback
 import com.ssilencce.playback.cast.CastPlaybackProvider
 import com.ssilencce.playback.cast.CastSinkMuteAudioProcessor
+import com.ssilencce.playback.cast.CastStreamAudioEffectsState
 import com.ssilencce.playback.crossfade.CrossfadeConfig
 import com.ssilencce.playback.crossfade.CrossfadeController
 import com.ssilencce.playback.crossfade.CrossfadePlayer
@@ -125,6 +125,7 @@ import com.ssilencce.playback.processor.BalanceAudioProcessor
 import com.ssilencce.playback.processor.MonoAudioProcessor
 import com.ssilencce.playback.processor.ReplayGainAudioProcessor
 import com.ssilencce.playback.renderer.AlacWorkaroundCodecSelector
+import com.ssilencce.playback.renderer.DecoderRendererConfig
 import com.ssilencce.playback.renderer.SsilencceRenderersFactory
 import com.ssilencce.playback.renderer.audioOnlyTrackSelector
 import com.ssilencce.ui.screen.MainActivity
@@ -702,18 +703,21 @@ class PlaybackService :
                         handleAudioFocus,
                     ).setTrackSelector(audioOnlyTrackSelector(this))
                     .setRenderersFactory(
-                        SsilencceRenderersFactory(
-                            this,
-                            balanceProcessor,
-                            monoProcessor,
-                            replayGainProcessor,
-                            isGaplessEnabled = { Preferences.isGaplessPlaybackEnabled },
-                            castPcmTapProcessor = castPcmTapProcessor.takeIf { hasCastPlayback },
-                            castSinkMuteProcessor = castSinkMuteProcessor.takeIf { hasCastPlayback },
-                        ).setEnableAudioFloatOutput(equalizerManager.audioFloatOutput.value)
-                            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-                            .setMediaCodecSelector(AlacWorkaroundCodecSelector())
-                            .setEnableDecoderFallback(true),
+                        DecoderRendererConfig.apply(
+                            SsilencceRenderersFactory(
+                                this,
+                                balanceProcessor,
+                                monoProcessor,
+                                replayGainProcessor,
+                                isGaplessEnabled = { Preferences.isGaplessPlaybackEnabled },
+                                castPcmTapProcessor = castPcmTapProcessor.takeIf { hasCastPlayback },
+                                castSinkMuteProcessor = castSinkMuteProcessor.takeIf { hasCastPlayback },
+                            ).setEnableAudioFloatOutput(equalizerManager.audioFloatOutput.value)
+                                .setMediaCodecSelector(AlacWorkaroundCodecSelector())
+                                .setEnableDecoderFallback(true),
+                            mode = Preferences.decoderMode,
+                            forceAsynchronousQueueing = Preferences.mediaCodecAsynchronousQueueing,
+                        ),
                     ).setMediaSourceFactory(
                         DefaultMediaSourceFactory(
                             this,
@@ -2166,6 +2170,11 @@ class PlaybackService :
         if (current.speed != speed || current.pitch != pitch) {
             player.playbackParameters = PlaybackParameters(speed, pitch)
         }
+        // The decode-on-device Cast stream is captured before Media3's Sonic processor, so the
+        // receiver-side stage needs the same tempo to hear the same playback speed and pitch.
+        if (hasCastPlayback) {
+            CastStreamAudioEffectsState.updateTempo(speed, pitch)
+        }
     }
 
     private fun setAbRepeat(
@@ -3033,6 +3042,8 @@ class PlaybackService :
             enableFloatOutput = equalizerManager.audioFloatOutput.value,
             skipSilence = player.exoPlayer.skipSilenceEnabled,
             mp3IndexSeeking = preferences.getBoolean(MP3_INDEX_SEEKING, false),
+            decoderMode = Preferences.decoderMode,
+            mediaCodecAsynchronousQueueing = Preferences.mediaCodecAsynchronousQueueing,
             isGaplessEnabled = { Preferences.isGaplessPlaybackEnabled },
         )
 

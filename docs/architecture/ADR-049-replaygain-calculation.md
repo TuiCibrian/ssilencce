@@ -14,7 +14,7 @@ embedded tags cannot be normalized. The AA-06 audit confirmed that:
 - `MetadataWriter` filters `REPLAYGAIN_*` before `TagLib.savePropertyMap`, and TagLib's
   `FileRef::setProperties` replaces the tag map, so ordinary tag edits can drop existing
   standard ReplayGain tags;
-- the bundled Jellyfin FFmpeg decoder is package-private and `media3-transformer` is not a
+- the bundled Media3 FFmpeg decoder extension is package-private and `media3-transformer` is not a
   dependency, so the smallest no-dependency decode path is `MediaExtractor` + `MediaCodec`;
 - `ReplayGain` used `0f`/`1f` sentinels, which cannot distinguish a measured 0.00 dB value from
   a missing tag.

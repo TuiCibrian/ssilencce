@@ -51,6 +51,11 @@ class CastPcmStream(
     @Volatile
     private var cancelled = false
 
+    /** Incremented whenever buffered audio is dropped (seek or a new pass over the item). */
+    @Volatile
+    var resetGeneration: Int = 0
+        private set
+
     private var backpressure = false
 
     val format: PcmAudioFormat?
@@ -202,6 +207,7 @@ class CastPcmStream(
             backpressure = false
             count = 0
             readIndex = 0
+            resetGeneration++
             lock.notifyAll()
         }
     }
@@ -212,6 +218,7 @@ class CastPcmStream(
         synchronized(lock) {
             count = 0
             readIndex = 0
+            resetGeneration++
             if (backpressure) {
                 backpressure = false
                 resumeProducer = true

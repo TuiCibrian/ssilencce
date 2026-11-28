@@ -37,7 +37,8 @@ internal object ExtraFormatFileProbe {
                     ExtraFormatKind.AIFF -> aiffDurationMs(input)
                     ExtraFormatKind.DSF -> dsfDurationMs(input)
                     ExtraFormatKind.DFF -> dffDurationMs(input)
-                    else -> null
+                    ExtraFormatKind.APE -> apeDurationMs(input)
+                    ExtraFormatKind.WMA -> asfDurationMs(input)
                 }
             }
         }.getOrNull()
@@ -62,6 +63,65 @@ internal object ExtraFormatFileProbe {
             }
             input.seek(input.filePointer + size + (size and 1L))
         }
+    }
+
+    private fun apeDurationMs(input: RandomAccessFile): Long? {
+        val leading = ByteArray(10)
+        input.readFully(leading)
+        var junk = 0L
+        if (ExtractorIo.isAscii(leading, 0, "ID3")) {
+            val size =
+                ((leading[6].toInt() and 0x7F) shl 21) or
+                    ((leading[7].toInt() and 0x7F) shl 14) or
+                    ((leading[8].toInt() and 0x7F) shl 7) or
+                    (leading[9].toInt() and 0x7F)
+            val footer = if (leading[5].toInt() and 0x10 != 0) 10 else 0
+            junk = (10 + size + footer).toLong()
+            input.seek(junk)
+        } else {
+            input.seek(0)
+        }
+        val descriptor = ByteArray(52)
+        input.readFully(descriptor)
+        if (!ExtractorIo.isAscii(descriptor, 0, "MAC ")) return null
+        val descriptorLength = ExtractorIo.u32le(descriptor, 8)
+        input.seek(junk + descriptorLength)
+        val header = ByteArray(24)
+        input.readFully(header)
+        val blocksPerFrame = ExtractorIo.u32le(header, 4)
+        val finalFrameBlocks = ExtractorIo.u32le(header, 8)
+        val totalFrames = ExtractorIo.u32le(header, 12)
+        val sampleRate = ExtractorIo.u32le(header, 20)
+        if (blocksPerFrame <= 0 || finalFrameBlocks <= 0 || totalFrames <= 0 || sampleRate <= 0) return null
+        val samples = blocksPerFrame * (totalFrames - 1) + finalFrameBlocks
+        return samples * 1000 / sampleRate
+    }
+
+    private fun asfDurationMs(input: RandomAccessFile): Long? {
+        val header = ByteArray(30)
+        input.readFully(header)
+        if (!ExtractorIo.isAscii(header, 0, "0&")) return null
+        val objectCount = ExtractorIo.u32le(header, 24).toInt()
+        if (objectCount <= 0 || objectCount > 1024) return null
+        val objectHeader = ByteArray(24)
+        repeat(objectCount) {
+            input.readFully(objectHeader)
+            val size = ExtractorIo.u64le(objectHeader, 16)
+            if (size < 24) return null
+            if (ExtractorIo.u32le(objectHeader, 0).toInt() == 0x8CABDCA1.toInt() &&
+                ExtractorIo.u32le(objectHeader, 4).toInt() == 0x11CFA947.toInt()
+            ) {
+                val data = ByteArray(minOf(size - 24, 80).toInt())
+                input.readFully(data)
+                if (data.size < 64) return null
+                val playDurationNs = ExtractorIo.u64le(data, 40)
+                val prerollMs = ExtractorIo.u64le(data, 56)
+                if (playDurationNs <= 0) return null
+                return (playDurationNs / 10_000L - prerollMs).coerceAtLeast(0)
+            }
+            input.seek(input.filePointer + size - 24)
+        }
+        return null
     }
 
     private fun dsfDurationMs(input: RandomAccessFile): Long? {

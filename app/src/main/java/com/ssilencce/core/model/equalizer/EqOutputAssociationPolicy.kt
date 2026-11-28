@@ -16,12 +16,13 @@
 package com.ssilencce.core.model.equalizer
 
 /**
- * Pure exact-device/type matching for equalizer profile associations.
+ * Pure exact-display/device/type matching for equalizer profile associations.
  */
 object EqOutputAssociationPolicy {
     data class Association(
         val typeNames: Set<String>,
         val deviceKeys: Set<String>,
+        val displayKeys: Set<String> = emptySet(),
     )
 
     data class Profile(
@@ -33,19 +34,27 @@ object EqOutputAssociationPolicy {
         association: Association,
         deviceTypeName: String,
         deviceKey: String?,
+        displayKey: String? = null,
     ): Boolean =
-        (deviceKey != null && association.deviceKeys.contains(deviceKey)) ||
+        (displayKey != null && association.displayKeys.contains(displayKey)) ||
+            (deviceKey != null && association.deviceKeys.contains(deviceKey)) ||
             association.typeNames.contains(deviceTypeName)
 
     /**
-     * Exact device key wins; otherwise the broad output type is used. Null means no associated
-     * profile, so callers preserve the current profile.
+     * An active screencast display wins over the audio route, then the exact device key, then the
+     * broad output type. Null means no associated profile, so callers preserve the current profile.
      */
     fun resolve(
         profiles: List<Profile>,
         deviceTypeName: String,
         deviceKey: String?,
+        displayKey: String? = null,
     ): String? {
+        if (displayKey != null) {
+            profiles.firstOrNull { it.association.displayKeys.contains(displayKey) }?.let {
+                return it.name
+            }
+        }
         if (deviceKey != null) {
             profiles.firstOrNull { it.association.deviceKeys.contains(deviceKey) }?.let {
                 return it.name
@@ -54,7 +63,7 @@ object EqOutputAssociationPolicy {
         return profiles.firstOrNull { it.association.typeNames.contains(deviceTypeName) }?.name
     }
 
-    /** Removes the target profile's type/device claims from another profile. */
+    /** Removes the target profile's type/device/display claims from another profile. */
     fun withoutOverlaps(
         target: Association,
         other: Association,
@@ -62,5 +71,6 @@ object EqOutputAssociationPolicy {
         Association(
             typeNames = other.typeNames - target.typeNames,
             deviceKeys = other.deviceKeys - target.deviceKeys,
+            displayKeys = other.displayKeys - target.displayKeys,
         )
 }

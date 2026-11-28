@@ -51,6 +51,7 @@ import com.ssilencce.core.model.menu.MenuCustomizationState
 import com.ssilencce.core.model.navigation.NavigationCustomizationGroup
 import com.ssilencce.core.model.navigation.NavigationCustomizationState
 import com.ssilencce.core.model.navigation.navigationCategoryKey
+import com.ssilencce.core.model.player.DecoderMode
 import com.ssilencce.core.model.player.MetadataField
 import com.ssilencce.core.model.player.NotificationBackgroundMode
 import com.ssilencce.core.model.player.NotificationButtonLayout
@@ -722,6 +723,18 @@ object Preferences : KoinComponent {
     val isGaplessPlaybackEnabled: Boolean
         get() = preferences.getBoolean(GAPLESS_PLAYBACK, true)
 
+    /** Decoder backend used to build the player renderers. */
+    var decoderMode: DecoderMode
+        get() = preferences.enumValue(DECODER_MODE, DecoderMode.Automatic)
+        set(value) = preferences.edit { putString(DECODER_MODE, value.name) }
+
+    /**
+     * Opt-in MediaCodec asynchronous queueing. Off leaves Media3's own queueing policy in place,
+     * so existing installations and hardware codecs that dislike async mode are unaffected.
+     */
+    val mediaCodecAsynchronousQueueing: Boolean
+        get() = preferences.getBoolean(MEDIA_CODEC_ASYNC_QUEUEING, false)
+
     /**
      * Cast receivers normally fetch the source file. With this enabled the phone decodes the
      * current item through its own pipeline and streams PCM instead. Opt-in, off by default.
@@ -1319,6 +1332,8 @@ const val CROSSFADE_DURATION = "playback_crossfade_duration"
 const val CROSSFADE_ON_MANUAL_SKIP = "playback_crossfade_on_manual_skip"
 const val CROSSFADE_GAPLESS_ALBUMS = "playback_crossfade_gapless_albums"
 const val GAPLESS_PLAYBACK = "gapless_playback"
+const val DECODER_MODE = "decoder_mode"
+const val MEDIA_CODEC_ASYNC_QUEUEING = "media_codec_async_queueing"
 const val CAST_DECODE_ON_DEVICE = "cast_decode_on_device"
 const val PREVIOUS_BUTTON_RESTART = "restart"
 const val PREVIOUS_BUTTON_ALWAYS_PREVIOUS = "previous"

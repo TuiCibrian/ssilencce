@@ -23,6 +23,7 @@ import com.ssilencce.coil.CustomArtistImageManager
 import com.ssilencce.coil.CustomPlaylistImageManager
 import com.ssilencce.core.SsilencceDatabase
 import com.ssilencce.core.audio.AudioOutputObserver
+import com.ssilencce.core.screencast.ScreencastDisplayStateHolder
 import com.ssilencce.data.local.EditTarget
 import com.ssilencce.data.local.MediaStoreWriter
 import com.ssilencce.data.local.audio.clip.AudioClipExporter
@@ -160,6 +161,9 @@ private val mainModule =
             ReverbController()
         }
         single {
+            ScreencastDisplayStateHolder()
+        }
+        single {
             EqualizerManager(
                 context = androidContext(),
                 balanceProcessor = get(),
@@ -167,6 +171,7 @@ private val mainModule =
                 monoProcessor = get(),
                 reverbController = get(),
                 audioOutputObserver = get(),
+                screencastDisplayState = get(),
             )
         }
         single {
@@ -351,6 +356,7 @@ private val dataModule =
                 context = androidContext(),
                 repository = get(),
                 lyricsRepository = get(),
+                displayState = get(),
             )
         }
 

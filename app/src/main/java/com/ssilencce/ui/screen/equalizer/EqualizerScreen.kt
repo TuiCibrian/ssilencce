@@ -108,6 +108,7 @@ import com.ssilencce.core.model.equalizer.EqProfile
 import com.ssilencce.core.model.equalizer.ReplayGainState
 import com.ssilencce.core.model.equalizer.ReverbPreset
 import com.ssilencce.core.model.equalizer.autoeq.AutoEqProfile
+import com.ssilencce.core.screencast.ActiveScreencastDisplay
 import com.ssilencce.data.model.replaygain.ReplayGainMode
 import com.ssilencce.extensions.MIME_TYPE_APPLICATION
 import com.ssilencce.extensions.MIME_TYPE_PLAIN_TEXT
@@ -157,6 +158,7 @@ fun EqualizerScreen(
     val aurora = Preferences.isAuroraAppearance
     var auroraSoundPage by rememberSaveable { mutableStateOf(false) }
     val outputDevice by eqViewModel.audioDevice.collectAsStateWithLifecycle()
+    val screencastDisplay by eqViewModel.screencastDisplay.collectAsStateWithLifecycle()
     val balance by eqViewModel.balanceState.collectAsStateWithLifecycle()
     var balanceWarningDismissed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(balance.isCentered) {
@@ -440,17 +442,20 @@ fun EqualizerScreen(
     if (showProfileSaverDialog) {
         ProfileSaverDialog(
             currentDevice = outputDevice,
+            currentScreencastDisplay = screencastDisplay,
             onConfirm = {
                 profileName: String,
                 allowReplace: Boolean,
                 associatedDevices: Set<AudioDeviceType>,
                 associatedDeviceKeys: Set<String>,
+                associatedDisplayKeys: Set<String>,
                 ->
                 eqViewModel.saveProfile(
                     profileName,
                     allowReplace,
                     associatedDevices,
                     associatedDeviceKeys,
+                    associatedDisplayKeys,
                 )
             },
             onDismiss = { showProfileSaverDialog = false },
@@ -472,8 +477,9 @@ fun EqualizerScreen(
             ProfileEditorDialog(
                 profile = targetProfile,
                 currentDevice = outputDevice,
-                onConfirm = { newName, newAssociations, newDeviceKeys ->
-                    eqViewModel.editProfile(targetProfile, newName, newAssociations, newDeviceKeys)
+                currentScreencastDisplay = screencastDisplay,
+                onConfirm = { newName, newAssociations, newDeviceKeys, newDisplayKeys ->
+                    eqViewModel.editProfile(targetProfile, newName, newAssociations, newDeviceKeys, newDisplayKeys)
                 },
                 onDismiss = { editProfileState = null },
             )
@@ -1563,17 +1569,20 @@ private fun ProfileSelectorDialog(
 @Composable
 private fun ProfileSaverDialog(
     currentDevice: AudioDevice?,
+    currentScreencastDisplay: ActiveScreencastDisplay?,
     onConfirm: (
         profileName: String,
         allowReplace: Boolean,
         associatedDevices: Set<AudioDeviceType>,
         associatedDeviceKeys: Set<String>,
+        associatedDisplayKeys: Set<String>,
     ) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var allowReplace by remember { mutableStateOf(true) }
     val associatedDevices = remember { mutableStateSetOf<AudioDeviceType>() }
     val associatedDeviceKeys = remember { mutableStateSetOf<String>() }
+    val associatedDisplayKeys = remember { mutableStateSetOf<String>() }
 
     InputDialog(
         icon = painterResource(R.drawable.ic_save_24dp),
@@ -1592,6 +1601,7 @@ private fun ProfileSaverDialog(
 
             ProfileAssociationView(
                 currentDevice = currentDevice,
+                currentScreencastDisplay = currentScreencastDisplay,
                 isChecked = { associatedDevices.contains(it) },
                 onDeviceStateChange = { device, isChecked ->
                     if (isChecked) {
@@ -1608,11 +1618,25 @@ private fun ProfileSaverDialog(
                         associatedDeviceKeys.remove(deviceKey)
                     }
                 },
+                isCurrentDisplayChecked = { associatedDisplayKeys.contains(it) },
+                onCurrentDisplayChange = { displayKey, isChecked ->
+                    if (isChecked) {
+                        associatedDisplayKeys.add(displayKey)
+                    } else {
+                        associatedDisplayKeys.remove(displayKey)
+                    }
+                },
             )
         },
         confirmButton = stringResource(R.string.action_save),
         onConfirm = { profileName ->
-            onConfirm(profileName, allowReplace, associatedDevices, associatedDeviceKeys)
+            onConfirm(
+                profileName,
+                allowReplace,
+                associatedDevices,
+                associatedDeviceKeys,
+                associatedDisplayKeys,
+            )
         },
         onDismiss = onDismiss,
     )
@@ -1622,11 +1646,13 @@ private fun ProfileSaverDialog(
 private fun ProfileEditorDialog(
     profile: EqProfile,
     currentDevice: AudioDevice?,
-    onConfirm: (String, Set<AudioDeviceType>, Set<String>) -> Unit,
+    currentScreencastDisplay: ActiveScreencastDisplay?,
+    onConfirm: (String, Set<AudioDeviceType>, Set<String>, Set<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val mutableAssociations = remember { mutableStateSetOf(*profile.associations.toTypedArray()) }
     val mutableDeviceKeys = remember { mutableStateSetOf(*profile.associatedDeviceKeys.toTypedArray()) }
+    val mutableDisplayKeys = remember { mutableStateSetOf(*profile.associatedDisplayKeys.toTypedArray()) }
 
     InputDialog(
         icon = painterResource(R.drawable.ic_edit_24dp),
@@ -1638,6 +1664,7 @@ private fun ProfileEditorDialog(
         additionalContent = {
             ProfileAssociationView(
                 currentDevice = currentDevice,
+                currentScreencastDisplay = currentScreencastDisplay,
                 isChecked = { mutableAssociations.contains(it) },
                 onDeviceStateChange = { device, isChecked ->
                     if (isChecked) {
@@ -1654,10 +1681,18 @@ private fun ProfileEditorDialog(
                         mutableDeviceKeys.remove(deviceKey)
                     }
                 },
+                isCurrentDisplayChecked = { mutableDisplayKeys.contains(it) },
+                onCurrentDisplayChange = { displayKey, isChecked ->
+                    if (isChecked) {
+                        mutableDisplayKeys.add(displayKey)
+                    } else {
+                        mutableDisplayKeys.remove(displayKey)
+                    }
+                },
             )
         },
         confirmButton = stringResource(R.string.action_save),
-        onConfirm = { input -> onConfirm(input, mutableAssociations, mutableDeviceKeys) },
+        onConfirm = { input -> onConfirm(input, mutableAssociations, mutableDeviceKeys, mutableDisplayKeys) },
         onDismiss = onDismiss,
     )
 }
@@ -1737,10 +1772,13 @@ private fun ProfileCheckDialog(
 @Composable
 private fun ProfileAssociationView(
     currentDevice: AudioDevice?,
+    currentScreencastDisplay: ActiveScreencastDisplay?,
     isChecked: (AudioDeviceType) -> Boolean,
     onDeviceStateChange: (AudioDeviceType, Boolean) -> Unit,
     isCurrentDeviceChecked: (String) -> Boolean,
     onCurrentDeviceChange: (String, Boolean) -> Unit,
+    isCurrentDisplayChecked: (String) -> Boolean,
+    onCurrentDisplayChange: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1815,6 +1853,50 @@ private fun ProfileAssociationView(
 
                 HorizontalDivider()
             }
+
+        currentScreencastDisplay?.let { display ->
+            val displayKey = display.associationKey
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = isCurrentDisplayChecked(displayKey),
+                            onValueChange = { checked ->
+                                onCurrentDisplayChange(displayKey, checked)
+                            },
+                            role = Role.Checkbox,
+                        ).padding(12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_screencast_24dp),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(20.dp),
+                )
+
+                Text(
+                    text =
+                        stringResource(
+                            R.string.use_with_current_screencast_display,
+                            display.name,
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Checkbox(
+                    checked = isCurrentDisplayChecked(displayKey),
+                    onCheckedChange = null,
+                )
+            }
+
+            HorizontalDivider()
+        }
 
         AudioDeviceType.entries
             .filterNot { it == AudioDeviceType.Unknown }

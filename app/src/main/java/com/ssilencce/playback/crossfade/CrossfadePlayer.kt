@@ -7,16 +7,17 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp3.Mp3Extractor
+import com.ssilencce.core.model.player.DecoderMode
 import com.ssilencce.playback.extractor.ExtraExtractorsFactory
 import com.ssilencce.playback.processor.BalanceAudioProcessor
 import com.ssilencce.playback.processor.MonoAudioProcessor
 import com.ssilencce.playback.processor.ReplayGainAudioProcessor
 import com.ssilencce.playback.renderer.AlacWorkaroundCodecSelector
+import com.ssilencce.playback.renderer.DecoderRendererConfig
 import com.ssilencce.playback.renderer.SsilencceRenderersFactory
 import com.ssilencce.playback.renderer.audioOnlyTrackSelector
 
@@ -46,6 +47,8 @@ class CrossfadePlayer private constructor(
             enableFloatOutput: Boolean,
             skipSilence: Boolean,
             mp3IndexSeeking: Boolean,
+            decoderMode: DecoderMode,
+            mediaCodecAsynchronousQueueing: Boolean,
             isGaplessEnabled: () -> Boolean,
         ): CrossfadePlayer {
             val balanceProcessor = BalanceAudioProcessor()
@@ -69,16 +72,19 @@ class CrossfadePlayer private constructor(
                         false,
                     ).setTrackSelector(audioOnlyTrackSelector(context))
                     .setRenderersFactory(
-                        SsilencceRenderersFactory(
-                            context,
-                            balanceProcessor,
-                            monoProcessor,
-                            replayGainProcessor,
-                            isGaplessEnabled = isGaplessEnabled,
-                        ).setEnableAudioFloatOutput(enableFloatOutput)
-                            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-                            .setMediaCodecSelector(AlacWorkaroundCodecSelector())
-                            .setEnableDecoderFallback(true),
+                        DecoderRendererConfig.apply(
+                            SsilencceRenderersFactory(
+                                context,
+                                balanceProcessor,
+                                monoProcessor,
+                                replayGainProcessor,
+                                isGaplessEnabled = isGaplessEnabled,
+                            ).setEnableAudioFloatOutput(enableFloatOutput)
+                                .setMediaCodecSelector(AlacWorkaroundCodecSelector())
+                                .setEnableDecoderFallback(true),
+                            mode = decoderMode,
+                            forceAsynchronousQueueing = mediaCodecAsynchronousQueueing,
+                        ),
                     ).setMediaSourceFactory(
                         DefaultMediaSourceFactory(
                             context,

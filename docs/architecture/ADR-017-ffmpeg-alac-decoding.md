@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted. Decision 1's Jellyfin dependency and the APE/WMA extractor gap noted below are superseded by
+ADR-070 (local `lib-decoder-ffmpeg` extension); the ALAC workaround remains.
 
 ## Context
 
@@ -29,9 +30,12 @@ support and a targeted workaround for ALAC.
 - Software ALAC decoding costs more CPU/battery for ALAC content — an accepted trade-off for
   correctness on the affected devices.
 - The Jellyfin fork version must be tracked against official Media3 releases (version 1.9.0+1
-  vs media3 1.10.1); upgrades require checking decoder compatibility.
+  vs media3 1.10.1); upgrades require checking decoder compatibility. (Superseded by ADR-070: the
+  local `lib-decoder-ffmpeg` module vendors the same Media3 decoder sources and is versioned with
+  the project.)
 - ABI splits (ADR-005) are now meaningful: each ABI carries its own native decoder blobs.
 - The extension covers codecs only, not containers: Media3 still demuxes with its own
   extractors, and media3 1.10.1 ships no extractors for ASF/WMA, APE, DSF/DFF or AIFF, so
   those formats cannot reach the FFmpeg decoder yet; closing that gap would require custom
-  extractors (or another demuxing path) feeding the bundled decoder.
+  extractors (or another demuxing path) feeding the bundled decoder. (Superseded by ADR-070:
+  custom AIFF/DSD/APE/ASF extractors now feed the local FFmpeg extension.)

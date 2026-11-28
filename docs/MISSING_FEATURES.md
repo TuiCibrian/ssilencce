@@ -16,7 +16,7 @@ described. Items in the appendix are not applicable to an open-source app.
 ## 1. Playback
 
 - **Session survival beyond force-stop** — ssilencce now opts into restoring an active session after a system service/process restart; Android force-stop and an OS kill that never restarts the service remain outside app control.
-- **Extra format playback (APE, WMA)** — AIFF/AIFC, DSF and DSDIFF (DFF) now play through custom Media3 extractors, with an opt-in supplementary indexer for files MediaStore misses and container/codec/decoder/bit-depth rows in song info. APE and WMA still do not play: the packaged Jellyfin FFmpeg 1.9.0+1 build enables only flac/alac/pcm_mulaw/pcm_alaw/mp3/aac/ac3/eac3/dca/mlp/truehd (verified: no `ff_ape_decoder`/`ff_wmav1_decoder`/`ff_wmav2_decoder`/`ff_wmapro_decoder` symbols), and Media3's JNI bridge does not pass the `bit_rate`/`block_align`/`bits_per_coded_sample` those decoders need. `.ape` is therefore not indexed either. Still missing vs Musicolet: system-decoder switch and multi-threaded decode.
+- **Extra format playback (APE, WMA)** — AIFF/AIFC, DSF/DSDIFF, APE and ASF/WMA v1/v2/Pro now play through custom Media3 extractors and the locally built FFmpeg decoder extension, with an opt-in supplementary indexer for files MediaStore misses and container/codec/decoder/bit-depth rows in song info. APE support targets Monkey's Audio 3.98+; WMA Lossless and WMA Voice remain unsupported. Run-3 emulator QA (Android 16/API 36, x86_64) played FFmpeg-generated WMA v1/v2 to completion in Extensions mode; the focused retest passed `luckynight.ape` (MAC 3990) playback and seeking via the external-audio mini player with zero decode errors, plus WMA v1/v2 playback in Automatic mode. WMA Pro has no fixture and remains unverified; the real-world `luckynight.wma` sample is WMA Lossless (ASF tag 0x0163), so its rejection is expected rather than an ASF v1/v2/Pro defect.
 
 ## 2. Queues
 
@@ -46,7 +46,8 @@ No remaining feature gaps.
 
 ## 8. File operations
 
-- **Mini Player popup** when opening files from other apps via VIEW intents.
+No remaining feature gaps; the external-audio mini player opens files from other apps via VIEW
+intents without replacing the main queue (see `docs/FEATURES.md` §1).
 
 ## 9. Now Playing screen
 
@@ -71,8 +72,8 @@ No remaining feature gaps.
 
 ## 12. Cast & Screencast (PRO)
 
-- **Chromecast** — implemented in the `github`/`playstore` flavors (see `docs/FEATURES.md` §8); `fdroid` stays GMS-free and has no Cast support. The opt-in **decode-on-device** option is implemented with processed PCM/WAV streaming (ReplayGain, balance and mono applied; the equalizer and playback speed are not streamed). No Cast receiver was available in the run-2 QA host, so receiver playback, seek/reconnect and long-session memory remain unverified. Still missing vs Musicolet: the companion "cast plugin" app.
-- **Screencast** — implemented for external presentation displays (HDMI, Miracast/wireless display, Chromecast-as-display routes exposed by the OS): the Now Playing screen is shown with `android.app.Presentation` without mirroring, and audio stays in the local playback pipeline so EQ, ReplayGain and crossfade keep working. Remaining gap vs Musicolet: EQ profiles keyed to a screencast display as such; the equalizer follows the actual audio output route (Cast/remote MediaRouter associations are supported).
+- **Chromecast** — implemented in the `github`/`playstore` flavors (see `docs/FEATURES.md` section 8); `fdroid` stays GMS-free and has no Cast support. The opt-in **decode-on-device** option is now implemented (processed PCM/WAV streaming with ReplayGain, balance, mono, a software mirror of the in-app equalizer chain and playback speed/pitch; the system equalizer and reverb are not mirrored). No Cast receiver was available in the run-2 or run-3 QA host, so receiver playback, seek/reconnect and long-session memory remain unverified. Still missing vs Musicolet: the companion "cast plugin" app.
+- **Screencast** — implemented for external presentation displays (HDMI, Miracast/wireless display, Chromecast-as-display routes exposed by the OS): the Now Playing screen is shown with `android.app.Presentation` without mirroring, and audio stays in the local playback pipeline so EQ, ReplayGain and crossfade keep working. EQ profiles keyed to a screencast display as such are implemented: while a presentation is active the equalizer offers a “Use with this display” association (normalized display name), the associated profile applies for the presentation and the previous profile is restored when it stops. Run-3 emulator QA found a presentation ComposeView owner crash and the missing Aurora screencast action; the focused default-GPU emulator retest passed Aurora launch, presentation start/stop without lifecycle errors, display association save, and restoration of the prior profile after stopping (simulated display; physical displays remain unverified). No remaining screencast gap vs Musicolet.
 
 ## 13. Headset, Bluetooth & USB
 
@@ -181,7 +182,7 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
 
 - Musicolet: own engine or System equalizer, configurable band count (3/5/10/15/31),
   preamp, per-output-device profiles, per-Bluetooth-device EQ, EQ presets save/delete.
-- ssilencce: three engine choices (classic Equalizer with device-fixed bands, DynamicsProcessing with 3/5/10/15/31 ISO bands and curve resampling, System/OEM panel hand-off), bass boost, virtualizer, loudness, compressor, limiter, profiles with broad output-type and exact hashed per-device associations, and JSON/AutoEq import-export (Musicolet lacks import/export).
+- ssilencce: three engine choices (classic Equalizer with device-fixed bands, DynamicsProcessing with 3/5/10/15/31 ISO bands and curve resampling, System/OEM panel hand-off), bass boost, virtualizer, loudness, compressor, limiter, profiles with broad output-type, exact hashed per-device and screencast-display profile associations, and JSON/AutoEq import-export (Musicolet lacks import/export).
 - See Part 1 §4 (per-BT device).
 
 ## 8. ReplayGain

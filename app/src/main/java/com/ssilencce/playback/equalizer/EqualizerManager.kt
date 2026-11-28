@@ -29,6 +29,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.media3.common.util.UnstableApi
+import com.ssilencce.R
 import com.ssilencce.core.audio.AudioOutputObserver
 import com.ssilencce.core.model.audiodevice.AudioDevice
 import com.ssilencce.core.model.audiodevice.AudioDeviceType
@@ -55,9 +56,16 @@ import com.ssilencce.core.model.equalizer.TempoState
 import com.ssilencce.core.model.equalizer.VirtualizerState
 import com.ssilencce.core.model.equalizer.VolumeState
 import com.ssilencce.core.model.equalizer.autoeq.AutoEqProfile
+import com.ssilencce.core.screencast.ActiveScreencastDisplay
+import com.ssilencce.core.screencast.ScreencastDisplayStateHolder
 import com.ssilencce.data.model.replaygain.ReplayGainMode
 import com.ssilencce.extensions.files.getFormattedFileName
 import com.ssilencce.extensions.utilities.toEnum
+import com.ssilencce.playback.cast.CastStreamAudioEffectsState
+import com.ssilencce.playback.cast.CastStreamCompressor
+import com.ssilencce.playback.cast.CastStreamEqBand
+import com.ssilencce.playback.cast.CastStreamEqSettings
+import com.ssilencce.playback.cast.CastStreamLimiter
 import com.ssilencce.playback.effects.ReverbController
 import com.ssilencce.playback.equalizer.engine.BasicEQEngine
 import com.ssilencce.playback.equalizer.engine.DynamicsProcessingEngine
@@ -76,6 +84,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -96,9 +105,14 @@ class EqualizerManager(
     private val monoProcessor: MonoAudioProcessor,
     private val reverbController: ReverbController,
     audioOutputObserver: AudioOutputObserver,
+    private val screencastDisplayState: ScreencastDisplayStateHolder,
 ) {
     private val eqScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var eqEngine: EQEngine? = null
+
+    val activeScreencastDisplay = screencastDisplayState.activeDisplay
+
+    private var screencastProfileOverride: ScreencastProfileOverride? = null
 
     val eqState =
         combine(
@@ -427,6 +441,87 @@ class EqualizerManager(
             .onEach { monoProcessor.isMonoEnabled = it }
             .launchIn(eqScope)
 
+        if (context.resources.getBoolean(R.bool.enable_cast_playback)) {
+            combine(
+                eqState.filterNot { it == EqState.Unspecified },
+                eqCurrentProfile,
+                bandCapabilities,
+                bassBoostState,
+                virtualizerState,
+            ) { state, profile, capabilities, bassBoost, virtualizer ->
+                val usable = state.isUsable
+                CastStreamEqBase(
+                    usable = usable,
+                    bands = if (usable) castStreamBands(state, profile, capabilities) else emptyList(),
+                    bassBoostDb =
+                        if (usable && bassBoost.isUsable) {
+                            (bassBoost.strength / BASSBOOST_MAX_STRENGTH * CAST_STREAM_MAX_BASS_BOOST_DB)
+                                .coerceIn(0f, CAST_STREAM_MAX_BASS_BOOST_DB)
+                        } else {
+                            0f
+                        },
+                    virtualizerStrength =
+                        if (usable && virtualizer.isUsable) {
+                            (virtualizer.strength / VIRTUALIZER_MAX_STRENGTH).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        },
+                    supportsDynamics = state.engineMode == EqEngineMode.DynamicsProcessing,
+                    proMode = state.proMode,
+                )
+            }.combine(
+                combine(loudnessGainState, compressorState, limiterState) { loudness, compressor, limiter ->
+                    Triple(loudness, compressor, limiter)
+                },
+            ) { base, (loudness, compressor, limiter) ->
+                if (!base.usable) {
+                    CastStreamEqSettings()
+                } else {
+                    CastStreamEqSettings(
+                        bands = base.bands,
+                        bassBoostDb = base.bassBoostDb,
+                        virtualizerStrength = base.virtualizerStrength,
+                        loudnessGainDb =
+                            if (loudness.isUsable) {
+                                loudness.gainInDb.coerceIn(0f, CAST_STREAM_MAX_LOUDNESS_DB)
+                            } else {
+                                0f
+                            },
+                        compressor =
+                            if (base.supportsDynamics && base.proMode && compressor.enabled) {
+                                CastStreamCompressor(
+                                    thresholdDb = compressor.threshold,
+                                    ratio = compressor.ratio,
+                                    attackMs = compressor.attackTimeMs,
+                                    releaseMs = compressor.releaseTimeMs,
+                                    kneeDb = compressor.kneeWidth,
+                                    noiseGateThresholdDb = compressor.noiseGateThreshold,
+                                    expanderRatio = compressor.expanderRatio,
+                                    preGainDb = compressor.preGain,
+                                    postGainDb = compressor.postGain,
+                                )
+                            } else {
+                                null
+                            },
+                        limiter =
+                            if (base.supportsDynamics && base.proMode && limiter.enabled) {
+                                CastStreamLimiter(
+                                    thresholdDb = limiter.threshold,
+                                    ratio = limiter.ratio,
+                                    attackMs = limiter.attackTimeMs,
+                                    releaseMs = limiter.releaseTimeMs,
+                                    postGainDb = limiter.postGain,
+                                )
+                            } else {
+                                null
+                            },
+                    )
+                }
+            }.debounce(CAST_STREAM_EQ_DEBOUNCE_MS)
+                .onEach { CastStreamAudioEffectsState.updateEq(it) }
+                .launchIn(eqScope)
+        }
+
         reverbState
             .filterNot { it == ReverbState.Unspecified }
             .debounce(50)
@@ -451,10 +546,22 @@ class EqualizerManager(
             audioOutputObserver.audioDevice,
             eqProfiles,
             eqState.filterNot { it == EqState.Unspecified },
-        ) { device, profiles, state -> Triple(device, profiles, state) }
-            .debounce(100)
-            .onEach { (device, profiles, state) ->
-                setCurrentDevice(device, profiles, state)
+            screencastDisplayState.activeDisplay,
+        ) { device, profiles, state, display ->
+            OutputAssociationSnapshot(
+                device = device,
+                profiles = profiles,
+                state = state,
+                activeDisplay = display,
+            )
+        }.debounce(100)
+            .onEach { snapshot ->
+                setCurrentDevice(
+                    currentDevice = snapshot.device,
+                    profiles = snapshot.profiles,
+                    currentState = snapshot.state,
+                    activeDisplay = snapshot.activeDisplay,
+                )
             }.flowOn(IO)
             .launchIn(eqScope)
     }
@@ -591,11 +698,13 @@ class EqualizerManager(
         profileName: String,
         associatedDevices: Set<AudioDeviceType>,
         associatedDeviceKeys: Set<String> = emptySet(),
+        associatedDisplayKeys: Set<String> = emptySet(),
     ): EqProfile =
         eqCustomProfile.value.copy(
             name = profileName,
             associations = associatedDevices,
             associatedDeviceKeys = associatedDeviceKeys,
+            associatedDisplayKeys = associatedDisplayKeys,
             isCustom = false,
             isAutoEq = false,
         )
@@ -605,6 +714,7 @@ class EqualizerManager(
         newName: String,
         newAssociations: Set<AudioDeviceType>,
         newDeviceKeys: Set<String> = emptySet(),
+        newDisplayKeys: Set<String> = emptySet(),
     ): Boolean {
         val trimmedName = newName.trim()
         if (trimmedName.isEmpty()) return false
@@ -627,6 +737,7 @@ class EqualizerManager(
                             name = trimmedName,
                             associations = newAssociations,
                             associatedDeviceKeys = newDeviceKeys,
+                            associatedDisplayKeys = newDisplayKeys,
                         )
                     }
 
@@ -634,6 +745,7 @@ class EqualizerManager(
                         oldProfile.copy(
                             associations = oldProfile.associations - newAssociations,
                             associatedDeviceKeys = oldProfile.associatedDeviceKeys - newDeviceKeys,
+                            associatedDisplayKeys = oldProfile.associatedDisplayKeys - newDisplayKeys,
                         )
                     }
                 }
@@ -665,6 +777,7 @@ class EqualizerManager(
                         oldProfile.copy(
                             associations = oldProfile.associations - profile.associations,
                             associatedDeviceKeys = oldProfile.associatedDeviceKeys - profile.associatedDeviceKeys,
+                            associatedDisplayKeys = oldProfile.associatedDisplayKeys - profile.associatedDisplayKeys,
                         )
                     }
                 }
@@ -675,6 +788,7 @@ class EqualizerManager(
                     oldProfile.copy(
                         associations = oldProfile.associations - profile.associations,
                         associatedDeviceKeys = oldProfile.associatedDeviceKeys - profile.associatedDeviceKeys,
+                        associatedDisplayKeys = oldProfile.associatedDisplayKeys - profile.associatedDisplayKeys,
                     )
                 } + profile
             setEqualizerProfiles(normalized)
@@ -1196,7 +1310,24 @@ class EqualizerManager(
         currentDevice: AudioDevice,
         profiles: List<EqProfile>,
         currentState: EqState,
+        activeDisplay: ActiveScreencastDisplay?,
     ) {
+        val displayProfile =
+            activeDisplay?.let { display ->
+                profiles.firstOrNull { profile ->
+                    profile.associatedDisplayKeys.contains(display.associationKey)
+                }
+            }
+        if (displayProfile != null) {
+            applyScreencastProfile(displayProfile)
+            return
+        }
+
+        if (screencastProfileOverride != null) {
+            revertScreencastProfile()
+            return
+        }
+
         if (currentState == EqState.Unspecified || !currentState.supported ||
             currentDevice == AudioDevice.UnknownDevice
         ) {
@@ -1211,6 +1342,7 @@ class EqualizerManager(
                         EqOutputAssociationPolicy.Association(
                             typeNames = profile.associations.mapTo(mutableSetOf()) { it.name },
                             deviceKeys = profile.associatedDeviceKeys,
+                            displayKeys = profile.associatedDisplayKeys,
                         ),
                 )
             }
@@ -1229,6 +1361,53 @@ class EqualizerManager(
         }
         setCurrentProfile(targetProfile)
     }
+
+    /**
+     * Applies the profile associated with the presenting screencast display and remembers what was
+     * current so [revertScreencastProfile] can undo it when the presentation ends.
+     */
+    private suspend fun applyScreencastProfile(profile: EqProfile) {
+        val currentProfile = storedCurrentProfile() ?: eqCurrentProfile.value
+        val existingOverride = screencastProfileOverride
+        if (existingOverride != null && existingOverride.profile == profile &&
+            currentProfile == profile
+        ) {
+            return
+        }
+        val previousProfile =
+            existingOverride?.previousProfile
+                ?: currentProfile.takeUnless { it == profile }
+        screencastProfileOverride =
+            ScreencastProfileOverride(
+                profile = profile,
+                previousProfile = previousProfile,
+            )
+        if (currentProfile != profile) {
+            setCurrentProfile(profile)
+        }
+    }
+
+    private suspend fun revertScreencastProfile() {
+        val override = screencastProfileOverride ?: return
+        screencastProfileOverride = null
+        val previousProfile = override.previousProfile ?: return
+        val storedProfile = storedCurrentProfile() ?: eqCurrentProfile.value
+        if (storedProfile != override.profile) {
+            // The user picked or tweaked a profile during the presentation; keep that choice.
+            return
+        }
+        setCurrentProfile(previousProfile)
+    }
+
+    /** Reads the applied profile exactly as persisted, avoiding StateFlow propagation lag. */
+    private suspend fun storedCurrentProfile(): EqProfile? =
+        runCatching {
+            context.eqDataStore.data
+                .first()[Keys.PRESET]
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { Json.decodeFromString<EqProfile>(it) }
+        }.getOrNull()
 
     suspend fun setAutoEqProfile(profile: AutoEqProfile) {
         val currentBandCount = eqState.value.preferredBandCount
@@ -1436,6 +1615,58 @@ class EqualizerManager(
         }
     }
 
+    private data class CastStreamEqBase(
+        val usable: Boolean,
+        val bands: List<CastStreamEqBand>,
+        val bassBoostDb: Float,
+        val virtualizerStrength: Float,
+        val supportsDynamics: Boolean,
+        val proMode: Boolean,
+    )
+
+    /**
+     * Resolves the effective band curve for the software mirror of the Cast stream. The engine's
+     * own layout wins (device-specific bands for the Basic engine, the DynamicsProcessing band
+     * table otherwise); a profile with a different band count is resampled in log-frequency space.
+     */
+    private fun castStreamBands(
+        state: EqState,
+        profile: EqProfile,
+        capabilities: EqBandCapabilities,
+    ): List<CastStreamEqBand> {
+        val bandCount = state.preferredBandCount.takeIf { it > 0 } ?: profile.numberOfBands
+        if (bandCount <= 0) return emptyList()
+        val frequencies =
+            capabilities.getFrequenciesOrNull(bandCount)
+                ?: EqBandFrequencies.forBandCount(bandCount)
+                ?: EqBandFrequencies.logSpaced(bandCount)
+        if (frequencies.isEmpty()) return emptyList()
+        val gains =
+            when {
+                !profile.isValid -> {
+                    FloatArray(frequencies.size)
+                }
+
+                profile.numberOfBands == frequencies.size -> {
+                    profile.levels
+                }
+
+                else -> {
+                    EqBandResampler.resample(
+                        levels = profile.levels,
+                        sourceFrequenciesInHz = EqBandResampler.sourceFrequencies(profile.numberOfBands, capabilities),
+                        targetFrequenciesInHz = frequencies,
+                    )
+                }
+            }
+        return frequencies.indices.map { index ->
+            CastStreamEqBand(
+                frequencyHz = frequencies[index].toFloat(),
+                gainDb = gains.getOrElse(index) { 0f },
+            )
+        }
+    }
+
     suspend fun resetConfiguration() {
         resetConfigurationWithNewEngineMode(eqState.value.engineMode)
     }
@@ -1454,6 +1685,18 @@ class EqualizerManager(
             setBandCapabilities(EqBandCapabilities.Empty)
         }
     }
+
+    private data class ScreencastProfileOverride(
+        val profile: EqProfile,
+        val previousProfile: EqProfile?,
+    )
+
+    private data class OutputAssociationSnapshot(
+        val device: AudioDevice,
+        val profiles: List<EqProfile>,
+        val state: EqState,
+        val activeDisplay: ActiveScreencastDisplay?,
+    )
 
     interface Keys {
         companion object {
@@ -1540,6 +1783,10 @@ class EqualizerManager(
 
         const val VIRTUALIZER_MIN_STRENGTH = 0f
         const val VIRTUALIZER_MAX_STRENGTH = 1000f
+
+        private const val CAST_STREAM_EQ_DEBOUNCE_MS = 60L
+        private const val CAST_STREAM_MAX_BASS_BOOST_DB = 12f
+        private const val CAST_STREAM_MAX_LOUDNESS_DB = 40f
 
         const val MIN_SPEED = .5f
         const val MAX_SPEED = 2f

@@ -15,7 +15,10 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.ssilencce.coil.CoverProvider
@@ -25,6 +28,7 @@ import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.media.resolvedArtistName
 import com.ssilencce.playback.PlaybackService
 import com.ssilencce.playback.ProgressObserver
+import com.ssilencce.playback.extractor.ExtraExtractorsFactory
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.TagWebsiteFilter
 import kotlinx.coroutines.Dispatchers
@@ -335,14 +339,26 @@ class MiniPlayerViewModel(
 
     private fun buildPlayer(): ExoPlayer =
         ExoPlayer
-            .Builder(context)
-            .setAudioAttributes(
+            .Builder(
+                context,
+                DefaultRenderersFactory(context).setExtensionRendererMode(
+                    DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON,
+                ),
+            ).setAudioAttributes(
                 AudioAttributes
                     .Builder()
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
                 true,
+            ).setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    context,
+                    ExtraExtractorsFactory(
+                        DefaultExtractorsFactory()
+                            .setConstantBitrateSeekingEnabled(true),
+                    ),
+                ),
             ).setHandleAudioBecomingNoisy(true)
             .build()
             .also { it.addListener(this) }

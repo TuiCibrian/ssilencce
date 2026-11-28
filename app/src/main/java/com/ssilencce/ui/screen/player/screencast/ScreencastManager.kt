@@ -24,6 +24,7 @@ import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.google.common.util.concurrent.ListenableFuture
 import com.ssilencce.R
+import com.ssilencce.core.screencast.ScreencastDisplayStateHolder
 import com.ssilencce.data.local.repository.LyricsRepository
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.model.Song
@@ -50,6 +51,7 @@ class ScreencastManager(
     context: Context,
     private val repository: Repository,
     lyricsRepository: LyricsRepository,
+    private val displayState: ScreencastDisplayStateHolder,
 ) {
     private val appContext = context.applicationContext
     private val displayManager = appContext.getSystemService<DisplayManager>()
@@ -174,6 +176,7 @@ class ScreencastManager(
                 presentation = null
                 _activeDisplayId.value = null
                 activeDisplayName = null
+                displayState.clear()
                 releasePlayback()
             }
         }
@@ -195,6 +198,7 @@ class ScreencastManager(
                 .orEmpty()
                 .trim()
                 .ifBlank { displayFallback(displayId) }
+        displayState.setActiveDisplay(displayId, activeDisplayName.orEmpty())
         connectPlayback()
         publishPlaybackState()
         syncMediaItem()
@@ -275,6 +279,7 @@ class ScreencastManager(
     }
 
     private fun dismissPresentation() {
+        displayState.clear()
         val current = presentation ?: return
         presentation = null
         current.setOnDismissListener(null)

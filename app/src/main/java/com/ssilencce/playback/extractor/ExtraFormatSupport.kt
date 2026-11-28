@@ -105,16 +105,19 @@ object ExtraFormatSupport {
 
             ExtraFormatKind.WMA -> {
                 val platformDecoder = hasPlatformAudioDecoder(ExtraMimeTypes.WMA)
-                val ffmpegDecoder = BundledFfmpegProbe.hasDecoder("wmav2")
+                val ffmpegDecoder =
+                    BundledFfmpegProbe.hasDecoder("wmav1") &&
+                        BundledFfmpegProbe.hasDecoder("wmav2") &&
+                        BundledFfmpegProbe.hasDecoder("wmapro")
                 ExtraFormatDescriptor(
                     kind = kind,
                     container = "ASF (Windows Media Audio)",
-                    codec = "WMA",
+                    codec = "WMA v1/v2/Pro",
                     decoder =
                         if (platformDecoder) {
                             "Platform MediaCodec (WMA)"
                         } else if (ffmpegDecoder) {
-                            "FFmpeg (wmav2)"
+                            "FFmpeg (wmav1/wmav2/wmapro)"
                         } else {
                             null
                         },

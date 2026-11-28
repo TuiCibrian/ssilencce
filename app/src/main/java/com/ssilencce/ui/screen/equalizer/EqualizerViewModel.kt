@@ -65,6 +65,7 @@ class EqualizerViewModel(
     val volumeState = equalizerManager.volumeState
     val audioDevice = audioOutputObserver.audioDevice
     val bitPerfectState = audioOutputObserver.bitPerfectState
+    val screencastDisplay = equalizerManager.activeScreencastDisplay
 
     val autoEqProfiles = equalizerManager.autoEqProfiles
 
@@ -334,6 +335,7 @@ class EqualizerViewModel(
         canReplace: Boolean,
         associatedDevices: Set<AudioDeviceType>,
         associatedDeviceKeys: Set<String> = emptySet(),
+        associatedDisplayKeys: Set<String> = emptySet(),
     ) = viewModelScope.launch(Dispatchers.IO) {
         val result =
             if (!canReplace && !equalizerManager.isProfileNameAvailable(profileName)) {
@@ -344,6 +346,7 @@ class EqualizerViewModel(
                         profileName,
                         associatedDevices,
                         associatedDeviceKeys,
+                        associatedDisplayKeys,
                     )
                 if (equalizerManager.addProfile(newProfile, canReplace, useProfile = true)) {
                     ProfileOpResult(true, R.string.profile_saved_successfully)
@@ -359,12 +362,13 @@ class EqualizerViewModel(
         newName: String?,
         newAssociations: Set<AudioDeviceType>,
         newDeviceKeys: Set<String> = emptySet(),
+        newDisplayKeys: Set<String> = emptySet(),
     ) = viewModelScope.launch(Dispatchers.IO) {
         val result =
             if (newName.isNullOrBlank()) {
                 ProfileOpResult(false, canDismiss = false)
             } else {
-                if (equalizerManager.editProfile(profile, newName, newAssociations.toSet(), newDeviceKeys)) {
+                if (equalizerManager.editProfile(profile, newName, newAssociations.toSet(), newDeviceKeys, newDisplayKeys)) {
                     ProfileOpResult(true, R.string.profile_saved_successfully)
                 } else {
                     ProfileOpResult(false, R.string.the_profile_could_not_be_saved)

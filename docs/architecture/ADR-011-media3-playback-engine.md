@@ -14,7 +14,7 @@ engine was ExoPlayer; Media3 is its successor with first-class `MediaSession`,
 ## Decision
 
 - Use Media3 1.10.1 (`media3-exoplayer`, `media3-session`, `media3-exoplayer-midi`,
-  `media3-ui-compose`; plus the Jellyfin fork `media3-ffmpeg-decoder` — see ADR-017).
+  `media3-ui-compose`; plus the local `lib-decoder-ffmpeg` extension — see ADR-070).
 - Run playback inside `PlaybackService`, a `MediaLibraryService` owning an `ExoPlayer` built
   with `setWakeMode(C.WAKE_MODE_LOCAL)`, audio attributes, and a custom
   `AlacWorkaroundCodecSelector` (ADR-017).

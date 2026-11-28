@@ -47,8 +47,9 @@ single `:app` module with product flavors, so the integration must compile from 
 - `fdroid` stays GMS-free: no Cast classes, no Cast metadata, no `media3-cast`.
 - Cast playback runs through the receiver, so local DSP (EQ, ReplayGain, mono, A-B repeat,
   per-song tempo, crossfade) and the local fade/volume controllers do not apply while casting.
-  The opt-in decode-on-device mode from ADR-069 changes this for ReplayGain, balance and mono
-  only; EQ and tempo remain outside the streamed signal. The Cast receiver also does not support
+  The opt-in decode-on-device mode from ADR-069 changes this for ReplayGain, balance, mono, a
+  software mirror of the in-app equalizer chain and playback speed/pitch; the system equalizer and
+  reverb remain outside the streamed signal. The Cast receiver also does not support
   shuffle mode through `RemoteCastPlayer`; the queue is
   played in its stored order. Repeat, seek, play/pause, next/previous, favorite, history and
   scrobbling continue to work because media ids, metadata and the media-session pipeline are

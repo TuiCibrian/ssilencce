@@ -27,10 +27,8 @@ import java.util.concurrent.ConcurrentHashMap
  * private native method. Reflection is used here (and only here) so the app can tell the user
  * exactly which decoders the packaged native build contains instead of failing at playback time.
  *
- * The current dependency is `org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1`, whose build script
- * enables `flac alac pcm_mulaw pcm_alaw mp3 aac ac3 eac3 dca mlp truehd`. APE (`ape`) and the WMA
- * decoders (`wmav1`, `wmav2`, `wmapro`, `wmalossless`) are not compiled in, so their probe returns
- * false on every device.
+ * The dependency is now the local `:lib-decoder-ffmpeg` module (FFmpeg 6.0.1), whose build enables
+ * `flac alac pcm_mulaw pcm_alaw mp3 aac ac3 eac3 dca mlp truehd ape wmav1 wmav2 wmapro`.
  */
 object BundledFfmpegProbe {
     private val decoderCache = ConcurrentHashMap<String, Boolean>()

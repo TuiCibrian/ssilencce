@@ -15,6 +15,18 @@
         <item>ResumeAfterCall</item>
     </string-array>
 
+    <string-array name="pref_decoder_mode_entries">
+        <item>@string/decoder_mode_automatic</item>
+        <item>@string/decoder_mode_system</item>
+        <item>@string/decoder_mode_extensions</item>
+    </string-array>
+
+    <string-array name="pref_decoder_mode_values">
+        <item>Automatic</item>
+        <item>System</item>
+        <item>Extensions</item>
+    </string-array>
+
     <string-array name="pref_backup_frequency_entries">
         <item>@string/daily</item>
         <item>@string/weekly</item>

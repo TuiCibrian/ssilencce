@@ -256,6 +256,10 @@ internal class CastMediaServer(
      * Serves a live 16-bit PCM WAV stream from [stream]. The RIFF/data sizes are unknown so the
      * receiver treats it as a byte stream; range requests are not supported and reconnect at the
      * current live position instead.
+     *
+     * The tapped PCM is passed through the software mirror of the in-app equalizer chain and the
+     * playback tempo on this HTTP writer thread, so the receiver hears the same mix as the local
+     * player. The stage is reset whenever the stream drops buffered audio (seek or replay).
      */
     private fun serveLivePcm(
         stream: CastPcmStream,
@@ -301,13 +305,26 @@ internal class CastMediaServer(
         writeHttpChunk(output, wavHeader(format))
         output.flush()
         try {
+            val processor = CastStreamAudioProcessor().apply { configure(format) }
+            var generation = stream.resetGeneration
             val buffer = ByteArray(PCM_CHUNK_SIZE)
             while (running.get() && !socket.isClosed) {
                 val read = stream.read(buffer, PCM_READ_TIMEOUT_MS)
                 if (read < 0) break
                 if (read == 0) continue
-                writeHttpChunk(output, buffer, read)
-                output.flush()
+                if (stream.resetGeneration != generation) {
+                    generation = stream.resetGeneration
+                    processor.reset()
+                }
+                val processed = processor.process(buffer, read)
+                if (processed > 0) {
+                    writeHttpChunk(output, processor.output, processed)
+                    output.flush()
+                }
+            }
+            val tail = processor.finish()
+            if (tail > 0) {
+                writeHttpChunk(output, processor.output, tail)
             }
             output.write(END_CHUNK)
             output.flush()

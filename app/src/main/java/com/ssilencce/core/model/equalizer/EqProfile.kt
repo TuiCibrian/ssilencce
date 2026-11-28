@@ -17,6 +17,8 @@ data class EqProfile(
     val associations: Set<AudioDeviceType> = emptySet(),
     @SerialName("device_keys")
     val associatedDeviceKeys: Set<String> = emptySet(),
+    @SerialName("display_keys")
+    val associatedDisplayKeys: Set<String> = emptySet(),
     val isCustom: Boolean = false,
     val isAutoEq: Boolean = false,
 ) {
@@ -54,6 +56,7 @@ data class EqProfile(
         if (!levels.contentEquals(other.levels)) return false
         if (associations != other.associations) return false
         if (associatedDeviceKeys != other.associatedDeviceKeys) return false
+        if (associatedDisplayKeys != other.associatedDisplayKeys) return false
         if (isCustom != other.isCustom) return false
 
         return true
@@ -64,6 +67,7 @@ data class EqProfile(
         result = 31 * result + levels.contentHashCode()
         result = 31 * result + associations.hashCode()
         result = 31 * result + associatedDeviceKeys.hashCode()
+        result = 31 * result + associatedDisplayKeys.hashCode()
         result = 31 * result + isCustom.hashCode()
         return result
     }

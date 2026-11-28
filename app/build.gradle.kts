@@ -384,6 +384,7 @@ dependencies {
     "playstoreImplementation"(libs.media3.cast)
 
     implementation(libs.material.components)
+    implementation(project(":lib-decoder-ffmpeg"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.concurrent.futures)

@@ -520,6 +520,31 @@
             app:widgetLayout="@layout/preference_switch"
             app:key="prevent_playback_when_muted"/>
 
+        <ListPreference
+            app:icon="@drawable/ic_graphic_eq_24dp"
+            app:title="@string/decoder_mode_title"
+            app:entries="@array/pref_decoder_mode_entries"
+            app:entryValues="@array/pref_decoder_mode_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="Automatic"
+            app:layout="@layout/list_item_view"
+            app:key="decoder_mode"/>
+
+        <Preference
+            app:summary="@string/decoder_mode_note"
+            app:persistent="false"
+            app:selectable="false"
+            app:layout="@layout/list_item_view"/>
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_speed_24dp"
+            app:title="@string/media_codec_async_queueing_title"
+            app:summary="@string/media_codec_async_queueing_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="media_codec_async_queueing"/>
+
         <SwitchPreferenceCompat
             app:iconSpaceReserved="true"
             app:title="@string/mp3_index_seeking_title"

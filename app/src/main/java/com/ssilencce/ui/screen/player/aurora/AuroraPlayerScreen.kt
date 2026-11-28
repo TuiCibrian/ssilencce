@@ -263,6 +263,7 @@ internal fun AuroraPlayerScreen(
                             if (castAvailable) {
                                 overflowItem(R.id.action_cast, R.string.cast_device, R.drawable.ic_cast_24dp, onItemClick)
                             }
+                            overflowItem(R.id.action_screencast, R.string.screencast_title, R.drawable.ic_screencast_24dp, onItemClick)
                             overflowItem(R.id.action_fullscreen_art, R.string.action_view_full_art, R.drawable.ic_open_in_full_24dp, onItemClick)
                             overflowItem(R.id.action_playing_queue, R.string.playing_queue_label, R.drawable.ic_queue_music_24dp, onItemClick)
                             overflowItem(R.id.action_seek_to, R.string.seek_to_title, R.drawable.ic_history_24dp, onItemClick)

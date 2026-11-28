@@ -906,6 +906,7 @@
     <string name="replace_profile_with_same_name">Replace profile with same name</string>
     <string name="use_with_devices_title">Use with devices:</string>
     <string name="use_with_current_device">Use with this device: %1$s</string>
+    <string name="use_with_current_screencast_display">Use with this display: %1$s</string>
     <string name="profile_name">Profile name</string>
     <string name="that_name_is_already_in_use">That name is already in use.</string>
     <string name="profile_saved_successfully">Profile saved successfully.</string>
@@ -937,7 +938,7 @@
     <string name="cast_no_network">Connect to a Wi-Fi network to cast local music.</string>
     <string name="cast_settings_title">Cast settings</string>
     <string name="cast_decode_on_device_title">Decode on device</string>
-    <string name="cast_decode_on_device_summary">Stream music after this device\'s volume leveling, balance and mono processing instead of sending the original file. Applies to new cast sessions; uses more battery and doesn\'t include the equalizer or speed changes.</string>
+    <string name="cast_decode_on_device_summary">Stream music after this device\'s volume leveling, balance, mono, equalizer and speed processing instead of sending the original file (equalizer and speed are approximated in software). Applies to new cast sessions and uses more battery.</string>
     <string name="screencast_title">Screencast to display</string>
     <string name="screencast_description">Shows the Now Playing screen on an external display without mirroring the phone. Audio keeps playing through this device\'s equalizer, ReplayGain and crossfade pipeline.</string>
     <string name="screencast_enable_title">Show on external display</string>
@@ -1667,6 +1668,13 @@
     <string name="prevent_playback_when_muted_title">Don\'t start playback when muted</string>
     <string name="prevent_playback_when_muted_summary">Keeps playback paused while the media volume is zero. Raise the volume to start.</string>
     <string name="playback_muted_message">Raise the media volume to start playback</string>
+    <string name="decoder_mode_title">Decoder</string>
+    <string name="decoder_mode_automatic">Automatic</string>
+    <string name="decoder_mode_system">Prefer system decoders</string>
+    <string name="decoder_mode_extensions">Prefer FFmpeg extension</string>
+    <string name="decoder_mode_note">Automatic uses the device\'s MediaCodec decoders and falls back to the bundled FFmpeg extension. The FFmpeg extension covers more formats but uses more CPU. Changes take effect after restarting the app; playback uses the current decoder until then.</string>
+    <string name="media_codec_async_queueing_title">Multi-threaded decoding</string>
+    <string name="media_codec_async_queueing_summary">Forces asynchronous MediaCodec queueing so codec work can run on worker threads. Android 12+ already uses it by default; enable to force it on older versions or when the system chooses synchronous mode. Leave off if playback breaks up.\nRequires app restart.</string>
     <string name="mp3_index_seeking_title">MP3 index seeking</string>
     <string name="mp3_index_seeking_summary">Loads the entire MP3 file into memory for seeking instead of relying on the Xing header.
         Use only if seeking fails on some VBR files.
