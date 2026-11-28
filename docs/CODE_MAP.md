@@ -1470,7 +1470,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** Uri, readPictures flag.
   - **Outputs:** Metadata accessors (all/get/first/merge/frontCover), Bitmap via Picture.toBitmap.
   - **Dependencies:** TagLib (com.kyant.taglib), ContentResolver, Jaudiotagger GenreTypes.
-  - **Consumed by:** InfoViewModel, TagEditorViewModel, MetadataField, ReplayGainTagExtractor, LyricsRepository.
+  - **Consumed by:** InfoViewModel, TagEditorViewModel, MetadataField, ReplayGainTagExtractor, ReplayGainScanner, LyricsRepository.
   - **Related files:** MetadataWriter.kt, ReplayGainTagExtractor.kt, MetadataField.kt.
   - **Notes:** Catches all throwables; dup()-detached file descriptors.
 
@@ -1547,13 +1547,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `data/local/replaygain/ReplayGainScanner.kt` — Album-grouped scan orchestration.
   - **Purpose:** Measure selected songs and write track/album ReplayGain.
-  - **Responsibilities:** De-duplicate songs; group by album; measure sequentially with cancellation; write album gain only for complete, fully measured albums; snapshot previous album tags and roll back on a write failure; report progress/failures.
-  - **Inputs:** Repository, decoder, tag writer, selected songs, progress callback.
-  - **Outputs:** ReplayGainScanResult (written/failed/cancelled/failures).
-  - **Dependencies:** Repository, ReplayGainDecoder, ReplayGainAnalyzer, ReplayGainTagWriter, ReplayGainTagExtractor, kotlinx.coroutines.
+  - **Responsibilities:** De-duplicate songs; group by album; accept a skip-existing-tags flag, read each song's tags fresh through `MetadataReader` and resolve existing gains with `ReplayGainTagResolver`, count skipped songs without decoding them; measure sequentially with cancellation; write album gain only for complete, fully measured albums; snapshot previous album tags and roll back on a write failure; invalidate the playback extractor cache after successful writes/rollbacks; report progress/failures.
+  - **Inputs:** Repository, decoder, tag writer, selected songs, `skipExistingTags`, progress callback.
+  - **Outputs:** ReplayGainScanResult (written/failed/skipped/cancelled/failures).
+  - **Dependencies:** Repository, ReplayGainDecoder, ReplayGainAnalyzer, ReplayGainTagWriter, ReplayGainTagExtractor, MetadataReader, ReplayGainTagResolver, kotlinx.coroutines.
   - **Consumed by:** ReplayGainScanViewModel.
   - **Related files:** ReplayGainScanViewModel.kt, ReplayGainTagWriter.kt.
-  - **Notes:** Partial selections never receive fabricated album tags; a complete-album write failure suppresses new album values, restores already-tagged tracks and continues remaining tracks with track tags only; cancellation never completes album tags from a partial set. Per-file failures are logged under the `ReplayGainScan` tag.
+  - **Notes:** Partial selections never receive fabricated album tags; a skipped song leaves its album partially measured, so no new album gain is written for that album and existing album tags on rewritten tracks stay untouched because the writer uses `replaceAlbum = false`. A complete-album write failure suppresses new album values, restores already-tagged tracks and continues remaining tracks with track tags only; cancellation never completes album tags from a partial set. Per-file failures are logged under the `ReplayGainScan` tag.
 
 - `data/local/replaygain/WavId3v2TagCodec.kt` - Explicit RIFF WAV ID3v2 ReplayGain codec.
   - **Purpose:** Persist WAV ReplayGain tags without relying on TagLib's non-persisting WAV save path.
@@ -2828,7 +2828,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** SharedPreferences, AppCompatDelegate, CategoryInfo, Cutoff, NotPlayedDaysPolicy, FileUtil, Calendar/JSON helpers. HeadsetButtonPolicy, HeadsetButtonAction, IgnoreKeywordPolicy.
   - **Consumed by:** PlaybackService, AudioFocusController, MainActivity, AbsThemeActivity, AbsPlayerFragment, EqualizerViewModel, ViewExt, NavigationExt, nearly all UI.
   - **Related files:** `App.kt` (defaults), `extensions/SharedPreferencesExt.kt`, `extensions/utilities/Utilities.kt`, `extensions/utilities/CalendarExt.kt`, `util/AudioFocusMode.kt`, `core/sort/IgnoreKeywordPolicy.kt`.
-  - **Notes:** `LASTFM_LOGIN`/`LISTENBRAINZ_LOGIN` keys; lists serialized via kotlinx JSON; enums by name or ordinal. Audio-focus mode falls back to Ignore when the legacy IGNORE_AUDIO_FOCUS flag is set. Aurora does not overwrite saved alternative theme/player choices. Headset keys fall back to PlayPause/Next/Previous/PlayPause, 4+ off and 300 ms on existing installs; delay values outside 250/300/400/500/600 normalize to 300. `sorting_ignore_keywords` is a sanitized string set (default empty); it is read only while the article switch is on. `maximum_song_duration` defaults to 0 (unlimited); minimum defaults to 15 seconds. `not_played_days` defaults to 0, which resolves through the history interval; positive values produce an N-day cutoff and a localized plural description. `song_title_mode` defaults to FollowSort; `show_list_date_modified` defaults to false. `libraryCategories` filters unavailable Composers and appends new AlbumArtists/Composers/Queues entries invisible, preserving existing stored order and the original first five tabs. `decoder_mode` stores `DecoderMode` names with `Automatic` as the default; `media_codec_async_queueing` defaults false and, when enabled, forces MediaCodec asynchronous queueing. `sorting_natural_fields` is a string set of enabled `SortField` tokens and defaults to all fields when absent, preserving the previous numeric-aware ordering; an explicitly empty set means plain lexical ordering for every field.
+  - **Notes:** `LASTFM_LOGIN`/`LISTENBRAINZ_LOGIN` keys; lists serialized via kotlinx JSON; enums by name or ordinal. `replay_gain_skip_existing_tags` defaults to `false`; off keeps recalculating every selected song. Audio-focus mode falls back to Ignore when the legacy IGNORE_AUDIO_FOCUS flag is set. Aurora does not overwrite saved alternative theme/player choices. Headset keys fall back to PlayPause/Next/Previous/PlayPause, 4+ off and 300 ms on existing installs; delay values outside 250/300/400/500/600 normalize to 300. `sorting_ignore_keywords` is a sanitized string set (default empty); it is read only while the article switch is on. `maximum_song_duration` defaults to 0 (unlimited); minimum defaults to 15 seconds. `not_played_days` defaults to 0, which resolves through the history interval; positive values produce an N-day cutoff and a localized plural description. `song_title_mode` defaults to FollowSort; `show_list_date_modified` defaults to false. `libraryCategories` filters unavailable Composers and appends new AlbumArtists/Composers/Queues entries invisible, preserving existing stored order and the original first five tabs. `decoder_mode` stores `DecoderMode` names with `Automatic` as the default; `media_codec_async_queueing` defaults false and, when enabled, forces MediaCodec asynchronous queueing. `sorting_natural_fields` is a string set of enabled `SortField` tokens and defaults to all fields when absent, preserving the previous numeric-aware ordering; an explicitly empty set means plain lexical ordering for every field.
 
 
 - `util/AuroraPreferences.kt` — Independent Aurora appearance and ribbon-motion preference keys.
@@ -5495,23 +5495,23 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/replaygain/ReplayGainScanActivity.kt` — Compose ReplayGain calculation activity.
   - **Purpose:** Confirm, run, cancel and report an offline ReplayGain scan.
-  - **Responsibilities:** Load selected song IDs, request read/write access, request MediaStore write grant on Android 11+, render confirmation/progress/result including each failed title/reason, keep screen on, cancel on finish.
+  - **Responsibilities:** Load selected song IDs, load the persisted skip-existing choice, render it on the Ready screen, request read/write access, request the scoped MediaStore write grant only after the Calculate tap, render confirmation/progress/result including each failed title/reason and the skipped count in progress/results, keep screen on, cancel on finish.
   - **Inputs:** EXTRA_SONG_IDS long array, ReplayGainScanViewModel state.
   - **Outputs:** Scan start/cancel; finished/error UI with per-file failure details.
   - **Dependencies:** AbsBaseActivity, Compose Material3, MediaStore, Koin ViewModel, ReplayGainScanViewModel.
   - **Consumed by:** MenuItemClickExt (song/album/artist selection).
   - **Related files:** ReplayGainScanViewModel.kt, MenuItemClickExt.kt, MainModule.kt.
-  - **Notes:** Write grant is scoped to the selected URIs; reads use READ_MEDIA_AUDIO/READ_EXTERNAL_STORAGE and legacy write below R.
+  - **Notes:** Write grant is scoped to the selected URIs; reads use READ_MEDIA_AUDIO/READ_EXTERNAL_STORAGE and legacy write below R. The scan no longer auto-starts when Ready; the user confirms the skip choice and taps Calculate.
 
 - `ui/screen/replaygain/ReplayGainScanViewModel.kt` — State holder for the ReplayGain scan flow.
   - **Purpose:** Load selected songs and expose scan progress/result without blocking the UI.
-  - **Responsibilities:** Resolve song IDs; prepare Ready state; run ReplayGainScanner; publish Loading/Ready/Running/Finished/Empty/Error; cancel and clear jobs.
-  - **Inputs:** Repository, ReplayGainScanner, selected IDs.
+  - **Responsibilities:** Resolve song IDs; prepare Ready state; pass the skip-existing flag to the scanner and carry the skipped count through Running/Finished, including cancellation; publish Loading/Ready/Running/Finished/Empty/Error; cancel and clear jobs.
+  - **Inputs:** Repository, ReplayGainScanner, selected IDs, skip-existing flag.
   - **Outputs:** StateFlow<ReplayGainScanUiState>.
   - **Dependencies:** Repository, ReplayGainScanner, kotlinx.coroutines.
   - **Consumed by:** ReplayGainScanActivity.
   - **Related files:** ReplayGainScanActivity.kt, ReplayGainScanner.kt.
-  - **Notes:** Scan remains activity-scoped in this minimal package; process death cancels it. A forced cancellation preserves the last completed/failed counts and reports cancelled with an empty failure-detail list.
+  - **Notes:** Scan remains activity-scoped in this minimal package; process death cancels it. A forced cancellation preserves the last completed/failed/skipped counts and reports cancelled with an empty failure-detail list; written is derived as completed - failed - skipped.
 
 - `ui/screen/tageditor/SongTagEditorActivity.kt` — Song tag editor activity with all fields (title, artist, year, track, lyrics...), cover and MusicBrainz search dialog.
   - **Purpose:** Edit full song metadata tags.
@@ -7893,7 +7893,7 @@ queue building and playback behavior are unchanged.
 - `core/model/equalizer/EqBandCapabilities.kt`, `EqEngineMode.kt`, `EqState.kt` — safe capability/frequency lookup, closest band count and resampled bands; nullable effect UUID plus the `System` mode; `usesSystemEqualizer` and `isUsable` excluding System.
 - `playback/equalizer/EqualizerManager.kt` — resamples the active curve on band-count changes, migrates legacy 32-band data, normalizes the stored count to the engine layout, accepts legacy imports and releases the in-app engine/opens the OEM session for System mode; owns mono/reverb keys and the session-bound reverb lifecycle.
 - `playback/equalizer/engine/DynamicsProcessingEngine.kt` — 3/5/10/15/31 ISO layouts from `EqBandFrequencies` (31 replaces 32).
-- `ui/screen/equalizer/EqualizerScreen.kt`, `EqualizerViewModel.kt` — always-visible band-count selector (disabled with explanation on Legacy), System engine entry/filtering and card, Aurora pages hidden for System, system-panel availability/open without a session, reverb card and ReplayGain extras.
+- `ui/screen/equalizer/EqualizerScreen.kt`, `EqualizerViewModel.kt` — always-visible band-count selector (disabled with explanation on Legacy), System engine entry/filtering and card, Aurora pages hidden for System, system-panel availability/open without a session, reverb card, ReplayGain extras and the **Skip already tagged songs** calculation switch.
 - `playback/processor/ReplayGainAudioProcessor.kt` — `useEmbeddedTags`, `preventClipping`, `headroomDb` and `constantVolume` controls, all preserving previous defaults.
 - `ui/screen/sound/SoundSettingsScreen.kt` — mono output switch, crossfade card and per-song tempo controls.
 

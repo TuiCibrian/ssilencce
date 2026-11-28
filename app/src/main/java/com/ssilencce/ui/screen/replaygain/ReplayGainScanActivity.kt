@@ -12,6 +12,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,26 +26,27 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.ssilencce.R
 import com.ssilencce.extensions.hasR
 import com.ssilencce.extensions.hasT
 import com.ssilencce.ui.component.base.AbsBaseActivity
 import com.ssilencce.ui.theme.SsilencceTheme
-import kotlinx.coroutines.launch
+import com.ssilencce.util.Preferences
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class ReplayGainScanActivity : AbsBaseActivity() {
@@ -52,12 +54,13 @@ class ReplayGainScanActivity : AbsBaseActivity() {
 
     private var permissionRequested = false
     private var prepared = false
-    private var writeRequested = false
+    private var writeRequestInFlight = false
 
     private val writeRequestLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            writeRequestInFlight = false
             if (result.resultCode == RESULT_OK) {
-                viewModel.start()
+                viewModel.start(Preferences.replayGainSkipExistingTags)
             } else {
                 viewModel.onWritePermissionDenied()
             }
@@ -71,13 +74,12 @@ class ReplayGainScanActivity : AbsBaseActivity() {
                 val state by viewModel.state.collectAsState()
                 ReplayGainScanScreen(
                     state = state,
-                    onStart = viewModel::start,
+                    onStart = ::startScan,
                     onCancel = viewModel::cancel,
                     onClose = ::finish,
                 )
             }
         }
-        observeReadyState()
         prepareIfPermitted()
     }
 
@@ -113,25 +115,14 @@ class ReplayGainScanActivity : AbsBaseActivity() {
         viewModel.prepare(intent.getLongArrayExtra(EXTRA_SONG_IDS) ?: longArrayOf())
     }
 
-    private fun observeReadyState() {
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.state.collect { state ->
-                    if (state is ReplayGainScanUiState.Ready && !writeRequested) {
-                        writeRequested = true
-                        requestWriteAccess(state)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun requestWriteAccess(state: ReplayGainScanUiState.Ready) {
+    private fun startScan() {
+        if (writeRequestInFlight) return
+        val ready = viewModel.state.value as? ReplayGainScanUiState.Ready ?: return
         if (!hasR()) {
-            viewModel.start()
+            viewModel.start(Preferences.replayGainSkipExistingTags)
             return
         }
-        val uris = state.songs.map { it.uri }
+        val uris = ready.songs.map { it.uri }
         if (uris.isEmpty()) {
             viewModel.onWritePermissionDenied()
             return
@@ -139,6 +130,7 @@ class ReplayGainScanActivity : AbsBaseActivity() {
         runCatching {
             MediaStore.createWriteRequest(contentResolver, uris)
         }.onSuccess { pendingIntent ->
+            writeRequestInFlight = true
             writeRequestLauncher.launch(IntentSenderRequest.Builder(pendingIntent).build())
         }.onFailure {
             viewModel.onWritePermissionDenied()
@@ -180,6 +172,9 @@ private fun ReplayGainScanScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            var skipExistingTags by rememberSaveable {
+                mutableStateOf(Preferences.replayGainSkipExistingTags)
+            }
             when (state) {
                 ReplayGainScanUiState.Loading -> {
                     CircularProgressIndicator()
@@ -188,7 +183,15 @@ private fun ReplayGainScanScreen(
 
                 is ReplayGainScanUiState.Ready -> {
                     Text(
-                        text = stringResource(R.string.replay_gain_scan_summary, state.songs.size),
+                        text =
+                            stringResource(
+                                if (skipExistingTags) {
+                                    R.string.replay_gain_scan_summary_skip
+                                } else {
+                                    R.string.replay_gain_scan_summary
+                                },
+                                state.songs.size,
+                            ),
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text(
@@ -196,6 +199,30 @@ private fun ReplayGainScanScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.rg_skip_existing_tags),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.rg_skip_existing_tags_description),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = skipExistingTags,
+                            onCheckedChange = { checked ->
+                                skipExistingTags = checked
+                                Preferences.replayGainSkipExistingTags = checked
+                            },
+                        )
+                    }
                     Button(
                         onClick = onStart,
                         modifier = Modifier.fillMaxWidth(),
@@ -233,6 +260,17 @@ private fun ReplayGainScanScreen(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+                    if (state.skipped > 0) {
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.replay_gain_scan_skipped_count,
+                                    state.skipped,
+                                ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     TextButton(onClick = onCancel) {
                         Text(stringResource(R.string.action_cancel))
                     }
@@ -253,6 +291,17 @@ private fun ReplayGainScanScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
                     )
+                    if (state.skipped > 0) {
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.replay_gain_scan_skipped_count,
+                                    state.skipped,
+                                ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (state.failures.isNotEmpty()) {
                         Text(
                             text =

@@ -27,11 +27,13 @@ sealed interface ReplayGainScanUiState {
         val total: Int,
         val currentTitle: String?,
         val failed: Int,
+        val skipped: Int,
     ) : ReplayGainScanUiState
 
     data class Finished(
         val written: Int,
         val failed: Int,
+        val skipped: Int,
         val cancelled: Boolean,
         val failures: List<ReplayGainScanFailure>,
     ) : ReplayGainScanUiState
@@ -84,37 +86,41 @@ class ReplayGainScanViewModel(
             }
     }
 
-    fun start() {
+    fun start(skipExistingTags: Boolean) {
         val ready = _state.value as? ReplayGainScanUiState.Ready ?: return
         if (scanJob?.isActive == true) return
         scanJob =
             viewModelScope.launch {
                 try {
                     val result =
-                        scanner.scan(ready.songs) { progress ->
+                        scanner.scan(ready.songs, skipExistingTags) { progress ->
                             _state.value =
                                 ReplayGainScanUiState.Running(
                                     completed = progress.completed,
                                     total = progress.total,
                                     currentTitle = progress.currentTitle,
                                     failed = progress.failed,
+                                    skipped = progress.skipped,
                                 )
                         }
                     _state.value =
                         ReplayGainScanUiState.Finished(
                             written = result.written,
                             failed = result.failed,
+                            skipped = result.skipped,
                             cancelled = result.cancelled,
                             failures = result.failures,
                         )
                 } catch (cancellation: CancellationException) {
                     val lastRunning = _state.value as? ReplayGainScanUiState.Running
                     val failed = lastRunning?.failed ?: 0
+                    val skipped = lastRunning?.skipped ?: 0
                     val completed = lastRunning?.completed ?: 0
                     _state.value =
                         ReplayGainScanUiState.Finished(
-                            written = (completed - failed).coerceAtLeast(0),
+                            written = (completed - failed - skipped).coerceAtLeast(0),
                             failed = failed,
+                            skipped = skipped,
                             cancelled = true,
                             failures = emptyList(),
                         )

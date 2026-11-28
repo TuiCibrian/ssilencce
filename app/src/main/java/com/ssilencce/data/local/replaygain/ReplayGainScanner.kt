@@ -1,6 +1,7 @@
 package com.ssilencce.data.local.replaygain
 
 import android.util.Log
+import com.ssilencce.data.local.MetadataReader
 import com.ssilencce.data.local.ReplayGainTagExtractor
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.model.Song
@@ -15,6 +16,7 @@ data class ReplayGainScanProgress(
     val total: Int,
     val currentTitle: String?,
     val failed: Int,
+    val skipped: Int,
 )
 
 data class ReplayGainScanFailure(
@@ -26,6 +28,7 @@ data class ReplayGainScanFailure(
 data class ReplayGainScanResult(
     val written: Int,
     val failed: Int,
+    val skipped: Int,
     val cancelled: Boolean,
     val failures: List<ReplayGainScanFailure>,
 )
@@ -33,6 +36,11 @@ data class ReplayGainScanResult(
 /**
  * Groups selected songs by album, measures them, and writes tags. Album gain is only written when
  * the selected set contains every track of the album and every track measured successfully.
+ *
+ * When [scan] is asked to skip existing tags, songs whose resolved tag map already contains a valid
+ * track or album gain are neither decoded nor rewritten. Such a skip leaves an album partially
+ * measured, so no new album gain is computed for it; the writer preserves any album tags already
+ * present on the files it does rewrite.
  *
  * Complete-album writes capture the previous album tags first. If any track write fails, every
  * track that already received album tags is restored to its previous album state before the rest
@@ -45,16 +53,24 @@ class ReplayGainScanner(
 ) {
     suspend fun scan(
         songs: List<Song>,
+        skipExistingTags: Boolean = false,
         onProgress: (ReplayGainScanProgress) -> Unit,
     ): ReplayGainScanResult =
         withContext(Dispatchers.IO) {
             val selected = songs.filter { it != Song.emptySong }.distinctBy { it.id }
             if (selected.isEmpty()) {
-                return@withContext ReplayGainScanResult(0, 0, false, emptyList())
+                return@withContext ReplayGainScanResult(
+                    written = 0,
+                    failed = 0,
+                    skipped = 0,
+                    cancelled = false,
+                    failures = emptyList(),
+                )
             }
 
             val total = selected.size
             var completed = 0
+            var skipped = 0
             val writtenSongs = linkedSetOf<Long>()
             val failures = mutableListOf<ReplayGainScanFailure>()
 
@@ -101,7 +117,29 @@ class ReplayGainScanner(
                     val measurements = mutableListOf<TrackMeasurement>()
                     for (song in group) {
                         ensureActive()
-                        onProgress(ReplayGainScanProgress(completed, total, song.title, failures.size))
+                        onProgress(
+                            ReplayGainScanProgress(
+                                completed = completed,
+                                total = total,
+                                currentTitle = song.title,
+                                failed = failures.size,
+                                skipped = skipped,
+                            ),
+                        )
+                        if (skipExistingTags && hasExistingReplayGain(song)) {
+                            skipped++
+                            completed++
+                            onProgress(
+                                ReplayGainScanProgress(
+                                    completed = completed,
+                                    total = total,
+                                    currentTitle = song.title,
+                                    failed = failures.size,
+                                    skipped = skipped,
+                                ),
+                            )
+                            continue
+                        }
                         try {
                             measurements += measure(song)
                         } catch (cancellation: CancellationException) {
@@ -110,11 +148,19 @@ class ReplayGainScanner(
                             recordFailure(song, throwable)
                             completed++
                             onProgress(
-                                ReplayGainScanProgress(completed, total, song.title, failures.size),
+                                ReplayGainScanProgress(
+                                    completed = completed,
+                                    total = total,
+                                    currentTitle = song.title,
+                                    failed = failures.size,
+                                    skipped = skipped,
+                                ),
                             )
                         }
                     }
 
+                    // Skipped songs leave the album partially measured, so no new album values
+                    // are computed. The writer keeps album tags already present on rewritten files.
                     val albumValues =
                         if (completeAlbum && measurements.size == group.size) {
                             measureAlbum(measurements)
@@ -140,6 +186,7 @@ class ReplayGainScanner(
                             )
                         if (result.success) {
                             writtenSongs += measurement.song.id
+                            ReplayGainTagExtractor.removeFromCache(measurement.song.uri)
                             if (albumForWrite != null) {
                                 albumSnapshots
                                     ?.get(measurement.song.id)
@@ -166,6 +213,10 @@ class ReplayGainScanner(
                                                         (rollback.message ?: "unknown error"),
                                                 ),
                                             )
+                                        } else {
+                                            ReplayGainTagExtractor.removeFromCache(
+                                                taggedMeasurement.song.uri,
+                                            )
                                         }
                                     }
                                     albumSnapshots
@@ -179,6 +230,10 @@ class ReplayGainScanner(
                                                     "; album rollback failed: " +
                                                         (rollback.message ?: "unknown error"),
                                                 )
+                                            } else {
+                                                ReplayGainTagExtractor.removeFromCache(
+                                                    measurement.song.uri,
+                                                )
                                             }
                                         }
                                 }
@@ -187,7 +242,13 @@ class ReplayGainScanner(
                         }
                         completed++
                         onProgress(
-                            ReplayGainScanProgress(completed, total, measurement.song.title, failures.size),
+                            ReplayGainScanProgress(
+                                completed = completed,
+                                total = total,
+                                currentTitle = measurement.song.title,
+                                failed = failures.size,
+                                skipped = skipped,
+                            ),
                         )
                     }
                 }
@@ -195,6 +256,7 @@ class ReplayGainScanner(
                 return@withContext ReplayGainScanResult(
                     written = writtenSongs.size,
                     failed = failures.size,
+                    skipped = skipped,
                     cancelled = true,
                     failures = failures,
                 )
@@ -203,9 +265,20 @@ class ReplayGainScanner(
             ReplayGainScanResult(
                 written = writtenSongs.size,
                 failed = failures.size,
+                skipped = skipped,
                 cancelled = false,
                 failures = failures,
             )
+        }
+
+    /**
+     * A song counts as already tagged when the tag resolver finds a valid track or album gain.
+     * Peak-only tags do not replace the gain measurement this scan writes. Tags are read fresh
+     * instead of through the playback cache so an earlier tag edit cannot cause a wrong skip.
+     */
+    private fun hasExistingReplayGain(song: Song): Boolean =
+        ReplayGainTagResolver.resolve(MetadataReader(song.uri).all()).let {
+            it.hasTrackGain || it.hasAlbumGain
         }
 
     private suspend fun captureAlbumSnapshots(

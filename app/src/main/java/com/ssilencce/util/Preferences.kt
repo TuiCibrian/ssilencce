@@ -748,6 +748,14 @@ object Preferences : KoinComponent {
     val isGaplessPlaybackEnabled: Boolean
         get() = preferences.getBoolean(GAPLESS_PLAYBACK, true)
 
+    /**
+     * ReplayGain calculation skips songs that already carry a valid track gain tag. Off keeps the
+     * historical behavior of measuring and rewriting every selected song.
+     */
+    var replayGainSkipExistingTags: Boolean
+        get() = preferences.getBoolean(REPLAY_GAIN_SKIP_EXISTING_TAGS, false)
+        set(value) = preferences.edit { putBoolean(REPLAY_GAIN_SKIP_EXISTING_TAGS, value) }
+
     /** Decoder backend used to build the player renderers. */
     var decoderMode: DecoderMode
         get() = preferences.enumValue(DECODER_MODE, DecoderMode.Automatic)
@@ -1363,6 +1371,7 @@ const val CROSSFADE_DURATION = "playback_crossfade_duration"
 const val CROSSFADE_ON_MANUAL_SKIP = "playback_crossfade_on_manual_skip"
 const val CROSSFADE_GAPLESS_ALBUMS = "playback_crossfade_gapless_albums"
 const val GAPLESS_PLAYBACK = "gapless_playback"
+const val REPLAY_GAIN_SKIP_EXISTING_TAGS = "replay_gain_skip_existing_tags"
 const val DECODER_MODE = "decoder_mode"
 const val MEDIA_CODEC_ASYNC_QUEUEING = "media_codec_async_queueing"
 const val CAST_DECODE_ON_DEVICE = "cast_decode_on_device"

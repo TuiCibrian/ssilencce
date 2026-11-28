@@ -157,6 +157,9 @@ fun EqualizerScreen(
     val configuration = LocalConfiguration.current
     val aurora = Preferences.isAuroraAppearance
     var auroraSoundPage by rememberSaveable { mutableStateOf(false) }
+    var skipExistingReplayGainTags by rememberSaveable {
+        mutableStateOf(Preferences.replayGainSkipExistingTags)
+    }
     val outputDevice by eqViewModel.audioDevice.collectAsStateWithLifecycle()
     val screencastDisplay by eqViewModel.screencastDisplay.collectAsStateWithLifecycle()
     val balance by eqViewModel.balanceState.collectAsStateWithLifecycle()
@@ -1354,6 +1357,18 @@ fun EqualizerScreen(
                                             )
                                         }
                                     }
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                    )
+                                    ReplayGainSwitchRow(
+                                        title = stringResource(R.string.rg_skip_existing_tags),
+                                        subtitle = stringResource(R.string.rg_skip_existing_tags_description),
+                                        checked = skipExistingReplayGainTags,
+                                        onCheckedChange = { checked ->
+                                            skipExistingReplayGainTags = checked
+                                            Preferences.replayGainSkipExistingTags = checked
+                                        },
+                                    )
                                 }
                             }
                         }

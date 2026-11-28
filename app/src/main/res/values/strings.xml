@@ -300,11 +300,13 @@
     <string name="replay_gain_scan_title">Calculate ReplayGain</string>
     <string name="replay_gain_scan_loading">Loading selection…</string>
     <string name="replay_gain_scan_summary">%1$d songs selected. ReplayGain tags will be rewritten in the audio files.</string>
+    <string name="replay_gain_scan_summary_skip">%1$d songs selected. Songs that already have ReplayGain tags will be skipped.</string>
     <string name="replay_gain_scan_album_note">Album gain is written only when every track of an album is selected.</string>
     <string name="replay_gain_scan_start">Calculate</string>
     <string name="replay_gain_scan_progress">%1$d of %2$d</string>
     <string name="replay_gain_scan_analyzing">Analyzing %1$s</string>
     <string name="replay_gain_scan_failed_count">%1$d failed</string>
+    <string name="replay_gain_scan_skipped_count">%1$d skipped, already tagged</string>
     <string name="replay_gain_scan_failure_detail">%1$s: %2$s</string>
     <string name="replay_gain_scan_finished">Updated ReplayGain for %1$d songs. %2$d failed.</string>
     <string name="replay_gain_scan_cancelled">Calculation cancelled. %1$d songs were updated.</string>
@@ -997,6 +999,8 @@
     <string name="rg_without_tag">Without tag</string>
     <string name="rg_use_embedded_tags">Use embedded tags</string>
     <string name="rg_use_embedded_tags_description">Read ReplayGain values from the audio file tags.</string>
+    <string name="rg_skip_existing_tags">Skip already tagged songs</string>
+    <string name="rg_skip_existing_tags_description">Keep existing ReplayGain tags when calculating and measure only the songs without them.</string>
     <string name="rg_constant_volume">Constant volume</string>
     <string name="rg_constant_volume_description">Apply one gain to every song instead of per-track ReplayGain adjustments.</string>
     <string name="rg_constant_gain">Constant gain</string>

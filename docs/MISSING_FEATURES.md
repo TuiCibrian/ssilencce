@@ -100,7 +100,8 @@ No remaining feature gaps.
 
 ## Appendix A — Partial overlaps (Musicolet feature exists in reduced form)
 
-- **ReplayGain** — both can calculate tags and both expose use-embedded-tags, clipping/headroom and constant-volume controls. ssilencce source implements standard/WAV-ID3v2 (explicit RIFF `ID3 ` chunk)/iTunes/Opus tag calculation and writes album gain only for complete albums; the current AA-06 checkpoint is not yet independently accepted, and final review, frozen build and device WAV/M4A gates remain pending.
+- **ReplayGain** — both can calculate tags and both expose use-embedded-tags, clipping/headroom,
+  constant-volume and skip-already-tagged controls. ssilencce source implements standard/WAV-ID3v2 (explicit RIFF `ID3 ` chunk)/iTunes/Opus tag calculation and writes album gain only for complete albums; the current AA-06 checkpoint is not yet independently accepted, and final review, frozen build and device WAV/M4A gates remain pending.
 - **Tag editor** — Musicolet batch-edits any field across formats; ssilencce has a multi-select text-field and cover batch editor with Keep/Set/Clear, per-file/per-field read-back, in-place backup/restore, session undo and single-entity routing; the full runtime format matrix remains unproven.
 - **Album art change/remove** — both support it; both also offer a fullscreen zoom viewer, save to gallery and wallpaper targets (ssilencce: home, lock screen or both).
 - **Backup** - both ZIP-based and both restore selectively (ssilencce's picker preselects nothing); automatic scheduled backup, structural verification, direct sharing of a manual backup from the post-backup sheet and selective restore of favorites, play counts, named queues, per-file resume positions, song notes and per-song speed/pitch are now implemented (ADR-043, ADR-048). No remaining backup/restore gap.
@@ -193,7 +194,9 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
   with-tag and non-RG preamps, peak limiting on 16/24-bit PCM. Calculation writes verified tags
   and writes album gain only when the complete album is selected (ADR-049). ssilencce now also
   exposes use-embedded-tags, prevent-clipping, headroom and constant-volume controls.
-- Remaining: skip-or-reload; the use-embedded-tags, clipping/headroom and constant-volume controls now exist.
+- No remaining ReplayGain control gaps vs Musicolet: skip already tagged songs, use-embedded-tags,
+  clipping/headroom and constant-volume are implemented. The AA-06 calculation/writer checkpoint
+  still needs its independent review and frozen-build/device gates.
 
 ## 9. Shuffle & repeat modes
 
