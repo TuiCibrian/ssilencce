@@ -18,9 +18,12 @@ object Playback {
     const val GET_AUDIO_FOCUS_STATE = "com.ssilencce.command.get_audio_focus_state"
     const val SWITCH_NAMED_QUEUE = "com.ssilencce.command.switch_named_queue"
     const val MOVE_QUEUE_BLOCK = "com.ssilencce.command.move_queue_block"
+    const val SELECT_QUEUE_ITEM = "com.ssilencce.command.queue.select_item"
     const val EXTRA_AUDIO_FOCUS_REQUEST_ID = "audio_focus_request_id"
     const val EXTRA_MOVE_FROM_INDICES = "move_from_indices"
     const val EXTRA_MOVE_TO_INDICES = "move_to_indices"
+    const val EXTRA_QUEUE_INDEX = "queue_index"
+    const val EXTRA_QUEUE_MEDIA_ID = "queue_media_id"
 
     const val SET_UNSHUFFLED_ORDER = "com.ssilencce.command.set.unshuffled_order"
     const val SET_STOP_POSITION = "com.ssilencce.command.set.stop_position"

@@ -31,6 +31,8 @@ import com.ssilencce.core.model.GridViewType
 import com.ssilencce.core.model.action.isPresent
 import com.ssilencce.core.model.filesystem.FileSystemItem
 import com.ssilencce.core.model.filesystem.FileSystemQuery
+import com.ssilencce.core.model.shuffle.GroupShuffleMode
+import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
 import com.ssilencce.core.sort.FileSortMode
 import com.ssilencce.data.model.Folder
 import com.ssilencce.data.model.Song
@@ -57,7 +59,7 @@ class FoldersListFragment :
     IBackConsumer,
     QuickSearchable {
     override val titleRes: Int = R.string.folders_label
-    override val isShuffleVisible: Boolean = false
+    override val isShuffleVisible: Boolean = true
 
     private var allFiles: List<FileSystemItem> = emptyList()
     override var quickSearchQuery: String = ""
@@ -392,6 +394,23 @@ class FoldersListFragment :
     override fun onQuickSearch(query: String) {
         quickSearchQuery = query
         applyQuickSearch()
+    }
+
+    override fun onShuffleClicked() {
+        super.onShuffleClicked()
+        libraryViewModel.getFolderShuffleGroups().observe(viewLifecycleOwner) { folders ->
+            if (folders.isEmpty()) return@observe
+            playerViewModel
+                .openShuffle(
+                    providers = folders,
+                    mode = GroupShuffleMode.ByGroup,
+                    entity = ShuffleGroupEntity.Folder,
+                ).observe(viewLifecycleOwner) { success ->
+                    if (success) {
+                        showToast(R.string.folders_shuffle)
+                    }
+                }
+        }
     }
 
     private fun applyQuickSearch() {

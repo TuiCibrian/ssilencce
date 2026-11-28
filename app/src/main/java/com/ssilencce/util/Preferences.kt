@@ -61,10 +61,13 @@ import com.ssilencce.core.model.player.PlayerColorSchemeMode
 import com.ssilencce.core.model.player.PlayerTransition
 import com.ssilencce.core.model.shuffle.GroupShuffleMode
 import com.ssilencce.core.model.shuffle.ShuffleBehavior
+import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
+import com.ssilencce.core.model.shuffle.ShuffleGroupOrder
 import com.ssilencce.core.model.tag.WebsiteInfoMode
 import com.ssilencce.core.model.theme.AppTheme
 import com.ssilencce.core.model.theme.NowPlayingScreen
 import com.ssilencce.core.sort.IgnoreKeywordPolicy
+import com.ssilencce.core.sort.SortField
 import com.ssilencce.extensions.files.getCanonicalPathSafe
 import com.ssilencce.extensions.hasQ
 import com.ssilencce.extensions.hasS
@@ -242,6 +245,24 @@ object Preferences : KoinComponent {
                     IgnoreKeywordPolicy.sanitize(value).toSet(),
                 )
             }
+
+    /**
+     * Tag fields ordered with natural (numeric-aware) collation. Every field is enabled by default,
+     * which matches the historical numeric-aware ordering; unchecking a field switches it to plain
+     * lexical order.
+     */
+    var sortingNaturalFields: Set<SortField>
+        get() {
+            if (!preferences.contains(SORTING_NATURAL_FIELDS)) return SortField.entries.toSet()
+            val stored = preferences.getStringSet(SORTING_NATURAL_FIELDS, emptySet()).orEmpty()
+            return SortField.entries.filterTo(LinkedHashSet()) { it.preferenceValue in stored }
+        }
+        set(value) =
+            preferences.edit {
+                putStringSet(SORTING_NATURAL_FIELDS, value.mapTo(HashSet()) { it.preferenceValue })
+            }
+
+    fun isNaturalSortEnabled(field: SortField): Boolean = field in sortingNaturalFields
 
     var lockedPlaylists: Boolean
         get() = preferences.getBoolean(LOCKED_PLAYLISTS, false)
@@ -634,6 +655,10 @@ object Preferences : KoinComponent {
     val artistShuffleMode: GroupShuffleMode
         get() = getGroupShuffleMode(ARTIST_SHUFFLE_MODE, SelectedShuffleMode.SHUFFLE_ALL)
 
+    fun shuffleGroupOrder(entity: ShuffleGroupEntity): ShuffleGroupOrder =
+        ShuffleGroupOrder.parse(preferences.getString(entity.preferenceKey, null))
+            ?: ShuffleGroupOrder(entity.defaultSortKey)
+
     private fun getGroupShuffleMode(
         key: String,
         default: String,
@@ -914,6 +939,11 @@ object Preferences : KoinComponent {
     var notificationAlwaysExpanded: Boolean
         get() = preferences.getBoolean(NOTIFICATION_ALWAYS_EXPANDED, false)
         set(value) = preferences.edit { putBoolean(NOTIFICATION_ALWAYS_EXPANDED, value) }
+
+    /** Lists the next queue items inside the expanded Classic notification. */
+    var notificationClassicUpNext: Boolean
+        get() = preferences.getBoolean(NOTIFICATION_CLASSIC_UP_NEXT, false)
+        set(value) = preferences.edit { putBoolean(NOTIFICATION_CLASSIC_UP_NEXT, value) }
 
     var onlyAlbumArtists: Boolean
         get() = preferences.getBoolean(ONLY_ALBUM_ARTISTS, true)
@@ -1265,6 +1295,7 @@ const val TAB_TITLES_MODE = "tab_titles_mode"
 const val HOLD_TAB_TO_SEARCH = "hold_tab_to_search"
 const val IGNORE_ARTICLES_WHEN_SORTING = "ignore_articles_when_sorting"
 const val SORTING_IGNORE_KEYWORDS = "sorting_ignore_keywords"
+const val SORTING_NATURAL_FIELDS = "sorting_natural_fields"
 const val LAST_PAGE = "last_page"
 const val LARGER_HEADER_IMAGE = "larger_header_image"
 const val HORIZONTAL_ARTIST_ALBUMS = "horizontal_artist_albums"
@@ -1385,6 +1416,7 @@ const val NOTIFICATION_STYLE_CLASSIC_MIGRATED = "notification_style_classic_migr
 const val NOTIFICATION_BACKGROUND_MODE = "notification_background"
 const val NOTIFICATION_CUSTOM_BACKGROUND_COLOR = "notification_background_color"
 const val NOTIFICATION_ALWAYS_EXPANDED = "notification_always_expanded"
+const val NOTIFICATION_CLASSIC_UP_NEXT = "notification_classic_up_next"
 const val IGNORE_AUDIO_FOCUS = "ignore_audio_focus"
 const val PAUSE_ON_ZERO_VOLUME = "pause_on_zero_volume"
 const val PREVENT_PLAYBACK_WHEN_MUTED = "prevent_playback_when_muted"

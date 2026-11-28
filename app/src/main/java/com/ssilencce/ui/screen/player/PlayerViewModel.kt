@@ -29,10 +29,10 @@ import com.ssilencce.core.model.player.PlayerColorScheme
 import com.ssilencce.core.model.player.PlayerColorSchemeMode
 import com.ssilencce.core.model.shuffle.GroupShuffleMode
 import com.ssilencce.core.model.shuffle.OpenShuffleMode
+import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
 import com.ssilencce.core.model.shuffle.ShuffleModeState
 import com.ssilencce.core.model.shuffle.ShuffleOperationState
 import com.ssilencce.core.model.shuffle.SpecialShuffleMode
-import com.ssilencce.core.sort.SongSortMode
 import com.ssilencce.data.SongProvider
 import com.ssilencce.data.local.repository.NamedQueueCreateResult
 import com.ssilencce.data.local.repository.NamedQueueLimitException
@@ -1271,11 +1271,11 @@ class PlayerViewModel(
     fun openShuffle(
         providers: List<SongProvider>,
         mode: GroupShuffleMode,
-        sortMode: SongSortMode,
+        entity: ShuffleGroupEntity,
     ) = liveData {
         val mediaItems =
             withContext(IO) {
-                shuffleManager.shuffleByProvider(providers, mode, sortMode).toMediaItems()
+                shuffleManager.shuffleByProvider(providers, mode, entity).toMediaItems()
             }
         if (mediaItems.isNotEmpty()) {
             mediaController?.let { controller ->

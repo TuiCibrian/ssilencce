@@ -26,8 +26,9 @@ sealed class SortMode(
     private val defaults: Pair<SortKey, Boolean>,
     private val items: List<SortItem>,
 ) : KoinComponent {
-    protected val collator: Collator
-        get() = sortingCollator()
+    protected fun collator(): Collator = sortingCollator()
+
+    protected fun collator(field: SortField): Collator = sortingCollator(field)
 
     val ignoreArticles: Boolean
         get() = Preferences.ignoreArticlesWhenSorting
@@ -258,7 +259,7 @@ sealed class SongSortMode(
 
     fun List<Song>.sorted(): List<Song> {
         val normalize = normalizer()
-        val byTitle: Comparator<Song> = compareBy(collator) { normalize(it.title) }
+        val byTitle: Comparator<Song> = compareBy(collator(SortField.Title)) { normalize(it.title) }
         val playStatistics: Map<Long, SongPlayStatistics> by lazy {
             SongPlayStatisticsCache.snapshot()
         }
@@ -270,13 +271,13 @@ sealed class SongSortMode(
 
                 SortKey.Artist -> {
                     sortedWith(
-                        compareBy<Song, String>(collator) { normalize(it.artistName) }.then(byTitle),
+                        compareBy<Song, String>(collator(SortField.Artist)) { normalize(it.artistName) }.then(byTitle),
                     )
                 }
 
                 SortKey.Album -> {
                     sortedWith(
-                        compareBy<Song, String>(collator) { normalize(it.albumName) }
+                        compareBy<Song, String>(collator(SortField.Album)) { normalize(it.albumName) }
                             .thenBy { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE },
                     )
                 }
@@ -324,11 +325,11 @@ sealed class SongSortMode(
                 }
 
                 SortKey.FileName -> {
-                    sortedWith(compareBy(collator) { it.fileName })
+                    sortedWith(compareBy(collator(SortField.FileName)) { it.fileName })
                 }
 
                 SortKey.Path -> {
-                    sortedWith(compareBy(collator) { it.filePath })
+                    sortedWith(compareBy(collator(SortField.Path)) { it.filePath })
                 }
 
                 else -> {
@@ -400,7 +401,7 @@ sealed class AlbumSortMode(
 
     fun List<Album>.sorted(): List<Album> {
         val normalize = normalizer()
-        val byName: Comparator<Album> = compareBy(collator) { normalize(it.name) }
+        val byName: Comparator<Album> = compareBy(collator(SortField.Album)) { normalize(it.name) }
         val albums =
             when (selectedKey) {
                 SortKey.Name -> {
@@ -409,7 +410,7 @@ sealed class AlbumSortMode(
 
                 SortKey.Artist -> {
                     sortedWith(
-                        compareBy<Album, String>(collator) { normalize(it.albumArtistName()) }.then(byName),
+                        compareBy<Album, String>(collator(SortField.AlbumArtist)) { normalize(it.albumArtistName()) }.then(byName),
                     )
                 }
 
@@ -462,9 +463,9 @@ sealed class ArtistSortMode(
             ),
     )
 
-    fun List<Artist>.sorted(): List<Artist> {
+    fun List<Artist>.sorted(field: SortField = SortField.Artist): List<Artist> {
         val normalize = normalizer()
-        val byName: Comparator<Artist> = compareBy(collator) { normalize(it.name) }
+        val byName: Comparator<Artist> = compareBy(collator(field)) { normalize(it.name) }
         val artists =
             when (selectedKey) {
                 SortKey.Name -> sortedWith(byName)
@@ -494,7 +495,7 @@ sealed class GenreSortMode(
 
     fun List<Genre>.sorted(): List<Genre> {
         val normalize = normalizer()
-        val byName: Comparator<Genre> = compareBy(collator) { normalize(it.name) }
+        val byName: Comparator<Genre> = compareBy(collator(SortField.Genre)) { normalize(it.name) }
         val genres =
             when (selectedKey) {
                 SortKey.Name -> sortedWith(byName)
@@ -551,7 +552,7 @@ sealed class PlaylistSortMode(
     fun List<PlaylistWithSongs>.sorted(): List<PlaylistWithSongs> {
         val normalize = normalizer()
         val byName: Comparator<PlaylistWithSongs> =
-            compareBy(collator) {
+            compareBy(collator()) {
                 normalize(it.playlistEntity.playlistName)
             }
         val playlists =
@@ -599,8 +600,8 @@ sealed class FileSortMode(
 
     fun List<FileSystemItem>.sorted(): List<FileSystemItem> {
         val normalize = normalizer()
-        val byFolderName: Comparator<Folder> = compareBy(collator) { it.fileName }
-        val byTitle: Comparator<Song> = compareBy(collator) { normalize(it.title) }
+        val byFolderName: Comparator<Folder> = compareBy(collator(SortField.Path)) { it.fileName }
+        val byTitle: Comparator<Song> = compareBy(collator(SortField.Title)) { normalize(it.title) }
 
         val sortedFolders =
             filterIsInstance<Folder>()
@@ -610,7 +611,7 @@ sealed class FileSortMode(
                         SortKey.SongCount -> folders.sortedWithTiebreak(byFolderName) { it.songCount }
                         SortKey.DateAdded -> folders.sortedWithTiebreak(byFolderName) { it.fileDateAdded }
                         SortKey.DateModified -> folders.sortedWithTiebreak(byFolderName) { it.fileDateModified }
-                        SortKey.Path -> folders.sortedWith(compareBy(collator) { it.filePath })
+                        SortKey.Path -> folders.sortedWith(compareBy(collator(SortField.Path)) { it.filePath })
                         else -> folders
                     }
                 }.let { folders ->
@@ -640,11 +641,11 @@ sealed class FileSortMode(
                         }
 
                         SortKey.FileName -> {
-                            songs.sortedWith(compareBy(collator) { it.fileName })
+                            songs.sortedWith(compareBy(collator(SortField.FileName)) { it.fileName })
                         }
 
                         SortKey.Path -> {
-                            songs.sortedWith(compareBy(collator) { it.filePath })
+                            songs.sortedWith(compareBy(collator(SortField.Path)) { it.filePath })
                         }
 
                         else -> {

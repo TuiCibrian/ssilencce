@@ -28,9 +28,8 @@ import androidx.recyclerview.widget.GridLayoutManager
 import com.ssilencce.R
 import com.ssilencce.core.model.CategoryInfo
 import com.ssilencce.core.model.GridViewType
-import com.ssilencce.core.model.sort.SortKey
+import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
 import com.ssilencce.core.sort.ArtistSortMode
-import com.ssilencce.core.sort.SongSortMode
 import com.ssilencce.data.model.Artist
 import com.ssilencce.extensions.navigation.artistDetailArgs
 import com.ssilencce.extensions.navigation.asFragmentExtras
@@ -111,7 +110,12 @@ open class ArtistListFragment :
                 .openShuffle(
                     providers = it,
                     mode = Preferences.artistShuffleMode,
-                    sortMode = SongSortMode.Dynamic(SortKey.Name),
+                    entity =
+                        when (kind) {
+                            ArtistListKind.Artists -> ShuffleGroupEntity.Artist
+                            ArtistListKind.AlbumArtists -> ShuffleGroupEntity.AlbumArtist
+                            ArtistListKind.Composers -> ShuffleGroupEntity.Composer
+                        },
                 ).observe(viewLifecycleOwner) { success ->
                     if (success) {
                         showToast(R.string.artists_shuffle)

@@ -21,6 +21,7 @@ import android.provider.MediaStore.Audio.AudioColumns
 import com.ssilencce.core.model.filesystem.FileSystemItem
 import com.ssilencce.core.model.filesystem.FileSystemQuery
 import com.ssilencce.core.sort.SongSortMode
+import com.ssilencce.core.sort.SortField
 import com.ssilencce.core.sort.YearSortMode
 import com.ssilencce.core.sort.sortingCollator
 import com.ssilencce.data.model.Folder
@@ -216,7 +217,7 @@ class RealSpecialRepository(
                 addAll(subfolders)
                 addAll(songsInThisFolder)
             }.sortedWith(
-                compareBy<FileSystemItem> { it is Song }.thenBy(sortingCollator()) { it.fileName },
+                compareBy<FileSystemItem> { it is Song }.thenBy(sortingCollator(SortField.FileName)) { it.fileName },
             )
 
         return FileSystemQuery(name, path, parentPath, children)

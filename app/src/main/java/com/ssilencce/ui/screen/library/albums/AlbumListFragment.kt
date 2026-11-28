@@ -30,9 +30,9 @@ import com.ssilencce.core.model.ComposerNamePolicy
 import com.ssilencce.core.model.GridViewType
 import com.ssilencce.core.model.TagSplitField
 import com.ssilencce.core.model.TagSplitPolicy
-import com.ssilencce.core.model.sort.SortKey
+import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
 import com.ssilencce.core.sort.AlbumSortMode
-import com.ssilencce.core.sort.SongSortMode
+import com.ssilencce.core.sort.SortField
 import com.ssilencce.core.sort.sortedByName
 import com.ssilencce.data.model.Album
 import com.ssilencce.extensions.hasR
@@ -136,7 +136,7 @@ class AlbumListFragment :
                 }.mapNotNull { ComposerNamePolicy.normalize(it) }
                 .distinctBy { ComposerNamePolicy.key(it) }
                 .toList()
-                .sortedByName { it }
+                .sortedByName(SortField.Composer) { it }
         if (selectedComposerKey != null && composerNames.none { ComposerNamePolicy.key(it) == selectedComposerKey }) {
             selectedComposerKey = null
         }
@@ -166,7 +166,7 @@ class AlbumListFragment :
                 .openShuffle(
                     providers = it,
                     mode = Preferences.albumShuffleMode,
-                    sortMode = SongSortMode.Dynamic(SortKey.Track),
+                    entity = ShuffleGroupEntity.Album,
                 ).observe(viewLifecycleOwner) { success ->
                     if (success) {
                         showToast(R.string.albums_shuffle)

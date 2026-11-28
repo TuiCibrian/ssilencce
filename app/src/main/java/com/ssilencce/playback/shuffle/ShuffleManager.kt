@@ -3,10 +3,11 @@ package com.ssilencce.playback.shuffle
 import android.os.Build
 import android.util.Log
 import com.ssilencce.core.model.shuffle.GroupShuffleMode
+import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
 import com.ssilencce.core.model.shuffle.ShuffleGroupKeyPolicy
 import com.ssilencce.core.model.shuffle.ShuffleModeAvailabilityPolicy
 import com.ssilencce.core.model.shuffle.SpecialShuffleMode
-import com.ssilencce.core.sort.SongSortMode
+import com.ssilencce.core.sort.ShuffleGroupSortPolicy
 import com.ssilencce.data.SongProvider
 import com.ssilencce.data.local.repository.AlbumGroupingPolicy
 import com.ssilencce.data.local.repository.AlbumGroupingStrategy
@@ -206,7 +207,7 @@ class ShuffleManager : KoinComponent {
     suspend fun <T : SongProvider> shuffleByProvider(
         providers: List<T>?,
         mode: GroupShuffleMode,
-        sortMode: SongSortMode,
+        entity: ShuffleGroupEntity,
     ): List<Song> =
         withContext(Dispatchers.IO) {
             if (providers.isNullOrEmpty()) {
@@ -215,6 +216,7 @@ class ShuffleManager : KoinComponent {
                 val mutableProviders = providers.toMutableList()
                 when (mode) {
                     GroupShuffleMode.ByGroup -> {
+                        val sortMode = ShuffleGroupSortPolicy.sortMode(entity)
                         mutableProviders.shuffle()
                         mutableProviders.flatMap { group ->
                             with(sortMode) { group.songs.sorted() }

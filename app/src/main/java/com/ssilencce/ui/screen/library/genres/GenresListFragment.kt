@@ -28,9 +28,12 @@ import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import com.ssilencce.R
 import com.ssilencce.core.model.GridViewType
+import com.ssilencce.core.model.shuffle.GroupShuffleMode
+import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
 import com.ssilencce.core.sort.GenreSortMode
 import com.ssilencce.data.model.Genre
 import com.ssilencce.extensions.navigation.genreDetailArgs
+import com.ssilencce.extensions.showToast
 import com.ssilencce.ui.IGenreCallback
 import com.ssilencce.ui.adapters.GenreAdapter
 import com.ssilencce.ui.component.base.AbsRecyclerViewCustomGridSizeFragment
@@ -43,7 +46,7 @@ class GenresListFragment :
     IGenreCallback,
     QuickSearchable {
     override val titleRes: Int = R.string.genres_label
-    override val isShuffleVisible: Boolean = false
+    override val isShuffleVisible: Boolean = true
     override val emptyMessageRes: Int = R.string.no_genres_label
 
     private var allGenres: List<Genre> = emptyList()
@@ -63,6 +66,24 @@ class GenresListFragment :
     override fun onQuickSearch(query: String) {
         quickSearchQuery = query
         applyQuickSearch()
+    }
+
+    override fun onShuffleClicked() {
+        super.onShuffleClicked()
+        val genres = adapter?.dataSet?.takeIf { it.isNotEmpty() } ?: return
+        libraryViewModel.getGenreShuffleGroups(genres).observe(viewLifecycleOwner) { groups ->
+            if (groups.isEmpty()) return@observe
+            playerViewModel
+                .openShuffle(
+                    providers = groups,
+                    mode = GroupShuffleMode.ByGroup,
+                    entity = ShuffleGroupEntity.Genre,
+                ).observe(viewLifecycleOwner) { success ->
+                    if (success) {
+                        showToast(R.string.genres_shuffle)
+                    }
+                }
+        }
     }
 
     private fun applyQuickSearch() {

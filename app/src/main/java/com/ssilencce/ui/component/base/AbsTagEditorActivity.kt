@@ -30,6 +30,7 @@ import coil3.request.crossfade
 import coil3.target.Target
 import coil3.toBitmap
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.ssilencce.core.sort.SortField
 import com.ssilencce.core.sort.sortedByName
 import com.ssilencce.data.local.EditTarget
 import com.ssilencce.databinding.ActivityTagEditorBinding
@@ -247,7 +248,7 @@ abstract class AbsTagEditorActivity :
             GenreTypes
                 .getInstanceOf()
                 .idToValueMap.values
-                .sortedByName { it }
+                .sortedByName(SortField.Genre) { it }
                 .toTypedArray()
 
         MaterialAlertDialogBuilder(this)

@@ -29,6 +29,7 @@ import com.ssilencce.core.model.TagSplitPolicy
 import com.ssilencce.core.model.TagSplitSettings
 import com.ssilencce.core.sort.AlbumSortMode
 import com.ssilencce.core.sort.ArtistSortMode
+import com.ssilencce.core.sort.SortField
 import com.ssilencce.data.local.MediaQueryDispatcher
 import com.ssilencce.data.model.Album
 import com.ssilencce.data.model.Artist
@@ -139,13 +140,13 @@ class RealArtistRepository(
     override fun artistsForSongs(songs: List<Song>): List<Artist> {
         val minimumSongCount = Preferences.minimumSongCountForArtist
         val artists = splitIntoArtists(albumRepository.splitIntoAlbums(songs, sorted = false))
-        return sortArtists(artists.filter { it.songCount >= minimumSongCount })
+        return sortArtists(artists.filter { it.songCount >= minimumSongCount }, SortField.Artist)
     }
 
     override fun albumArtistsForSongs(songs: List<Song>): List<Artist> {
         val minimumSongCount = Preferences.minimumSongCountForArtist
         val albumArtists = splitIntoAlbumArtists(albumRepository.splitIntoAlbums(songs, sorted = false))
-        return sortArtists(albumArtists.filter { it.songCount >= minimumSongCount })
+        return sortArtists(albumArtists.filter { it.songCount >= minimumSongCount }, SortField.AlbumArtist)
     }
 
     override fun composersForSongs(songs: List<Song>): List<Artist> {
@@ -153,6 +154,7 @@ class RealArtistRepository(
         val minimumSongCount = Preferences.minimumSongCountForArtist
         return sortArtists(
             splitIntoComposers(songs).filter { it.songCount >= minimumSongCount },
+            SortField.Composer,
         )
     }
 
@@ -196,7 +198,7 @@ class RealArtistRepository(
             splitIntoAlbumArtists(albumRepository.splitIntoAlbums(songs)).filter {
                 it.songCount >= minimumSongCount
             }
-        return sortArtists(albumArtists)
+        return sortArtists(albumArtists, SortField.AlbumArtist)
     }
 
     override fun composers(): List<Artist> {
@@ -212,6 +214,7 @@ class RealArtistRepository(
         val minimumSongCount = Preferences.minimumSongCountForArtist
         return sortArtists(
             splitIntoComposers(songs).filter { it.songCount >= minimumSongCount },
+            SortField.Composer,
         )
     }
 
@@ -299,6 +302,7 @@ class RealArtistRepository(
             } else {
                 artists
             },
+            SortField.AlbumArtist,
         )
     }
 
@@ -661,7 +665,10 @@ class RealArtistRepository(
         }
     }
 
-    private fun sortArtists(artists: List<Artist>): List<Artist> = with(ArtistSortMode.AllArtists) { artists.sorted() }
+    private fun sortArtists(
+        artists: List<Artist>,
+        field: SortField = SortField.Artist,
+    ): List<Artist> = with(ArtistSortMode.AllArtists) { artists.sorted(field) }
 
     companion object {
         private const val MAX_SIMILAR_ARTISTS = 10

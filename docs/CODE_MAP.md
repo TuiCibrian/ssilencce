@@ -791,9 +791,42 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** — (pure enum).
   - **Outputs:** Mode for ShuffleManager.groupShuffle.
   - **Dependencies:** None.
-  - **Consumed by:** Preferences, ShuffleManager.
+  - **Consumed by:** Preferences, ShuffleManager, `GenresListFragment`/`FoldersListFragment`.
   - **Related files:** playback/shuffle/ShuffleManager.kt, util/Preferences.kt.
-  - **Notes:** Stored per album/artist shuffle preference.
+  - **Notes:** Stored per album/artist shuffle preference, while genre/folder group shuffle always uses `ByGroup`.
+
+
+- `core/model/shuffle/ShuffleGroupEntity.kt` — Advance Shuffle entities and their within-group order preferences.
+  - **Purpose:** Keep the per-entity preference key and current-order default in one place.
+  - **Responsibilities:** Album/Artist/AlbumArtist/Composer/Genre/Folder entities; preference key and default `SortKey` (track for albums, title for the artist family, path for genre/folder).
+  - **Inputs:** — (pure enum).
+  - **Outputs:** Entity passed to `Preferences.shuffleGroupOrder` and `ShuffleManager.shuffleByProvider`.
+  - **Dependencies:** `SortKey` (pure model).
+  - **Consumed by:** `util/Preferences.kt`, `playback/shuffle/ShuffleManager.kt`, album/artist/genre/folder list fragments.
+  - **Related files:** `core/model/shuffle/ShuffleGroupOrder.kt`, `core/sort/ShuffleGroupSortPolicy.kt`.
+  - **Notes:** Defaults preserve the old hardcoded album/artist order; genre and folder defaults apply to the newly enabled group shuffle.
+
+
+- `core/model/shuffle/ShuffleGroupOrder.kt` — Persisted within-group song order for Advance Shuffle.
+  - **Purpose:** Represent one entity's selected sorting key and direction and serialize it for a single preference value.
+  - **Responsibilities:** Parse and validate `<SortKey.value>:<asc|desc>`; reject malformed or unknown values so the entity default is used.
+  - **Inputs:** Stored preference string, `SortKey`.
+  - **Outputs:** `ShuffleGroupOrder(sortKey, descending)`.
+  - **Dependencies:** `SortKey` (pure Kotlin/Android model).
+  - **Consumed by:** `util/Preferences.kt`, `core/sort/ShuffleGroupSortPolicy.kt`.
+  - **Related files:** `ShuffleGroupEntity.kt`, `core/sort/SortMode.kt`.
+  - **Notes:** One preference per entity replaces a key preference plus a separate descending switch.
+
+
+- `core/model/shuffle/ShuffleGroup.kt` — Minimal song group for entities that are not list rows.
+  - **Purpose:** Let genre Advance Shuffle pass one genre's songs through the generic `SongProvider` shuffle path.
+  - **Responsibilities:** Hold the songs of one group.
+  - **Inputs:** `List<Song>`.
+  - **Outputs:** `SongProvider`.
+  - **Dependencies:** `SongProvider`, `Song`.
+  - **Consumed by:** `ui/screen/library/LibraryViewModel.kt`.
+  - **Related files:** `ShuffleGroupEntity.kt`, `playback/shuffle/ShuffleManager.kt`.
+  - **Notes:** Group identity is not needed; `ShuffleManager` only reads `songs`.
 
 
 - `core/model/shuffle/OpenShuffleMode.kt` — Enum for shuffle-on-open behavior (On, Off, Remember).
@@ -980,14 +1013,25 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Only applies when article ignoring is enabled; regex is built once per normalizer and requires whitespace after a literal leading keyword. Limits are 40 characters and 50 keywords.
 
 
-- `core/sort/SortCollator.kt` — Cached locale Collator and name-based sorting helpers (article/custom-keyword aware).
-  - **Purpose:** Provide cached locale Collators and name sorting helpers.
-  - **Responsibilities:** Frozen cached collators (PRIMARY, numeric), sortedByName, sortedByMediaName with one sort normalizer per call.
-  - **Inputs:** Locale, Iterable plus name selector.
+- `core/sort/SortField.kt` — Tag fields that support natural (numeric-aware) ordering.
+  - **Purpose:** Stable identity and display labels for per-field sort preferences.
+  - **Responsibilities:** Title, album, artist, album artist, composer, genre, file name and path tokens; preference-value parsing; label resources.
+  - **Inputs:** Stored preference tokens.
+  - **Outputs:** `SortField` values.
+  - **Dependencies:** Android string resources (`R.string.title`, `album`, `artist`, `album_artist`, `composer`, `genre`, `sort_order_file_name`, `natural_sort_field_path`).
+  - **Consumed by:** SortCollator, Preferences, SortMode callers, NaturalSortFieldsDialog, PreferencesScreenFragment.
+  - **Related files:** core/sort/SortCollator.kt, util/Preferences.kt, ui/component/preferences/dialog/NaturalSortFieldsDialog.kt.
+  - **Notes:** `preferenceValue` strings are persisted, so renaming one requires a preference migration.
+
+
+- `core/sort/SortCollator.kt` — Cached locale Collators with optional per-field numeric collation, plus name-based sorting helpers (article/custom-keyword aware).
+  - **Purpose:** Provide cached locale Collators (natural or lexical per field) and name sorting helpers.
+  - **Responsibilities:** Frozen collator cache keyed by locale + numeric flag (PRIMARY; numeric collation follows `Preferences.isNaturalSortEnabled(field)`), sortedByName/sortedByMediaName with an optional field, one sort normalizer per call.
+  - **Inputs:** Locale, optional `SortField`, Iterable plus name selector.
   - **Outputs:** Collator instances, sorted lists.
-  - **Dependencies:** android.icu.text.Collator, IgnoreKeywordPolicy, Preferences.
-  - **Consumed by:** SortMode, SpecialRepository, ArtistDetailViewModel.
-  - **Related files:** core/sort/IgnoreKeywordPolicy.kt, core/sort/SortMode, extensions/media/DataExt.
+  - **Dependencies:** android.icu.text.Collator, IgnoreKeywordPolicy, Preferences, SortField.
+  - **Consumed by:** SortMode, SpecialRepository, ArtistDetailViewModel, folder pickers, tag-editor genre selector, AlbumListFragment composer filter.
+  - **Related files:** core/sort/IgnoreKeywordPolicy.kt, core/sort/SortField.kt, core/sort/SortMode, extensions/media/DataExt.
   - **Notes:** ConcurrentHashMap cache; custom keywords apply only while the article switch is on.
 
 
@@ -996,10 +1040,21 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Responsibilities:** SharedPreferences persistence, sort menu creation/selection, per-entity sorted() implementations (including filename, path, track and date-modified keys), one custom-keyword normalizer per sort call.
   - **Inputs:** SharedPreferences, Menu/MenuItem, entity collections.
   - **Outputs:** Sorted lists, checked menu state.
-  - **Dependencies:** Koin (KoinComponent), Preferences, SortKey/SortItem, sortingCollator, IgnoreKeywordPolicy, PlaylistWithSongs.
+  - **Dependencies:** Koin (KoinComponent), Preferences, SortKey/SortItem, sortingCollator, SortField, IgnoreKeywordPolicy, PlaylistWithSongs.
   - **Consumed by:** Library fragments (SongListFragment, AlbumListFragment, ArtistListFragment, GenresListFragment, YearsListFragment, PlaylistListFragment, FoldersListFragment, GenreDetailFragment, FolderDetailFragment, AlbumDetailFragment, ArtistDetailFragment, YearDetailFragment).
-  - **Related files:** SortCollator, IgnoreKeywordPolicy, SortKey, SortItem.
-  - **Notes:** Preference keys "<id>_sort_order"/"<id>_descending"; SongSortMode.Dynamic variant. AllSongs and FolderSongs expose Track/Path; AllFiles exposes Path for folders and songs; locale collator numeric collation remains unchanged. `normalizer()` snapshots the article toggle and custom keywords before building comparators, and `ignoreKeywords` feeds the section-letter helper. Genre detail uses dedicated GenreSongs/GenreAlbums/GenreArtists modes so its sort choices stay screen-local.
+  - **Related files:** SortCollator, SortField, IgnoreKeywordPolicy, SortKey, SortItem.
+  - **Notes:** Preference keys "<id>_sort_order"/"<id>_descending"; SongSortMode.Dynamic variant. AllSongs and FolderSongs expose Track/Path; AllFiles exposes Path for folders and songs; string comparators resolve the per-field collator (title, album, artist, album artist, composer, genre, file name, path), while playlist names and unfielded helpers keep numeric collation. `ArtistSortMode.sorted(field)` lets composer/album-artist screens pick their own field. `normalizer()` snapshots the article toggle and custom keywords before building comparators, and `ignoreKeywords` feeds the section-letter helper. Genre detail uses dedicated GenreSongs/GenreAlbums/GenreArtists modes so its sort choices stay screen-local.
+
+
+- `core/sort/ShuffleGroupSortPolicy.kt` — Resolves an Advance Shuffle entity to its configured `SongSortMode`.
+  - **Purpose:** Keep the per-entity preference lookup and `SongSortMode.Dynamic` construction in the sorting layer.
+  - **Responsibilities:** Read `Preferences.shuffleGroupOrder(entity)` and return a non-persistent `SongSortMode.Dynamic(sortKey, descending)`.
+  - **Inputs:** `ShuffleGroupEntity`.
+  - **Outputs:** `SongSortMode`.
+  - **Dependencies:** `Preferences`, `SongSortMode`, `SortKey`.
+  - **Consumed by:** `playback/shuffle/ShuffleManager.kt`.
+  - **Related files:** `core/sort/SortMode.kt`, `core/model/shuffle/ShuffleGroupOrder.kt`, `core/model/shuffle/ShuffleGroupEntity.kt`.
+  - **Notes:** Reuses the existing collator, ignore-keyword normalization, play-statistics cache and descending behavior.
 
 ### data/
 
@@ -1830,12 +1885,12 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `data/local/repository/ArtistRepository.kt` — Artists/album-artists/composers grouped into albums + RealArtistRepository.
   - **Purpose:** Artist, album-artist and composer aggregation.
-  - **Responsibilities:** Group albums by artist; Various Artists special case; similar album artists via genre; API 30+ composer list/detail grouping by `Song.composerName`; group an arbitrary song snapshot into artists with `artistsForSongs()` for genre subcategories.
+  - **Responsibilities:** Group albums by artist; Various Artists special case; similar album artists via genre; API 30+ composer list/detail grouping by `Song.composerName`; group an arbitrary song snapshot into artists with `artistsForSongs()` for genre subcategories; `sortArtists(field)` resolves the per-field collator for artist, album-artist and composer lists.
   - **Inputs:** Queries, artist ids, names, composer names, song snapshots.
   - **Outputs:** Artist lists, single Artist (including composers), artists for a song snapshot.
-  - **Dependencies:** RealSongRepository, RealAlbumRepository, MediaQueryDispatcher, Preferences, ComposerNamePolicy, MediaStore.MediaColumns.COMPOSER on R+.
+  - **Dependencies:** RealSongRepository, RealAlbumRepository, MediaQueryDispatcher, Preferences, ComposerNamePolicy, SortField, MediaStore.MediaColumns.COMPOSER on R+.
   - **Consumed by:** RealRepository (including genreContent), RealSearchRepository, LastAddedSearchFilter, LibraryViewModel.
-  - **Related files:** AlbumRepository.kt, SongRepository.kt, core/model/ComposerNamePolicy.kt.
+  - **Related files:** AlbumRepository.kt, SongRepository.kt, core/model/ComposerNamePolicy.kt, core/sort/SortMode.kt.
   - **Notes:** splitIntoAlbumArtists shared with SmartRepository; composers return empty below API 30 and apply minimum-song filtering only to the list, not detail lookup. `artistsForSongs()` reuses `splitIntoAlbums(..., sorted = false)` and the minimum-song preference.
 
 
@@ -1921,10 +1976,10 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Responsibilities:** Group songs by year; build FileSystemQuery trees; folder navigation and searches.
   - **Inputs:** Years, paths, queries, recursive flag.
   - **Outputs:** ReleaseYears, Folders, FileSystemQuery.
-  - **Dependencies:** RealSongRepository, StorageUtil, sortingCollator, YearSortMode.
+  - **Dependencies:** RealSongRepository, StorageUtil, sortingCollator, SortField, YearSortMode.
   - **Consumed by:** RealRepository, RealSearchRepository, BasicSearchFilter, FoldersListFragment.
   - **Related files:** SongRepository.kt, FileSystemQuery.kt, Folder.kt.
-  - **Notes:** musicFilesInPath recurses lazily per subfolder.
+  - **Notes:** musicFilesInPath recurses lazily per subfolder. File and folder names use the `SortField.FileName`/`SortField.Path` collators, so per-tag natural sorting applies to the file browser.
 
 
 - `data/remote/KtorClient.kt` — Ktor/OkHttp HttpClient with 10 MB cache, cache-control and offline interceptors, JSON negotiation.
@@ -2313,7 +2368,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** 500 ms debounce; skips saves while Restoring. Playlist intent survives cancellation: pause enqueues it immediately, and finish captures a final full snapshot before service-scope cancellation. All snapshots are captured on Main and written FIFO through PlaybackStateWriter; restoration awaits earlier writes. Occurrence-aware remapping preserves repeated ids and surviving shuffle positions; missing-current-item fallback resets position to 0. Invalid non-empty shuffle payloads are cleared and disable shuffle without emptying the restored queue; valid empty order preserves the setting. Named playlist saves atomically replace items and resume state; ordinary saves update resume metadata only. Binding/expected-media guards prevent old-timeline attribution; a committed-target marker keeps immediate post-switch edits attributed while pre-commit departing timelines stay excluded (ADR-012, ADR-041, ADR-045, ADR-046).
 
 
-- `playback/Playback.kt` - Constants for custom MediaSession commands/events (shuffle/toggle/re-shuffle, seek forward/back, queue block move, repeat, favorite, playback restore, audio-focus ask/confirm/cancel, named-queue switch, stop position, A-B repeat, per-song params, ghost search).
+- `playback/Playback.kt` - Constants for custom MediaSession commands/events (shuffle/toggle/re-shuffle, seek forward/back, queue block move, queue-item jump, repeat, favorite, playback restore, audio-focus ask/confirm/cancel, named-queue switch, stop position, A-B repeat, per-song params, ghost search).
   - **Purpose:** Single source of custom command/event names.
   - **Responsibilities:** Defines playback/session custom commands and event constants, including audio-focus and named-queue flow.
   - **Inputs:** —.
@@ -2501,13 +2556,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `playback/shuffle/ShuffleManager.kt` — Implements smart/weighted shuffle modes (pure random, most played, favorites, forgotten, recent, combined, by-group) plus album-artist/composer most-played strategies.
   - **Purpose:** Generate smart shuffle orders from play stats.
-  - **Responsibilities:** Weighted shuffle modes via ln weights, combined scoring, expandSongsBatch enrichment, shuffleByProvider group modes, and album-artist/composer most-played weighting through ShuffleGroupKeyPolicy.
-  - **Inputs:** List<Song>, SpecialShuffleMode, providers, GroupShuffleMode, SongSortMode, Repository stats.
+  - **Responsibilities:** Weighted shuffle modes via ln weights, combined scoring, expandSongsBatch enrichment, shuffleByProvider group modes using the entity's configured within-group order through ShuffleGroupSortPolicy, and album-artist/composer most-played weighting through ShuffleGroupKeyPolicy.
+  - **Inputs:** List<Song>, SpecialShuffleMode, providers, GroupShuffleMode, ShuffleGroupEntity, Repository stats.
   - **Outputs:** Shuffled List<Song>.
-  - **Dependencies:** Repository, ExpandedSong, ShuffleGroupKeyPolicy, SpecialShuffleMode, GroupShuffleMode, SongSortMode, SongProvider.
+  - **Dependencies:** Repository, ExpandedSong, ShuffleGroupKeyPolicy, ShuffleGroupSortPolicy, SpecialShuffleMode, GroupShuffleMode, ShuffleGroupEntity, SongProvider.
   - **Consumed by:** PlayerViewModel.
   - **Related files:** PlayerViewModel.kt, core model shuffle modes.
-  - **Notes:** Scores ln(r)/weight sorted descending; falls back to shuffled on failure. Album-artist/composer weights use ln(summed group play count + 1) with the same 1.0 base weight as the existing artist/album modes.
+  - **Notes:** Scores ln(r)/weight sorted descending; falls back to shuffled on failure. Album-artist/composer weights use ln(summed group play count + 1) with the same 1.0 base weight as the existing artist/album modes. ByGroup sorts each group with the user-selected key/direction; BySong/FullRandom keep their existing per-song random order.
 
 ### coil/
 
@@ -2767,13 +2822,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `util/Preferences.kt` - Central typed SharedPreferences access for all app settings, including audio-focus mode, per-track resume, session recovery, active named-queue binding, song duration bounds, sort ignore keywords, crossfade/fade, transport keys, notification layout/style, ghost mode, lock screen, extra-format scan, shuffle behavior, per-song tempo, decoder mode and MediaCodec asynchronous queueing.
   - **Purpose:** Single typed access point for all app settings and preference keys.
-  - **Responsibilities:** Typed getters/setters (theme, player, queue, shuffle, cutoffs, not-played custom-day threshold, audio focus, per-track resume, session recovery, active named queue, minimum/maximum song duration, song title mode, list date-modified switch, folder actions, updates, independent Aurora appearance/motion, custom sort keywords, decoder mode and multi-threaded decoding); listener registration; enum helpers; preference keys. Headset button mapping keys/getters/setters with code defaults, delay normalization and reset-to-defaults.
+  - **Responsibilities:** Typed getters/setters (theme, player, queue, shuffle, cutoffs, not-played custom-day threshold, audio focus, per-track resume, session recovery, active named queue, minimum/maximum song duration, song title mode, list date-modified switch, folder actions, updates, independent Aurora appearance/motion, custom sort keywords, per-entity Advance Shuffle within-group order (`shuffle_album_song_order`, `shuffle_artist_song_order`, `shuffle_album_artist_song_order`, `shuffle_composer_song_order`, `shuffle_genre_song_order`, `shuffle_folder_song_order`), parsed as `<SortKey.value>:<asc|desc>` with current-order defaults, decoder mode and multi-threaded decoding); listener registration; enum helpers; preference keys. Headset button mapping keys/getters/setters with code defaults, delay normalization and reset-to-defaults.
   - **Inputs:** Injected SharedPreferences, model enums (NowPlayingAction, SongClickBehavior, AudioFocusMode...), `Cutoff`/`CategoryInfo`/`NotPlayedDaysPolicy`, string resources. HeadsetButtonAction, HeadsetButtonPolicy, IgnoreKeywordPolicy.
   - **Outputs:** Typed settings values; SharedPreferences writes via `edit`; constant keys.
   - **Dependencies:** SharedPreferences, AppCompatDelegate, CategoryInfo, Cutoff, NotPlayedDaysPolicy, FileUtil, Calendar/JSON helpers. HeadsetButtonPolicy, HeadsetButtonAction, IgnoreKeywordPolicy.
   - **Consumed by:** PlaybackService, AudioFocusController, MainActivity, AbsThemeActivity, AbsPlayerFragment, EqualizerViewModel, ViewExt, NavigationExt, nearly all UI.
   - **Related files:** `App.kt` (defaults), `extensions/SharedPreferencesExt.kt`, `extensions/utilities/Utilities.kt`, `extensions/utilities/CalendarExt.kt`, `util/AudioFocusMode.kt`, `core/sort/IgnoreKeywordPolicy.kt`.
-  - **Notes:** `LASTFM_LOGIN`/`LISTENBRAINZ_LOGIN` keys; lists serialized via kotlinx JSON; enums by name or ordinal. Audio-focus mode falls back to Ignore when the legacy IGNORE_AUDIO_FOCUS flag is set. Aurora does not overwrite saved alternative theme/player choices. Headset keys fall back to PlayPause/Next/Previous/PlayPause, 4+ off and 300 ms on existing installs; delay values outside 250/300/400/500/600 normalize to 300. `sorting_ignore_keywords` is a sanitized string set (default empty); it is read only while the article switch is on. `maximum_song_duration` defaults to 0 (unlimited); minimum defaults to 15 seconds. `not_played_days` defaults to 0, which resolves through the history interval; positive values produce an N-day cutoff and a localized plural description. `song_title_mode` defaults to FollowSort; `show_list_date_modified` defaults to false. `libraryCategories` filters unavailable Composers and appends new AlbumArtists/Composers/Queues entries invisible, preserving existing stored order and the original first five tabs. `decoder_mode` stores `DecoderMode` names with `Automatic` as the default; `media_codec_async_queueing` defaults false and, when enabled, forces MediaCodec asynchronous queueing.
+  - **Notes:** `LASTFM_LOGIN`/`LISTENBRAINZ_LOGIN` keys; lists serialized via kotlinx JSON; enums by name or ordinal. Audio-focus mode falls back to Ignore when the legacy IGNORE_AUDIO_FOCUS flag is set. Aurora does not overwrite saved alternative theme/player choices. Headset keys fall back to PlayPause/Next/Previous/PlayPause, 4+ off and 300 ms on existing installs; delay values outside 250/300/400/500/600 normalize to 300. `sorting_ignore_keywords` is a sanitized string set (default empty); it is read only while the article switch is on. `maximum_song_duration` defaults to 0 (unlimited); minimum defaults to 15 seconds. `not_played_days` defaults to 0, which resolves through the history interval; positive values produce an N-day cutoff and a localized plural description. `song_title_mode` defaults to FollowSort; `show_list_date_modified` defaults to false. `libraryCategories` filters unavailable Composers and appends new AlbumArtists/Composers/Queues entries invisible, preserving existing stored order and the original first five tabs. `decoder_mode` stores `DecoderMode` names with `Automatic` as the default; `media_codec_async_queueing` defaults false and, when enabled, forces MediaCodec asynchronous queueing. `sorting_natural_fields` is a string set of enabled `SortField` tokens and defaults to all fields when absent, preserving the previous numeric-aware ordering; an explicitly empty set means plain lexical ordering for every field.
 
 
 - `util/AuroraPreferences.kt` — Independent Aurora appearance and ribbon-motion preference keys.
@@ -3476,7 +3531,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Responsibilities:** Photo Picker + write-request launchers, image dialog (download/pick/web-search/restore/remove), Coil loading to bitmap, save with MediaStore write request, genre selector; optional view-owned Aurora backdrop and conditional legacy styling.
   - **Inputs:** EditTarget extra, TagEditorViewModel, abstract propertyMap/placeholderDrawable.
   - **Outputs:** viewModel.write results observed; image bitmap stored in ViewModel.
-  - **Dependencies:** AbsBaseActivity, TagEditorViewModel, Coil SingletonImageLoader, MediaStore.createWriteRequest, Jaudiotagger GenreTypes.
+  - **Dependencies:** AbsBaseActivity, TagEditorViewModel, Coil SingletonImageLoader, MediaStore.createWriteRequest, Jaudiotagger GenreTypes, SortField.
   - **Consumed by:** SongTagEditorActivity, AlbumTagEditorActivity, ArtistTagEditorActivity.
   - **Related files:** `ui/screen/tageditor/*TagEditorActivity.kt`, `ui/screen/tageditor/TagEditorViewModel.kt`.
   - **Notes:** EXTRA_TARGET parcelable extra; pre-R falls back to direct writeTags.
@@ -3810,6 +3865,17 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Consumed by:** PreferencesScreenFragment (SORTING_IGNORE_KEYWORDS).
   - **Related files:** util/Preferences.kt, core/sort/IgnoreKeywordPolicy.kt, res/xml/preferences_screen_library.xml, res/values/strings.xml.
   - **Notes:** The row is a dependent CustomDialogPreference disabled while the existing article switch is off; keyword changes are only used by sorting.
+
+
+- `ui/component/preferences/dialog/NaturalSortFieldsDialog.kt` — Compose per-tag natural-sorting dialog.
+  - **Purpose:** Choose which tag fields use natural (numeric-aware) collation.
+  - **Responsibilities:** Checkbox list of all `SortField` values, scrollable bounded list, Cancel/OK, persists the selected set on OK.
+  - **Inputs:** `Preferences.sortingNaturalFields`, `SortField`.
+  - **Outputs:** Updated string-set preference; dialog dismissal.
+  - **Dependencies:** MaterialAlertDialogBuilder, Compose Material3, SsilencceTheme, Preferences, SortField.
+  - **Consumed by:** PreferencesScreenFragment (`SORTING_NATURAL_FIELDS`).
+  - **Related files:** core/sort/SortField.kt, core/sort/SortCollator.kt, res/xml/preferences_screen_library.xml, res/values/strings.xml.
+  - **Notes:** The row summary is refreshed by PreferencesScreenFragment and library data is reloaded when the set changes. All fields are checked by default.
 
 
 - `ui/component/preferences/dialog/SingleSelectionDialog.kt` — Compose-based single-selection PreferenceDialogFragmentCompat with radio buttons.
@@ -4312,10 +4378,10 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Responsibilities:** Permission check, folder navigation (.. up), storage volumes listing via StorageUtil, SimpleItemAdapter, FolderCallback.
   - **Inputs:** FolderCallback; state saved in bundle.
   - **Outputs:** onFolderSelection(dialog, File).
-  - **Dependencies:** StorageUtil, SimpleItemAdapter, sortedByName, MaterialAlertDialogBuilder.
+  - **Dependencies:** StorageUtil, SimpleItemAdapter, sortedByName, SortField, MaterialAlertDialogBuilder.
   - **Consumed by:** BlacklistWhitelistDialog.
   - **Related files:** BlacklistWhitelistDialog.kt, StorageUtil.kt.
-  - **Notes:** Checks READ_MEDIA_AUDIO/READ_EXTERNAL_STORAGE; emulated root shows storage volumes.
+  - **Notes:** Checks READ_MEDIA_AUDIO/READ_EXTERNAL_STORAGE; emulated root shows storage volumes. Folder names use the `SortField.Path` collator.
 
 
 - `ui/dialogs/library/BlacklistWhitelistDialog.kt` — Manages blacklisted/whitelisted library folders via InclExclDao and FolderChooserDialog.
@@ -4651,7 +4717,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/LibraryViewModel.kt` — Central library ViewModel: LiveData of all collections, forced reloads, intents, shuffle, playlist import, loading animations.
   - **Purpose:** Central ViewModel feeding all library screens with collections and operations.
-  - **Responsibilities:** LiveData for songs/albums/artists/album artists/composers/playlists/genres/years/filesystem/suggestions and a reloadable Not Recently Played list, forceReload(ReloadType), intent handling, playlist CRUD/import, blacklist, margin animations, scrobbling login.
+  - **Responsibilities:** LiveData for songs/albums/artists/album artists/composers/playlists/genres/years/filesystem/suggestions and a reloadable Not Recently Played list, forceReload(ReloadType), intent handling, playlist CRUD/import, blacklist, margin animations, scrobbling login; loads genre and folder Advance Shuffle groups (`getGenreShuffleGroups`, `getFolderShuffleGroups`) on IO.
   - **Inputs:** Repository, InclExclDao, CustomPlaylistImageManager, intents, Preferences, StorageUtil.
   - **Outputs:** Collection and Not Recently Played LiveData, HandleIntentResult/AddToPlaylistResult/ImportResult, PlaylistImportConflictState flow/LiveData, FileSystemQuery, LibraryMargin.
   - **Dependencies:** Repository, PlaylistImportNameResolver, InclExclDao, CustomPlaylistImageManager, Preferences, CategoryInfo, MediaScannerConnection, Mutex.
@@ -4695,10 +4761,10 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/albums/AlbumListFragment.kt` — Album list/grid fragment with shuffle, menus and detail navigation.
   - **Purpose:** Browse albums grid with view-type/grid-size persistence.
-  - **Responsibilities:** Observe getAlbums(), shuffle via PlayerViewModel.openShuffle, AlbumSortMode.AllAlbums menu, detail navigation, SharedPreferences persistence, and an API 30+ composer filter derived from `Album.songs` with `ComposerNamePolicy`.
+  - **Responsibilities:** Observe getAlbums(), shuffle through `PlayerViewModel.openShuffle(entity = ShuffleGroupEntity.Album)` so the configured album song order applies, AlbumSortMode.AllAlbums menu, detail navigation, SharedPreferences persistence, and an API 30+ composer filter derived from `Album.songs` with `ComposerNamePolicy`.
   - **Inputs:** LibraryViewModel albums, Preferences, AlbumAdapter, composer names, saved filter state.
   - **Outputs:** Navigation nav_album_detail, forceReload(ReloadType.Albums), filtered album grid.
-  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, AlbumAdapter, AlbumSortMode, SongSortMode.Dynamic(SortKey.Track), ComposerNamePolicy, ComposeChoiceDialogFragment/showComposeChoice, hasR().
+  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, AlbumAdapter, AlbumSortMode, ShuffleGroupEntity.Album, ComposerNamePolicy, ComposeChoiceDialogFragment/showComposeChoice, hasR().
   - **Consumed by:** NavHost graph (nav_albums).
   - **Related files:** AlbumDetailFragment, LibraryViewModel, core/model/ComposerNamePolicy.kt, ui/dialogs/ComposeChoiceDialog.kt.
   - **Notes:** Reloads on resume and onMediaContentChanged. Filter by composer is hidden below API 30 or when no normalized composer names exist; quick search applies after the composer filter and the selected composer is restored from instance state.
@@ -4728,10 +4794,10 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/artists/ArtistListFragment.kt` — Shared artist/album-artist/composer list/grid fragment with shuffle, sorting and context menus.
   - **Purpose:** Browse artist-like entries with sorting and optional album-artist toggle.
-  - **Responsibilities:** Observe the LiveData selected by `ArtistListKind`, shuffle via PlayerViewModel.openShuffle, ArtistSortMode.AllArtists menu, detail navigation, per-kind view/grid persistence; hide the legacy onlyAlbumArtists toggle when Album artists is visible.
+  - **Responsibilities:** Observe the LiveData selected by `ArtistListKind`, shuffle through the entity matching `ArtistListKind` (Artist, AlbumArtist, Composer) so each tab uses its own configured song order, ArtistSortMode.AllArtists menu, detail navigation, per-kind view/grid persistence; hide the legacy onlyAlbumArtists toggle when Album artists is visible.
   - **Inputs:** LibraryViewModel artists/album artists/composers, Preferences, ArtistAdapter, CategoryInfo.
   - **Outputs:** Navigation nav_artist_detail, forceReload for the matching ReloadType.
-  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, ArtistAdapter, ArtistSortMode, SongSortMode.Dynamic(SortKey.Name).
+  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, ArtistAdapter, ArtistSortMode, ShuffleGroupEntity.
   - **Consumed by:** NavHost graph (nav_artists, nav_album_artists, nav_composers) and the two thin subclasses.
   - **Related files:** AlbumArtistListFragment.kt, ComposerListFragment.kt, ArtistDetailFragment, LibraryViewModel.
   - **Notes:** Default view type Circle; Artists keeps its original preference keys, while album artists/composers use separate keys. `ArtistListKind` is defined in this file.
@@ -4775,21 +4841,21 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Responsibilities:** loadArtistDetail() (composerByName, albumArtistByName or artistById), getSimilarArtists() sorted by media name, getArtistBio() feature-gated.
   - **Inputs:** Repository, artistId, artistName?, composerName?, Application.
   - **Outputs:** LiveData<Artist>, LiveData<List<Artist>>, LiveData<LastFmArtist?>.
-  - **Dependencies:** Repository, NetworkFeature, sortedByMediaName extension.
+  - **Dependencies:** Repository, NetworkFeature, sortedByMediaName extension, SortField.
   - **Consumed by:** ArtistDetailFragment via parametersOf(artistId, artistName, composerName).
   - **Related files:** ArtistDetailFragment.
-  - **Notes:** Composer name wins over artist name/id; returns Artist.empty when all identifiers are invalid.
+  - **Notes:** Composer name wins over artist name/id; returns Artist.empty when all identifiers are invalid. Similar album artists use the `SortField.AlbumArtist` collator.
 
 
 - `ui/screen/library/folders/FoldersListFragment.kt` — Filesystem explorer fragment (FileAdapter, IFileCallback) with recursive navigation.
   - **Purpose:** Browse folders/files in hierarchy or flat view.
-  - **Responsibilities:** FileAdapter over FileSystemQuery, back navigation via IBackConsumer, song/folder click handling, blacklist/scan/start-directory actions, FileSortMode menu.
+  - **Responsibilities:** FileAdapter over FileSystemQuery, back navigation via IBackConsumer, song/folder click handling, blacklist/scan/start-directory actions, FileSortMode menu; Advance Shuffle of all library folders (flat `repository.allFolders()` set) through `GroupShuffleMode.ByGroup` and `ShuffleGroupEntity.Folder`.
   - **Inputs:** LibraryViewModel fileSystem, Preferences (hierarchyFolderView, songClickAction), filesystem items.
   - **Outputs:** navigateToPath, openSongs, folderDetailArgs navigation, blacklistPath, scanPaths.
-  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, FileAdapter, FileSortMode, IFileCallback, IBackConsumer.
+  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, FileAdapter, FileSortMode, GroupShuffleMode, ShuffleGroupEntity, IFileCallback, IBackConsumer.
   - **Consumed by:** NavHost graph (nav_folders).
   - **Related files:** FolderDetailFragment, LibraryViewModel.
-  - **Notes:** Handles back press to navigate up; grid size persisted.
+  - **Notes:** Handles back press to navigate up; grid size persisted. The shuffle FAB uses the library-wide folder set, not only the current directory.
 
 
 - `ui/screen/library/folders/FolderDetailFragment.kt` — Folder detail showing the songs of a given path.
@@ -4816,13 +4882,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/genres/GenresListFragment.kt` — Genre list/grid fragment with sorting and forced reload on resume.
   - **Purpose:** Browse genres grid.
-  - **Responsibilities:** Observe getGenres(), GenreSortMode.AllGenres menu, genre detail navigation, grid/view-type prefs, reload on resume.
+  - **Responsibilities:** Observe getGenres(), GenreSortMode.AllGenres menu, genre detail navigation, grid/view-type prefs, reload on resume; Advance Shuffle of all visible genres.
   - **Inputs:** LibraryViewModel genres, GenreAdapter.
   - **Outputs:** Navigation nav_genre_detail, forceReload(ReloadType.Genres).
-  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, GenreAdapter, GenreSortMode.
+  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, GenreAdapter, GenreSortMode, GroupShuffleMode, ShuffleGroupEntity.
   - **Consumed by:** NavHost graph (nav_genres).
   - **Related files:** GenreDetailFragment, LibraryViewModel.
-  - **Notes:** No shuffle button (isShuffleVisible=false).
+  - **Notes:** Shuffle FAB shuffles all visible genres by group (`GroupShuffleMode.ByGroup`, `ShuffleGroupEntity.Genre`), loading each genre's songs on IO; the within-group order comes from the Genre song order setting.
 
 
 - `ui/screen/library/genres/GenreDetailFragment.kt` — Genre detail with Songs/Albums/Artists subcategories.
@@ -4833,7 +4899,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** AbsMainActivityFragment, SongAdapter, AlbumAdapter, ArtistAdapter, GenreSubcategory, GenreContent, ComposeChoiceDialogFragment/showComposeChoice, QuickSearchHost/Policy.
   - **Consumed by:** Navigation nav_genre_detail.
   - **Related files:** GenreDetailViewModel, GenresListFragment, SearchFragment, QuickSearchSupport.kt, data/model/GenreContent.kt.
-  - **Notes:** Shares fragment_detail_list layout. An empty loaded genre navigates up regardless of the query; a non-empty subcategory with no matches shows `quick_search_empty` and never navigates. Subtitle count/duration stays on the full genre song set. Action modes are finished before switching adapters, and the selected subcategory is restored from instance state.
+  - **Notes:** Shares fragment_detail_list layout. An empty loaded genre navigates up regardless of the query; a non-empty subcategory with no matches shows `quick_search_empty` and never navigates. Subtitle count/duration stays on the full genre song set. Action modes are finished before switching adapters, and the selected subcategory is restored from instance state. Album-artist and composer subcategories sort with the `SortField.AlbumArtist`/`SortField.Composer` collators.
 
 
 - `ui/screen/library/genres/GenreDetailViewModel.kt` — Loads the songs, albums and artists of a genre.
@@ -5084,7 +5150,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Double-tap edges at 0.30/0.70 width thresholds; fling picks dominant axis.
 
 
-- `ui/screen/player/PlayerViewModel.kt` - Central player ViewModel: MediaController subscription, progress, events, shuffle/queue, named queues, session commands, palette colors.
+- `ui/screen/player/PlayerViewModel.kt` - Central player ViewModel: MediaController subscription, progress, events, shuffle/queue, named queues, session commands, palette colors. `openShuffle` receives the `ShuffleGroupEntity` and delegates the within-group order to `ShuffleGroupSortPolicy`.
   - **Purpose:** Bind MediaController playback state to UI flows and dispatch session commands.
   - **Responsibilities:** queue/position/currentSong flows, real queue-ended flow, ProgressObserver polling, Player.Listener events, color scheme generation, queue mutations, dedicated replay/seek restart, timeline-index removal of unavailable MediaItems, single-item removal/insertion for swipe undo, shuffle openers, explicit re-shuffle dispatch with empty/shuffle-off guards and feedback, key-based multi-selection block-move planning through QueuePosition and QueueBatchMovePolicy, named-queue CRUD/switch events with duplicate/limit-aware save/rename feedback, active-only First/Previous/Next named-queue chain via the stable ordered ids, audio-focus confirm/cancel commands.
   - **Inputs:** MediaController via setMediaController, SharedPreferences, Repository, NamedQueueRepository, MediaEvent.
@@ -5094,8 +5160,9 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Related files:** PlaybackService, MediaEvent, QueuePosition, QueueSong, NamedQueueRepository.
   - **Notes:** Koin-injected; debounced queue rebuild (QUEUE_DEBOUNCE=100ms); `openQueue` defers the last request in a single `PendingQueue` slot when the controller is not connected, replays it once from `setMediaController`, and a request sequence guard prevents an older in-flight lookup from overriding a newer request; removes missing MediaItems by `QueueItem.second` timeline indices, grouping consecutive ranges and removing them descending (never by shuffle-list positions). The removal pass captures one `queueTimeline` snapshot before reading the queue, then revalidates timeline identity and `mediaItemCount == windowCount` on Main; a stale pass removes nothing and returns before publishing queue/position flows. Named-queue switching and audio-focus commands are session commands; queue-search actions retain original indices (ADR-041, ADR-042). `restoreRemovedPosition` is used only by the queue swipe Undo and inserts at the current mapping of the original logical index (append if past the end). `isQueueEndedFlow` is true only for `STATE_ENDED` with a non-empty queue and resets on play/seek/timeline/media-item/empty; `replayQueue()` seeks to logical position 0 (first of the current shuffled order) with `seekToDefaultPosition` and starts without changing shuffle/repeat. The named chain requires an active id and non-empty current queue, verifies the active snapshot's media IDs/order/count exactly match the controller timeline, then resolves First/Previous/Next with `NamedQueueChainPolicy` over `orderedQueueIds()` and reuses `switchToNamedQueue` (ADR-046); unrelated/modified/deleted/boundary/empty targets emit messages and no partial switch. `reshuffleQueue()` rejects an empty queue or shuffle off with an explicit message, sends the app-internal re-shuffle command and reports done/invalid/failure; it never enables shuffle. `moveQueueBlock()` rejects fewer than two selected keys and inside-selection drops, resolves every effective position and the target through `QueuePosition.getIndexForPosition`, plans via `QueueBatchMovePolicy`, sends the from/to arrays with `MOVE_QUEUE_BLOCK` and reports failure. Save/Rename emit `NamedQueueMessage` with the actual stored name, limit or name-length error. If Rename replaces the active named queue target, the active named-queue id/marker is cleared after success; renaming the current active queue keeps its id, and the active playback queue is never touched.
 `openSpecialShuffle()` rebuilds the weighted queue and starts playback at item 0/position 0; it
-does not capture or restore the current item, position or play/pause intent. The non-special
-`openShuffle()` path is unchanged.
+does not capture or restore the current item, position or play/pause intent. `openShuffle()` now
+receives a `ShuffleGroupEntity` and reads the within-group order from `ShuffleGroupSortPolicy`;
+queue building and playback behavior are unchanged.
 
 
 - `ui/screen/player/QueueEndPolicy.kt` - Pure end-of-queue decisions.
@@ -5362,12 +5429,12 @@ does not capture or restore the current item, position or play/pause intent. The
 
 - `ui/screen/settings/PreferencesScreenFragment.kt` - PreferenceFragmentCompat with all preference screens, change handlers, audio-focus mode, scheduled-backup row and search scroll targets.
   - **Purpose:** Render and handle all XML preference screens.
-  - **Responsibilities:** Bind change listeners (theme, language, font, backup/restore, update search, audio-focus mode), custom dialogs via onDisplayPreferenceDialog, cache clearing, summaries; validate the minimum/maximum song-duration pair in LibraryPreferencesFragment and reject values that would make min > max; handle ARG_SCROLL_TO_PREFERENCE; host the ScheduledBackupPreference entry; after a successful manual backup, stage the SAF archive and show the Compose share sheet, falling back to a saved-but-not-shareable toast when staging is unavailable and the success toast when the sheet cannot be shown. Route HEADSET_BUTTON_MAPPING to the Compose mapping dialog and refresh its summary on open/change. Route SORTING_IGNORE_KEYWORDS to the Compose keyword dialog and refresh its count summary.
+  - **Responsibilities:** Bind change listeners (theme, language, font, backup/restore, update search, audio-focus mode), custom dialogs via onDisplayPreferenceDialog, cache clearing, summaries; validate the minimum/maximum song-duration pair in LibraryPreferencesFragment and reject values that would make min > max; handle ARG_SCROLL_TO_PREFERENCE; host the ScheduledBackupPreference entry; after a successful manual backup, stage the SAF archive and show the Compose share sheet, falling back to a saved-but-not-shareable toast when staging is unavailable and the success toast when the sheet cannot be shown. Route HEADSET_BUTTON_MAPPING to the Compose mapping dialog and refresh its summary on open/change. Route SORTING_IGNORE_KEYWORDS to the Compose keyword dialog and refresh its count summary. Route SORTING_NATURAL_FIELDS to the Compose natural-sorting dialog, refresh its all/none/selected summary and reload the library on change.
   - **Inputs:** SharedPreferences, LibraryViewModel, LyricsViewModel, UpdateViewModel, fragment arguments, manual SAF backup Uri.
   - **Outputs:** Preference changes, BackupHelper create/restore, BackupShareStaging/BackupShareDialogFragment interactions, ScheduledBackupController/Preference interactions, ScrobblingServiceLoginFragment, font import, preference scroll.
-  - **Dependencies:** ThemePreference, ProgressIndicatorPreference, SwitchWithButtonPreference, BackupHelper, BackupCreationResult, BackupShareStaging, BackupShareDialogFragment, CoverProvider, AppCompatDelegate, AudioFocusMode, ScheduledBackup. HeadsetButtonMappingDialog, HeadsetButtonAction.titleRes, IgnoreKeywordsPreferenceDialog.
+  - **Dependencies:** ThemePreference, ProgressIndicatorPreference, SwitchWithButtonPreference, BackupHelper, BackupCreationResult, BackupShareStaging, BackupShareDialogFragment, CoverProvider, AppCompatDelegate, AudioFocusMode, ScheduledBackup. HeadsetButtonMappingDialog, HeadsetButtonAction.titleRes, IgnoreKeywordsPreferenceDialog, NaturalSortFieldsDialog, SortField.
   - **Consumed by:** SettingsFragment nested graph.
-  - **Related files:** SettingsFragment.kt, SettingsScreen.kt, util/BackupHelper.kt, util/backup/BackupShareStaging.kt, ui/screen/settings/backup/BackupShareDialogFragment.kt, ui/screen/settings/backup/, res/xml/provider_paths.xml. HeadsetButtonMappingDialog.kt, res/xml/preferences_screen_playback.xml, IgnoreKeywordsPreferenceDialog.kt, res/xml/preferences_screen_library.xml.
+  - **Related files:** SettingsFragment.kt, SettingsScreen.kt, util/BackupHelper.kt, util/backup/BackupShareStaging.kt, ui/screen/settings/backup/BackupShareDialogFragment.kt, ui/screen/settings/backup/, res/xml/provider_paths.xml. HeadsetButtonMappingDialog.kt, res/xml/preferences_screen_playback.xml, IgnoreKeywordsPreferenceDialog.kt, NaturalSortFieldsDialog.kt, core/sort/SortField.kt, res/xml/preferences_screen_library.xml.
   - **Notes:** Seven subclasses per category screen; DynamicColors applied for Material You. Aurora switches recreate the activity, saved theme selectors are disabled, and list clearance comes from LibraryMargin rather than a fixed navigation height. The audio-focus preference maps to AudioFocusMode and clears the legacy IGNORE_AUDIO_FOCUS flag; scheduled backups are opened from Advanced settings (ADR-042, ADR-043, ADR-044). A settings restore recreates the activity only after the live SharedPreferences commit succeeds; the fragment does not substitute activity recreation for updating the process-wide cache. Its change listener returns early when the fragment is not added or its view is gone, so queued restore notifications cannot call `requireActivity()` after teardown (ADR-047). The manual backup callback calls `createBackupFile`, then `BackupShareStaging.stageFromSaf`; a staging failure is not a backup failure. The share sheet is shown only while the fragment is added, its view exists and the child FragmentManager is not state-saved; otherwise the success toast is shown. The headset summary resolves the four action title resources; settings search indexes the new row automatically.
 
 
@@ -5662,7 +5729,7 @@ does not capture or restore the current item, position or play/pause intent. The
   - **Dependencies:** AndroidX Preference, App Widget metadata, FileProvider paths.
   - **Consumed by:** PreferencesScreenFragment, manifest components, Glance widget receivers.
   - **Related files:** ui/screen/settings/, app/src/main/AndroidManifest.xml.
-  - **Notes:** Preference keys must match util/Preferences.kt constants. `preferences_screen_library.xml` includes the minimum and maximum song-duration SeekBars (`maximum_song_duration` 0..7200 s, 60 s step, 0 = no limit). `preferences_screen_playback.xml` adds the audio-focus mode and per-track/session-recovery keys; `preferences_screen_advanced.xml` hosts the custom `ScheduledBackupPreference` row and the Statistics category's `StatisticsCsvPreference` row; `provider_paths.xml` adds only the narrow `backup_share/` cache path used by the manual backup share sheet (ADR-042, ADR-043). New integration screens add `preferences_screen_battery.xml`, `preferences_screen_lock_screen.xml` and `preferences_screen_lock_screen_permissions.xml`; `preferences_screen_playback.xml` also hosts crossfade/fade/gapless/transport, notification layout/style, sleep-timer foreground-only and decoder-mode/MediaCodec-asynchronous-queueing keys, and `preferences_screen_library.xml` hosts extra-format indexing and folder scope/rescan actions. Static shortcuts use `app/src/main/res/xml/shortcuts.xml` (targetPackage `com.ssilencce`) plus the `app/src/debug/res/xml/shortcuts.xml` override (targetPackage `com.ssilencce.debug`); both target the exported `.activities.MainActivity` alias, and the duplicate four entries must stay in sync.
+  - **Notes:** Preference keys must match util/Preferences.kt constants. `preferences_screen_library.xml` includes the minimum and maximum song-duration SeekBars (`maximum_song_duration` 0..7200 s, 60 s step, 0 = no limit). `preferences_screen_playback.xml` adds the audio-focus mode and per-track/session-recovery keys; `preferences_screen_advanced.xml` hosts the custom `ScheduledBackupPreference` row and the Statistics category's `StatisticsCsvPreference` row; `provider_paths.xml` adds only the narrow `backup_share/` cache path used by the manual backup share sheet (ADR-042, ADR-043). New integration screens add `preferences_screen_battery.xml`, `preferences_screen_lock_screen.xml` and `preferences_screen_lock_screen_permissions.xml`; `preferences_screen_playback.xml` also hosts crossfade/fade/gapless/transport, notification layout/style, sleep-timer foreground-only and decoder-mode/MediaCodec-asynchronous-queueing keys, and `preferences_screen_library.xml` hosts extra-format indexing, per-tag natural-sorting and folder scope/rescan actions. `preferences_screen_playback.xml` also hosts the six per-entity Advance Shuffle order selectors (`shuffle_*_song_order`). Static shortcuts use `app/src/main/res/xml/shortcuts.xml` (targetPackage `com.ssilencce`) plus the `app/src/debug/res/xml/shortcuts.xml` override (targetPackage `com.ssilencce.debug`); both target the exported `.activities.MainActivity` alias, and the duplicate four entries must stay in sync.
 
 
 - `res/font/`, `res/anim/`, `res/raw/` — Google Sans Flex font, fragment/item animations, keep.xml.
@@ -7223,10 +7290,10 @@ does not capture or restore the current item, position or play/pause intent. The
   - **Responsibilities:** List volumes, navigate read-only directories, hide dot-folders, go up and return an absolute path; loads off the main thread.
   - **Inputs:** Dialog title/start path/callbacks.
   - **Outputs:** Selected path.
-  - **Dependencies:** Compose Material3, `StorageUtil`.
+  - **Dependencies:** Compose Material3, `StorageUtil`, `SortField`.
   - **Consumed by:** `SetupWizardScreen`.
   - **Related files:** `FolderChooserDialog.kt`.
-  - **Notes:** Mirrors the legacy chooser's volume-list start.
+  - **Notes:** Mirrors the legacy chooser's volume-list start; folder names sort with the `SortField.Path` collator.
 
 #### Player, utility and remaining screens
 
@@ -7980,13 +8047,23 @@ does not capture or restore the current item, position or play/pause intent. The
 
 - `playback/notification/ClassicMediaNotificationProvider.kt` — Default app-rendered notification style.
   - **Purpose:** Build the Classic expanded/collapsed RemoteViews notification that Android 13+ renders instead of the system media card.
-  - **Responsibilities:** Plain `DecoratedCustomViewStyle` + explicit custom content views (no `MediaStyle`); favorite/close/transport pending intents through the Media3 action factory; async cached artwork and cover-palette colors; ghost-mode title/artist/artwork masking; ongoing flag while playing; delete/content intents; suspend/resume asynchronous rebuilds while the service reports the notification closed.
-  - **Inputs:** `MediaSession`, `MediaNotification.ActionFactory`, favorite/seek state providers, channel id/name, notification id.
+  - **Responsibilities:** Plain `DecoratedCustomViewStyle` + explicit custom content views (no `MediaStyle`); favorite/close/transport pending intents through the Media3 action factory; async cached artwork and cover-palette colors; ghost-mode title/artist/artwork masking; ongoing flag while playing; delete/content intents; suspend/resume asynchronous rebuilds while the service reports the notification closed; opt-in expanded Up next list with tappable rows (`SELECT_QUEUE_ITEM`), ghost masking and event-driven refresh.
+  - **Inputs:** `MediaSession`, `MediaNotification.ActionFactory`, favorite/seek state providers, channel id/name, notification id, `Preferences.notificationClassicUpNext`, player queue/media-item events.
   - **Outputs:** `MediaNotification` with Classic RemoteViews.
-  - **Dependencies:** Media3 session, `NotificationCompat`, `PaletteProcessor`, `Preferences`, `NotificationBackgroundMode`, `notification_classic.xml`/`notification_classic_small.xml`.
+  - **Dependencies:** Media3 session, `NotificationCompat`, `PaletteProcessor`, `Preferences`, `NotificationBackgroundMode`, `notification_classic.xml`/`notification_classic_small.xml`, `ClassicUpNext.kt`, `Playback.SELECT_QUEUE_ITEM`.
   - **Consumed by:** `PlaybackService.applyNotificationStyle`.
-  - **Related files:** `CustomLayoutMediaNotificationProvider.kt`, `SsilencceMediaNotificationProvider.kt`, `core/model/player/NotificationStyle.kt`.
-  - **Notes:** The progress ticker lives in `PlaybackService` (1 Hz while playing + interactive only). The provider never posts MediaStyle.
+  - **Related files:** `CustomLayoutMediaNotificationProvider.kt`, `SsilencceMediaNotificationProvider.kt`, `core/model/player/NotificationStyle.kt`, `ClassicUpNext.kt`.
+  - **Notes:** The progress ticker lives in `PlaybackService` (1 Hz while playing + interactive only). The provider never posts MediaStyle. The Up next list is event-driven: timeline, media-item, metadata, repeat and shuffle player events mark it dirty; the 1 Hz seek-bar refresh reuses the cached rows instead of recomputing the queue.
+
+- `playback/notification/ClassicUpNext.kt` — Queue preview rows for the Classic notification.
+  - **Purpose:** Resolve the next up to three queue items shown in the expanded Classic notification.
+  - **Responsibilities:** Walk `Timeline.getNextWindowIndex` from the current window using the navigation repeat policy (repeat-all wraps; repeat-one is treated as repeat-off, matching manual skips) and `shuffleModeEnabled`, skip blank titles, apply the everywhere website-info filter, mark ghost-folder songs for masking, and expose each row's playlist queue index and media id for the jump command.
+  - **Inputs:** Media3 `Player` current timeline/media items (metadata, local configuration tag/URI).
+  - **Outputs:** `List<UpNextEntry>`.
+  - **Dependencies:** Media3 `Player`/`Timeline`/`MediaItem`, `GhostMode`, `TagWebsiteFilter`.
+  - **Consumed by:** `ClassicMediaNotificationProvider`.
+  - **Related files:** `ClassicMediaNotificationProvider.kt`, `PlaybackService.kt`.
+  - **Notes:** Window indices remain playlist indices; shuffle and repeat are resolved by `Timeline.getNextWindowIndex`/the installed `ShuffleOrder`, the same call behind `Player.getNextMediaItemIndex`. This keeps the preview aligned with `ImprovedShuffleOrder`/`RandomizeShuffleOrder`, including repeat-all wrap.
 
 - `playback/cast/CastPcmStream.kt` — Bounded PCM stream and process-wide decode registry for Cast.
   - **Purpose:** Carry 16-bit PCM from the audio sink to the embedded Cast HTTP server without unbounded memory.
@@ -8180,7 +8257,7 @@ does not capture or restore the current item, position or play/pause intent. The
 
 #### Run-2 integration update notes
 
-- `playback/PlaybackService.kt` — selects among the Classic, system and custom notification providers; Classic progress refreshes at most 1 Hz only while playing with an interactive screen; Close pauses immediately without fade, persists through `PersistentStorage.persistStateNow()`, removes the notification and stops foreground/started state even while an activity binding keeps the service alive, with a notification gate suppressing Media3 repaints until the next play intent. Adds dedicated MEDIA_NEXT/PREVIOUS interception (`HeadsetNextPreviousMode`), output-device gating for the counted headset gesture path and resume-on-connect, the shared Cast tap/mute processors, `CastDecodeRegistry` release in `onDestroy`, and skips local position persistence while casting. The activity-open Close fix is source-only pending runtime verification; the fixed-APK retest was blocked by host emulator crashes.
+- `playback/PlaybackService.kt` — selects among the Classic, system and custom notification providers; Classic progress refreshes at most 1 Hz only while playing with an interactive screen; Close pauses immediately without fade, persists through `PersistentStorage.persistStateNow()`, removes the notification and stops foreground/started state even while an activity binding keeps the service alive, with a notification gate suppressing Media3 repaints until the next play intent. Adds dedicated MEDIA_NEXT/PREVIOUS interception (`HeadsetNextPreviousMode`), output-device gating for the counted headset gesture path and resume-on-connect, the shared Cast tap/mute processors, `CastDecodeRegistry` release in `onDestroy`, and skips local position persistence while casting. It also handles the app-internal `SELECT_QUEUE_ITEM` command from the Classic Up next rows: the queued index is validated against the rendered media id, then the service seeks to that timeline item (shuffle-safe) and starts playback. The activity-open Close fix is source-only pending runtime verification; the fixed-APK retest was blocked by host emulator crashes.
 - `playback/PersistentStorage.kt` — `persistStateNow()` bypasses the debounce for close-from-notification so the paused queue and position survive an immediate service stop.
 - `playback/notification/ClassicMediaNotificationProvider.kt` — suspends asynchronous artwork/palette rebuilds while the service reports the notification closed.
 - `core/model/player/NotificationStyle.kt` — adds `Classic` (default), keeps `supportsAlwaysExpanded` for the Big styles and defines the fixed Classic button set in `NotificationStylePolicy`.
@@ -8242,3 +8319,10 @@ does not capture or restore the current item, position or play/pause intent. The
 - `core/screencast/ScreencastDisplayStateHolder.kt`, `core/model/equalizer/EqProfile.kt`, `EqOutputAssociationPolicy.kt`, `playback/equalizer/EqualizerManager.kt`, `ui/screen/equalizer/EqualizerScreen.kt`, `EqualizerViewModel.kt`, `ui/screen/player/screencast/ScreencastManager.kt` — display-keyed EQ profile association with precedence while presenting and restore on stop.
 - `res/values/arrays.xml`, `res/values/strings.xml` — decoder mode labels/values and notes; `res/xml/preferences_screen_playback.xml` hosts the decoder rows.
 - `ui/screen/player/screencast/ScreencastPresentation.kt`, `ui/screen/player/aurora/AuroraPlayerScreen.kt` — run-3 QA fixes: window-scoped lifecycle/saved-state/view-model owners with idempotent composition cleanup, and `action_screencast` in the default Aurora overflow routed through the existing menu branch (focused default-GPU emulator retest passed launch, association save, stop and prior-profile restoration on a simulated display).
+
+### 2026-11 run4 additions and integration updates
+
+- `core/model/shuffle/ShuffleGroupEntity.kt`, `ShuffleGroupOrder.kt`, `ShuffleGroup.kt`, `core/sort/ShuffleGroupSortPolicy.kt` — per-entity Advance Shuffle within-group order and direction; genre/folder group shuffle enabled; defaults preserve the old track/title order.
+- `core/sort/SortField.kt`, `SortCollator.kt`, `SortMode.kt`, `ui/component/preferences/dialog/NaturalSortFieldsDialog.kt`, `util/Preferences.kt`, `ui/screen/settings/PreferencesScreenFragment.kt` — per-tag natural (alphanumeric) sorting with every `SortField` enabled by default; artist/album-artist/composer/genre/file-name/path call sites resolve the field-specific collator, while playlist names and unfielded helpers keep numeric collation; `sorting_natural_fields` persists the enabled tokens and library data reloads on change.
+- `playback/notification/ClassicUpNext.kt`, `ClassicMediaNotificationProvider.kt`, `playback/PlaybackService.kt`, `playback/Playback.kt` — opt-in three-row Classic Up next list: timeline/shuffle/repeat-aware preview, ghost masking, event-driven caching and an app-internal `SELECT_QUEUE_ITEM` jump with media-id validation.
+- `res/values/arrays.xml`, `res/values/strings.xml`, `res/xml/preferences_screen_library.xml`, `res/xml/preferences_screen_playback.xml` — `pref_shuffle_album_song_order_*`, `pref_shuffle_artist_song_order_*` and `pref_shuffle_path_song_order_*` arrays plus the six `shuffle_*_song_order` rows, natural-sorting dialog labels/summary and the Classic Up next switch.

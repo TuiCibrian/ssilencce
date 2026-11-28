@@ -31,6 +31,7 @@ import androidx.core.app.ActivityCompat.checkSelfPermission
 import androidx.fragment.app.DialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
+import com.ssilencce.core.sort.SortField
 import com.ssilencce.core.sort.sortedByName
 import com.ssilencce.databinding.DialogRecyclerViewBinding
 import com.ssilencce.extensions.create
@@ -170,7 +171,7 @@ class FolderChooserDialog :
         val results = mutableListOf<File>()
         parentFolder?.listFiles()?.let { files ->
             files.forEach { file -> if (file.isDirectory) results.add(file) }
-            return results.sortedByName { it.name }.toTypedArray()
+            return results.sortedByName(SortField.Path) { it.name }.toTypedArray()
         }
         return null
     }

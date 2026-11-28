@@ -57,6 +57,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ssilencce.R
 import com.ssilencce.core.model.filesystem.StorageDevice
+import com.ssilencce.core.sort.SortField
 import com.ssilencce.core.sort.sortedByName
 import com.ssilencce.util.StorageUtil
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +113,7 @@ fun SetupFolderPickerDialog(
                         .listFiles { file ->
                             file.isDirectory && file.canRead() && !file.name.startsWith(".")
                         }?.toList()
-                        ?.sortedByName { it.name }
+                        ?.sortedByName(SortField.Path) { it.name }
                         .orEmpty()
                 }.getOrDefault(emptyList())
             }

@@ -151,6 +151,16 @@
             app:key="album_shuffle_mode"/>
 
         <ListPreference
+            app:icon="@drawable/ic_sort_24dp"
+            app:title="@string/shuffle_album_song_order_title"
+            app:entries="@array/pref_shuffle_album_song_order_entries"
+            app:entryValues="@array/pref_shuffle_album_song_order_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="track_key:asc"
+            app:layout="@layout/list_item_view"
+            app:key="shuffle_album_song_order"/>
+
+        <ListPreference
             app:icon="@drawable/ic_artist_24dp"
             app:title="@string/artist_shuffle_mode_title"
             app:entries="@array/pref_artist_shuffle_mode_entries"
@@ -159,6 +169,56 @@
             app:defaultValue="shuffle_all"
             app:layout="@layout/list_item_view"
             app:key="artist_shuffle_mode"/>
+
+        <ListPreference
+            app:icon="@drawable/ic_sort_24dp"
+            app:title="@string/shuffle_artist_song_order_title"
+            app:entries="@array/pref_shuffle_artist_song_order_entries"
+            app:entryValues="@array/pref_shuffle_artist_song_order_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="az_key:asc"
+            app:layout="@layout/list_item_view"
+            app:key="shuffle_artist_song_order"/>
+
+        <ListPreference
+            app:icon="@drawable/ic_sort_24dp"
+            app:title="@string/shuffle_album_artist_song_order_title"
+            app:entries="@array/pref_shuffle_artist_song_order_entries"
+            app:entryValues="@array/pref_shuffle_artist_song_order_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="az_key:asc"
+            app:layout="@layout/list_item_view"
+            app:key="shuffle_album_artist_song_order"/>
+
+        <ListPreference
+            app:icon="@drawable/ic_sort_24dp"
+            app:title="@string/shuffle_composer_song_order_title"
+            app:entries="@array/pref_shuffle_artist_song_order_entries"
+            app:entryValues="@array/pref_shuffle_artist_song_order_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="az_key:asc"
+            app:layout="@layout/list_item_view"
+            app:key="shuffle_composer_song_order"/>
+
+        <ListPreference
+            app:icon="@drawable/ic_sort_24dp"
+            app:title="@string/shuffle_genre_song_order_title"
+            app:entries="@array/pref_shuffle_path_song_order_entries"
+            app:entryValues="@array/pref_shuffle_path_song_order_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="path_key:asc"
+            app:layout="@layout/list_item_view"
+            app:key="shuffle_genre_song_order"/>
+
+        <ListPreference
+            app:icon="@drawable/ic_sort_24dp"
+            app:title="@string/shuffle_folder_song_order_title"
+            app:entries="@array/pref_shuffle_path_song_order_entries"
+            app:entryValues="@array/pref_shuffle_path_song_order_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="path_key:asc"
+            app:layout="@layout/list_item_view"
+            app:key="shuffle_folder_song_order"/>
 
     </PreferenceCategory>
 
@@ -346,6 +406,15 @@
             app:layout="@layout/list_item_view"
             app:widgetLayout="@layout/preference_switch"
             app:key="notification_always_expanded"/>
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_queue_music_24dp"
+            app:title="@string/notification_classic_up_next_title"
+            app:summary="@string/notification_classic_up_next_summary"
+            app:defaultValue="false"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="notification_classic_up_next"/>
 
     </PreferenceCategory>
 

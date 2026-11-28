@@ -156,6 +156,7 @@ import com.ssilencce.util.MP3_INDEX_SEEKING
 import com.ssilencce.util.NOTIFICATION_ALWAYS_EXPANDED
 import com.ssilencce.util.NOTIFICATION_BACKGROUND_MODE
 import com.ssilencce.util.NOTIFICATION_BROADCAST_ALBUM_ART
+import com.ssilencce.util.NOTIFICATION_CLASSIC_UP_NEXT
 import com.ssilencce.util.NOTIFICATION_COMPACT_BUTTONS
 import com.ssilencce.util.NOTIFICATION_CUSTOM_BACKGROUND_COLOR
 import com.ssilencce.util.NOTIFICATION_EXPANDED_BUTTONS
@@ -1529,6 +1530,36 @@ class PlaybackService :
                 }
             }
 
+            Playback.SELECT_QUEUE_ITEM -> {
+                val requestedIndex = customCommand.customExtras.getInt(Playback.EXTRA_QUEUE_INDEX, -1)
+                val requestedMediaId = customCommand.customExtras.getString(Playback.EXTRA_QUEUE_MEDIA_ID)
+                val target = activePlayer
+                val itemCount = target.mediaItemCount
+                if (requestedIndex !in 0 until itemCount) {
+                    Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                } else {
+                    // A notification snapshot may outlive a queue edit; resolve by media id so a
+                    // stale row never jumps to whichever song now occupies that position.
+                    val resolvedIndex =
+                        if (requestedMediaId.isNullOrEmpty() ||
+                            target.getMediaItemAt(requestedIndex).mediaId == requestedMediaId
+                        ) {
+                            requestedIndex
+                        } else {
+                            (0 until itemCount).firstOrNull { index ->
+                                target.getMediaItemAt(index).mediaId == requestedMediaId
+                            } ?: -1
+                        }
+                    if (resolvedIndex < 0) {
+                        Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                    } else {
+                        target.seekTo(resolvedIndex, 0L)
+                        target.play()
+                        Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+                }
+            }
+
             Playback.CYCLE_REPEAT -> {
                 cycleRepeat()
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -2393,7 +2424,6 @@ class PlaybackService :
             WIDGET_SMALL_LAYOUT_STYLE,
             WIDGET_IMAGE_CORNER_RADIUS,
             WIDGET_THIRD_LINE_CONTENT,
-            GHOST_FOLDERS,
             -> {
                 updateWidgets()
             }
@@ -2405,7 +2435,9 @@ class PlaybackService :
                 refreshNotificationActions()
             }
 
-            GHOST_MODE_ENABLED -> {
+            GHOST_MODE_ENABLED,
+            GHOST_FOLDERS,
+            -> {
                 refreshNotificationActions()
                 updateWidgets()
             }
@@ -2417,6 +2449,7 @@ class PlaybackService :
             NOTIFICATION_BACKGROUND_MODE,
             NOTIFICATION_CUSTOM_BACKGROUND_COLOR,
             NOTIFICATION_ALWAYS_EXPANDED,
+            NOTIFICATION_CLASSIC_UP_NEXT,
             -> {
                 refreshNotificationActions()
             }
@@ -3326,6 +3359,7 @@ class PlaybackService :
                 Playback.SWITCH_NAMED_QUEUE,
                 Playback.RESHUFFLE_QUEUE,
                 Playback.MOVE_QUEUE_BLOCK,
+                Playback.SELECT_QUEUE_ITEM,
                 Playback.SET_AB_REPEAT,
                 Playback.GET_AB_REPEAT,
                 Playback.SET_SONG_PLAYBACK_PARAMS,

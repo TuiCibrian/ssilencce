@@ -100,7 +100,6 @@ No remaining feature gaps.
 
 ## Appendix A — Partial overlaps (Musicolet feature exists in reduced form)
 
-- **Advance Shuffle** — album/artist plus album-artist/composer most-played strategies are available; composer strategies require Android 11/API 30+ (matching the Composers category), while album-artist strategies work on all supported versions. Per-entity within-group sorting rules are fixed rather than user-configurable.
 - **ReplayGain** — both can calculate tags and both expose use-embedded-tags, clipping/headroom and constant-volume controls. ssilencce source implements standard/WAV-ID3v2 (explicit RIFF `ID3 ` chunk)/iTunes/Opus tag calculation and writes album gain only for complete albums; the current AA-06 checkpoint is not yet independently accepted, and final review, frozen build and device WAV/M4A gates remain pending.
 - **Tag editor** — Musicolet batch-edits any field across formats; ssilencce has a multi-select text-field and cover batch editor with Keep/Set/Clear, per-file/per-field read-back, in-place backup/restore, session undo and single-entity routing; the full runtime format matrix remains unproven.
 - **Album art change/remove** — both support it; both also offer a fullscreen zoom viewer, save to gallery and wallpaper targets (ssilencce: home, lock screen or both).
@@ -210,7 +209,11 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
 - Musicolet: 14+ keys (title, filename, track number, album, artist, duration, year, date
   added, date last played, date modified, most/least played, path), ignore-keyword whitelist,
   experimental alphanumeric sorting.
-- ssilencce: locale-aware numeric collator (covers natural/alphanumeric ordering), article-ignoring (The/A/El…) with a user-editable keyword list, per-entity sort keys including filename, path, track number, date modified, date last played and most/least played; only Musicolet-specific/experimental sort options remain missing.
+- ssilencce: locale-aware collator with per-tag natural (alphanumeric) ordering that can be
+  disabled per field (title, album, artist, album artist, composer, genre, file name,
+  path/folder), article-ignoring (The/A/El…) with a user-editable keyword list, per-entity sort
+  keys including filename, path, track number, date modified, date last played and most/least
+  played; only Musicolet-specific sort options remain missing.
 
 ## 11. Play statistics
 
@@ -253,14 +256,16 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
   arrangement, upcoming songs, favorite button, replace-close-with-add-to-playlist,
   always-expanded, broadcast art to system lock screen.
 - ssilencce: Classic (default) app-rendered notification with artwork, favorite, seek bar,
-  close and previous/play-pause/next that is honored on Android 13+; plus a custom Media3
-  notification provider with configurable compact/expanded buttons (previous, next, play/pause,
-  favorite, FF, RW, close, shuffle, repeat), a favorite toggle, Close/Add-to-playlist
-  replacement and an optional lock-screen artwork broadcast; opt-in Small / Big simple / Big
-  with upcoming songs RemoteViews styles add a seek bar, always-expanded and theme /
-  cover-palette / custom notification backgrounds, and still depend on the platform honoring
-  custom media RemoteViews (Android 13+ may show system media controls for them). The system
-  media style cannot render an upcoming list or a custom background.
+  close, previous/play-pause/next and an opt-in tappable three-item Up next list (shuffle and
+  repeat aware, ghost-masked, refreshed on queue/media-item events); the Classic style is
+  honored on Android 13+. There is also a custom Media3 notification provider with configurable
+  compact/expanded buttons (previous, next, play/pause, favorite, FF, RW, close, shuffle,
+  repeat), a favorite toggle, Close/Add-to-playlist replacement and an optional lock-screen
+  artwork broadcast; opt-in Small / Big simple / Big with upcoming songs RemoteViews styles add
+  a seek bar, always-expanded and theme / cover-palette / custom notification backgrounds, and
+  still depend on the platform honoring custom media RemoteViews (Android 13+ may show system
+  media controls for them). The system media style cannot render an upcoming list or a custom
+  background.
 
 ## 16. Widgets
 

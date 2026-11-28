@@ -6,6 +6,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.liveData
 import androidx.lifecycle.viewModelScope
+import com.ssilencce.core.sort.SortField
 import com.ssilencce.core.sort.sortedByMediaName
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.model.Artist
@@ -50,7 +51,7 @@ class ArtistDetailViewModel(
 
     fun getSimilarArtists(artist: Artist): LiveData<List<Artist>> =
         liveData(Dispatchers.IO) {
-            emit(repository.similarAlbumArtists(artist).sortedByMediaName { it.name })
+            emit(repository.similarAlbumArtists(artist).sortedByMediaName(SortField.AlbumArtist) { it.name })
         }
 
     fun getArtistBio(

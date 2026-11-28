@@ -157,6 +157,64 @@
         <item>shuffle_all</item>
     </string-array>
 
+    <string-array name="pref_shuffle_album_song_order_entries">
+        <item>@string/shuffle_order_track_ascending</item>
+        <item>@string/shuffle_order_track_descending</item>
+        <item>@string/shuffle_order_title_ascending</item>
+        <item>@string/shuffle_order_title_descending</item>
+        <item>@string/shuffle_order_date_added_ascending</item>
+        <item>@string/shuffle_order_date_added_descending</item>
+        <item>@string/shuffle_order_file_name_ascending</item>
+        <item>@string/shuffle_order_file_name_descending</item>
+    </string-array>
+
+    <string-array name="pref_shuffle_album_song_order_values">
+        <item>track_key:asc</item>
+        <item>track_key:desc</item>
+        <item>az_key:asc</item>
+        <item>az_key:desc</item>
+        <item>added_key:asc</item>
+        <item>added_key:desc</item>
+        <item>file_name_key:asc</item>
+        <item>file_name_key:desc</item>
+    </string-array>
+
+    <string-array name="pref_shuffle_artist_song_order_entries">
+        <item>@string/shuffle_order_album_track_ascending</item>
+        <item>@string/shuffle_order_album_track_descending</item>
+        <item>@string/shuffle_order_title_ascending</item>
+        <item>@string/shuffle_order_title_descending</item>
+        <item>@string/shuffle_order_year_ascending</item>
+        <item>@string/shuffle_order_year_descending</item>
+    </string-array>
+
+    <string-array name="pref_shuffle_artist_song_order_values">
+        <item>album_key:asc</item>
+        <item>album_key:desc</item>
+        <item>az_key:asc</item>
+        <item>az_key:desc</item>
+        <item>year_key:asc</item>
+        <item>year_key:desc</item>
+    </string-array>
+
+    <string-array name="pref_shuffle_path_song_order_entries">
+        <item>@string/shuffle_order_path_ascending</item>
+        <item>@string/shuffle_order_path_descending</item>
+        <item>@string/shuffle_order_title_ascending</item>
+        <item>@string/shuffle_order_title_descending</item>
+        <item>@string/shuffle_order_track_ascending</item>
+        <item>@string/shuffle_order_track_descending</item>
+    </string-array>
+
+    <string-array name="pref_shuffle_path_song_order_values">
+        <item>path_key:asc</item>
+        <item>path_key:desc</item>
+        <item>az_key:asc</item>
+        <item>az_key:desc</item>
+        <item>track_key:asc</item>
+        <item>track_key:desc</item>
+    </string-array>
+
     <string-array name="pref_previous_button_entries">
         <item>@string/previous_button_restart</item>
         <item>@string/previous_button_always_previous</item>

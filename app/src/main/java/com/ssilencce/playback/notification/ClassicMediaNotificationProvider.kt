@@ -90,6 +90,10 @@ class ClassicMediaNotificationProvider(
 
     private var cachedPaletteKey: String? = null
     private var cachedPalette: PaletteColor? = null
+    private var cachedUpNext: List<BoundUpNextItem> = emptyList()
+    private var cachedUpNextGhostFiltering: Boolean = false
+    private var upNextDirty = true
+    private var observedPlayer: Player? = null
     private var artworkLoadingKey: String? = null
     private var paletteLoadingKey: String? = null
     private var rebuildsSuspended = false
@@ -97,6 +101,31 @@ class ClassicMediaNotificationProvider(
     private var lastSession: MediaSession? = null
     private var lastActionFactory: MediaNotification.ActionFactory? = null
     private var lastCallback: MediaNotification.Provider.Callback? = null
+
+    /**
+     * Marks the Up next list for a rebuild only on real queue/media-item changes. The notification
+     * is recreated once per second for the seek bar, so recomputing labels on every creation would
+     * turn that refresh loop into polling; player events keep the list event-driven instead.
+     */
+    private val upNextListener =
+        object : Player.Listener {
+            override fun onEvents(
+                player: Player,
+                events: Player.Events,
+            ) {
+                val queueChanged =
+                    events.containsAny(
+                        Player.EVENT_TIMELINE_CHANGED,
+                        Player.EVENT_MEDIA_ITEM_TRANSITION,
+                        Player.EVENT_MEDIA_METADATA_CHANGED,
+                        Player.EVENT_REPEAT_MODE_CHANGED,
+                        Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                    )
+                if (queueChanged) {
+                    upNextDirty = true
+                }
+            }
+        }
 
     override fun createNotification(
         session: MediaSession,
@@ -109,6 +138,7 @@ class ClassicMediaNotificationProvider(
         lastCallback = onNotificationChangedCallback
 
         val player = session.player
+        observeQueue(player)
         val metadata =
             if (player.isCommandAvailable(Player.COMMAND_GET_METADATA)) {
                 player.mediaMetadata
@@ -153,6 +183,12 @@ class ClassicMediaNotificationProvider(
                 showProgress =
                     player.duration > 0L &&
                         seekControlsAvailableProvider(),
+                upNext =
+                    if (Preferences.notificationClassicUpNext && !ghostPlayback) {
+                        resolveUpNext(player, session, actionFactory)
+                    } else {
+                        emptyList()
+                    },
                 ongoing = player.playWhenReady,
                 contentIntent = session.sessionActivity,
             )
@@ -175,10 +211,15 @@ class ClassicMediaNotificationProvider(
     /** Releases the provider scope and its artwork caches. */
     fun release() {
         scope.cancel()
+        observedPlayer?.let { player -> runCatching { player.removeListener(upNextListener) } }
+        observedPlayer = null
         artworkCache.evictAll()
         failedArtworkKeys.clear()
         cachedPaletteKey = null
         cachedPalette = null
+        cachedUpNext = emptyList()
+        cachedUpNextGhostFiltering = false
+        upNextDirty = true
         artworkLoadingKey = null
         paletteLoadingKey = null
         lastSession = null
@@ -249,6 +290,7 @@ class ClassicMediaNotificationProvider(
             bindAction(this, R.id.notification_classic_next, content.next, content.colors.icon)
             bindAction(this, R.id.notification_classic_close, content.close, content.colors.icon)
             bindProgress(this, content)
+            bindUpNext(this, content)
         }
 
     private fun bindCommon(
@@ -304,6 +346,92 @@ class ClassicMediaNotificationProvider(
                 ColorStateList.valueOf(ColorUtils.setAlphaComponent(content.colors.icon, PROGRESS_TRACK_ALPHA)),
             )
         }
+    }
+
+    private fun bindUpNext(
+        views: RemoteViews,
+        content: ClassicNotificationContent,
+    ) {
+        if (content.upNext.isEmpty()) {
+            views.setViewVisibility(R.id.notification_classic_up_next_container, View.GONE)
+            return
+        }
+        views.setViewVisibility(R.id.notification_classic_up_next_container, View.VISIBLE)
+        views.setTextViewText(R.id.notification_classic_up_next_header, appContext.getString(R.string.notification_up_next))
+        views.setTextColor(R.id.notification_classic_up_next_header, content.colors.subtitle)
+        UP_NEXT_ROW_IDS.forEachIndexed { index, id ->
+            val item = content.upNext.getOrNull(index)
+            if (item == null) {
+                views.setViewVisibility(id, View.GONE)
+                return@forEachIndexed
+            }
+            views.setViewVisibility(id, View.VISIBLE)
+            views.setTextViewText(id, item.text)
+            views.setTextColor(id, content.colors.title)
+            views.setContentDescription(
+                id,
+                appContext.getString(R.string.notification_up_next_item_action, item.text),
+            )
+            item.clickIntent?.let { intent ->
+                views.setOnClickPendingIntent(id, intent)
+            }
+        }
+    }
+
+    private fun resolveUpNext(
+        player: Player,
+        session: MediaSession,
+        actionFactory: MediaNotification.ActionFactory,
+    ): List<BoundUpNextItem> {
+        val ghostFiltering = GhostMode.isFilteringActive
+        if (!upNextDirty && ghostFiltering == cachedUpNextGhostFiltering) {
+            return cachedUpNext
+        }
+        val items =
+            ClassicUpNext.entries(player).map { entry ->
+                val label =
+                    if (entry.isGhost) {
+                        appContext.getString(R.string.ghost_hidden_track)
+                    } else {
+                        entry.title
+                    }
+                val text =
+                    if (entry.isGhost || entry.artist.isNullOrBlank()) {
+                        label
+                    } else {
+                        appContext.getString(R.string.notification_upcoming_item, label, entry.artist)
+                    }
+                val extras =
+                    Bundle().apply {
+                        putInt(Playback.EXTRA_QUEUE_INDEX, entry.queueIndex)
+                        putString(Playback.EXTRA_QUEUE_MEDIA_ID, entry.mediaId)
+                    }
+                val action =
+                    actionFactory.createCustomAction(
+                        session,
+                        IconCompat.createWithResource(appContext, R.drawable.ic_stat_music_playback),
+                        text,
+                        Playback.SELECT_QUEUE_ITEM,
+                        extras,
+                    )
+                BoundUpNextItem(text, action.actionIntent)
+            }
+        cachedUpNextGhostFiltering = ghostFiltering
+        cachedUpNext = items
+        upNextDirty = false
+        return items
+    }
+
+    /**
+     * Attaches the queue listener to the player currently backing the notification. The session
+     * player changes during Cast handoff, so the listener follows it.
+     */
+    private fun observeQueue(player: Player) {
+        if (observedPlayer === player) return
+        observedPlayer?.let { previous -> runCatching { previous.removeListener(upNextListener) } }
+        observedPlayer = player
+        player.addListener(upNextListener)
+        upNextDirty = true
     }
 
     private fun bindAction(
@@ -603,8 +731,14 @@ class ClassicMediaNotificationProvider(
         val durationMs: Long,
         val positionMs: Long,
         val showProgress: Boolean,
+        val upNext: List<BoundUpNextItem>,
         val ongoing: Boolean,
         val contentIntent: PendingIntent?,
+    )
+
+    private data class BoundUpNextItem(
+        val text: String,
+        val clickIntent: PendingIntent?,
     )
 
     private data class ClassicColors(
@@ -637,5 +771,12 @@ class ClassicMediaNotificationProvider(
         const val MIN_ARTWORK_PX = 128
         const val SUBTITLE_ALPHA = 184
         const val PROGRESS_TRACK_ALPHA = 77
+
+        val UP_NEXT_ROW_IDS =
+            intArrayOf(
+                R.id.notification_classic_up_next_1,
+                R.id.notification_classic_up_next_2,
+                R.id.notification_classic_up_next_3,
+            )
     }
 }

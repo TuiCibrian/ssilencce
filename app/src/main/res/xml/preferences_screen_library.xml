@@ -31,6 +31,14 @@
         app:key="sorting_ignore_keywords"/>
 
     <com.ssilencce.ui.component.preferences.CustomDialogPreference
+        app:icon="@drawable/ic_sort_24dp"
+        app:title="@string/natural_sort_fields_title"
+        app:summary="@string/natural_sort_fields_summary"
+        app:persistent="false"
+        app:layout="@layout/list_item_view"
+        app:key="sorting_natural_fields"/>
+
+    <com.ssilencce.ui.component.preferences.CustomDialogPreference
         app:icon="@drawable/ic_text_fields_24dp"
         app:title="@string/song_list_info_fields_title"
         app:summary="@string/song_list_info_fields_summary"

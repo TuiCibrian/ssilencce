@@ -37,6 +37,7 @@ import com.ssilencce.core.model.shuffle.OpenShuffleMode
 import com.ssilencce.core.sort.AlbumSortMode
 import com.ssilencce.core.sort.ArtistSortMode
 import com.ssilencce.core.sort.SongSortMode
+import com.ssilencce.core.sort.SortField
 import com.ssilencce.data.mapper.searchFilter
 import com.ssilencce.data.model.Album
 import com.ssilencce.data.model.Artist
@@ -256,7 +257,7 @@ class GenreDetailFragment :
                     current.dataSet =
                         allArtists
                             .filter { it.matchesDetailQuery(quickSearchQuery) }
-                            .let { with(ArtistSortMode.GenreArtists) { it.sorted() } }
+                            .let { with(ArtistSortMode.GenreArtists) { it.sorted(SortField.Artist) } }
                     current
                 }
 
@@ -272,7 +273,7 @@ class GenreDetailFragment :
                     current.dataSet =
                         allAlbumArtists
                             .filter { it.matchesDetailQuery(quickSearchQuery) }
-                            .let { with(ArtistSortMode.GenreArtists) { it.sorted() } }
+                            .let { with(ArtistSortMode.GenreArtists) { it.sorted(SortField.AlbumArtist) } }
                     current
                 }
 
@@ -288,7 +289,7 @@ class GenreDetailFragment :
                     current.dataSet =
                         allComposers
                             .filter { it.matchesDetailQuery(quickSearchQuery) }
-                            .let { with(ArtistSortMode.GenreArtists) { it.sorted() } }
+                            .let { with(ArtistSortMode.GenreArtists) { it.sorted(SortField.Composer) } }
                     current
                 }
             }

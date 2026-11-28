@@ -48,13 +48,14 @@ import com.ssilencce.BuildConfig
 import com.ssilencce.R
 import com.ssilencce.coil.CoverProvider
 import com.ssilencce.core.model.AlbumMergeField
-import com.ssilencce.core.model.audiodevice.OutputDeviceFilter
 import com.ssilencce.core.model.TagSplitField
 import com.ssilencce.core.model.TagSplitSeparator
+import com.ssilencce.core.model.audiodevice.OutputDeviceFilter
 import com.ssilencce.core.model.lyrics.LyricsViewSettings
 import com.ssilencce.core.model.menu.MenuCustomizationGroup
-import com.ssilencce.core.model.player.NotificationStyle
 import com.ssilencce.core.model.navigation.NavigationCustomizationPage
+import com.ssilencce.core.model.player.NotificationStyle
+import com.ssilencce.core.sort.SortField
 import com.ssilencce.data.local.LibraryRescan
 import com.ssilencce.data.local.SongDurationFilterPolicy
 import com.ssilencce.data.local.extra.ExtraFormatScanner
@@ -81,6 +82,7 @@ import com.ssilencce.ui.component.preferences.dialog.HeadsetButtonMappingDialog
 import com.ssilencce.ui.component.preferences.dialog.HeadsetDeviceFilterDialog
 import com.ssilencce.ui.component.preferences.dialog.IgnoreKeywordsPreferenceDialog
 import com.ssilencce.ui.component.preferences.dialog.MenuCustomizationDialog
+import com.ssilencce.ui.component.preferences.dialog.NaturalSortFieldsDialog
 import com.ssilencce.ui.component.preferences.dialog.NavigationCustomizationDialog
 import com.ssilencce.ui.component.preferences.dialog.NotificationBackgroundColorDialog
 import com.ssilencce.ui.component.preferences.dialog.NotificationButtonLayoutDialog
@@ -152,6 +154,7 @@ import com.ssilencce.util.MINIMUM_SONG_DURATION
 import com.ssilencce.util.NOTIFICATION_ALWAYS_EXPANDED
 import com.ssilencce.util.NOTIFICATION_BACKGROUND_MODE
 import com.ssilencce.util.NOTIFICATION_BUTTON_LAYOUT
+import com.ssilencce.util.NOTIFICATION_CLASSIC_UP_NEXT
 import com.ssilencce.util.NOTIFICATION_COMPACT_BUTTONS
 import com.ssilencce.util.NOTIFICATION_CUSTOM_BACKGROUND_COLOR
 import com.ssilencce.util.NOTIFICATION_EXPANDED_BUTTONS
@@ -171,6 +174,7 @@ import com.ssilencce.util.SETUP_WIZARD
 import com.ssilencce.util.SHOW_UNIMPORTANT_SETTINGS
 import com.ssilencce.util.SONG_LIST_INFO_FIELDS
 import com.ssilencce.util.SORTING_IGNORE_KEYWORDS
+import com.ssilencce.util.SORTING_NATURAL_FIELDS
 import com.ssilencce.util.TAG_SPLIT_CUSTOM_SEPARATORS
 import com.ssilencce.util.TAG_SPLIT_SEPARATORS
 import com.ssilencce.util.TRASH_MUSIC_FILES
@@ -697,6 +701,7 @@ open class PreferenceScreenFragment :
         onUpdateLyricsPreferences()
         onUpdateQueuePreferences()
         onUpdateSortingIgnoreKeywords()
+        onUpdateNaturalSortFields()
         onUpdateSongListInfo()
         applyUnimportantSettingsVisibility()
     }
@@ -789,7 +794,10 @@ open class PreferenceScreenFragment :
 
                     SORTING_IGNORE_KEYWORDS -> IgnoreKeywordsPreferenceDialog()
 
+                    SORTING_NATURAL_FIELDS -> NaturalSortFieldsDialog()
+
                     SONG_LIST_INFO_FIELDS -> SongListInfoDialog.newInstance(Preferences.songListInfoFields)
+
                     TAG_SPLIT_CUSTOM_SEPARATORS -> TagSplitCustomSeparatorsDialog()
 
                     COVER_DOUBLE_TAP_ACTION,
@@ -912,6 +920,11 @@ open class PreferenceScreenFragment :
                 onUpdateSortingIgnoreKeywords()
             }
 
+            SORTING_NATURAL_FIELDS -> {
+                onUpdateNaturalSortFields()
+                libraryViewModel.reloadAll()
+            }
+
             ALBUM_MERGE_ENABLED,
             ALBUM_MERGE_FIELDS,
             -> {
@@ -1007,6 +1020,7 @@ open class PreferenceScreenFragment :
         val fixedLayout = style == NotificationStyle.Classic
         findPreference<Preference>(NOTIFICATION_REPLACE_CLOSE_WITH_ADD_TO_PLAYLIST)?.isEnabled = !fixedLayout
         findPreference<Preference>(NOTIFICATION_ALWAYS_EXPANDED)?.isEnabled = style.supportsAlwaysExpanded
+        findPreference<Preference>(NOTIFICATION_CLASSIC_UP_NEXT)?.isEnabled = fixedLayout
         val customColor = Preferences.notificationCustomBackgroundColor
         findPreference<Preference>(NOTIFICATION_CUSTOM_BACKGROUND_COLOR)?.summary =
             if (customColor == 0) {
@@ -1153,6 +1167,30 @@ open class PreferenceScreenFragment :
             } else {
                 getString(R.string.sorting_ignore_keywords_summary_count, count)
             }
+    }
+
+    private fun onUpdateNaturalSortFields() {
+        val selected = Preferences.sortingNaturalFields
+        val summary =
+            when {
+                selected.size == SortField.entries.size -> {
+                    getString(R.string.natural_sort_fields_summary_all)
+                }
+
+                selected.isEmpty() -> {
+                    getString(R.string.natural_sort_fields_summary_none)
+                }
+
+                else -> {
+                    getString(
+                        R.string.natural_sort_fields_summary_selected,
+                        SortField.entries
+                            .filter { it in selected }
+                            .joinToString(", ") { getString(it.titleRes) },
+                    )
+                }
+            }
+        findPreference<Preference>(SORTING_NATURAL_FIELDS)?.summary = summary
     }
 
     private fun onUpdateSongListInfo() {

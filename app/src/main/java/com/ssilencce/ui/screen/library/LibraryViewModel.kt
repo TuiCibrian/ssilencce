@@ -40,6 +40,7 @@ import com.ssilencce.core.model.CategoryInfo
 import com.ssilencce.core.model.LibraryMargin
 import com.ssilencce.core.model.filesystem.FileSystemItem
 import com.ssilencce.core.model.filesystem.FileSystemQuery
+import com.ssilencce.core.model.shuffle.ShuffleGroup
 import com.ssilencce.data.SongProvider
 import com.ssilencce.data.local.repository.PlaylistImportNameResolver
 import com.ssilencce.data.local.repository.Repository
@@ -128,6 +129,31 @@ class LibraryViewModel(
     fun getYears(): LiveData<List<ReleaseYear>> = years
 
     fun getFileSystem(): LiveData<FileSystemQuery> = fileSystem
+
+    fun getGenreShuffleGroups(genres: List<Genre>): LiveData<List<ShuffleGroup>> {
+        val genreSnapshot = genres.toList()
+        return liveData(IO) {
+            emit(
+                genreSnapshot.mapNotNull { genre ->
+                    repository
+                        .songsByGenre(genre.id)
+                        .takeIf { it.isNotEmpty() }
+                        ?.let(::ShuffleGroup)
+                },
+            )
+        }
+    }
+
+    fun getFolderShuffleGroups(): LiveData<List<Folder>> =
+        liveData(IO) {
+            emit(
+                repository
+                    .allFolders()
+                    .children
+                    .filterIsInstance<Folder>()
+                    .filter { it.songs.isNotEmpty() },
+            )
+        }
 
     fun getFabMargin(): LiveData<LibraryMargin> = fabMargin
 
