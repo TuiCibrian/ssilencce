@@ -1,5 +1,8 @@
 package com.ssilencce.data.local
 
+import com.ssilencce.core.model.tag.CustomTagOperation
+import com.ssilencce.core.model.tag.CustomTagRules
+import com.ssilencce.core.model.tag.CustomTagWriteResult
 import com.ssilencce.core.model.tag.FieldOperation
 import com.ssilencce.core.model.tag.FieldWriteResult
 import com.ssilencce.core.model.tag.FieldWriteStatus
@@ -54,17 +57,57 @@ object TagWriteVerifier {
             FieldWriteResult(field, operation, status)
         }
 
-    fun fileStatus(results: List<FieldWriteResult>): FileWriteStatus {
+    fun verifyCustom(
+        operations: Map<String, CustomTagOperation>,
+        after: Map<String, Array<String>>,
+    ): List<CustomTagWriteResult> =
+        operations.map { (rawName, operation) ->
+            val name = CustomTagRules.normalizeName(rawName)
+            val afterEntry = after.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }
+            val afterValue = normalize(afterEntry?.value)
+            val status =
+                when (operation) {
+                    is CustomTagOperation.Set -> {
+                        val expected = operation.value.trim()
+                        when {
+                            expected.isEmpty() -> FieldWriteStatus.NOT_ATTEMPTED
+                            afterValue == null -> FieldWriteStatus.UNSUPPORTED
+                            afterValue == expected -> FieldWriteStatus.WRITTEN
+                            else -> FieldWriteStatus.MISMATCH
+                        }
+                    }
+
+                    CustomTagOperation.Clear -> {
+                        if (afterValue == null) {
+                            FieldWriteStatus.CLEARED
+                        } else {
+                            FieldWriteStatus.MISMATCH
+                        }
+                    }
+                }
+            CustomTagWriteResult(name, operation, status)
+        }
+
+    fun fileStatus(
+        results: List<FieldWriteResult>,
+        customResults: List<CustomTagWriteResult> = emptyList(),
+    ): FileWriteStatus {
         val requested = results.filter { it.operation !is FieldOperation.Keep }
-        val successful =
+        val successfulStandard =
             requested.count {
                 it.status == FieldWriteStatus.WRITTEN || it.status == FieldWriteStatus.CLEARED
             }
+        val successfulCustom =
+            customResults.count {
+                it.status == FieldWriteStatus.WRITTEN || it.status == FieldWriteStatus.CLEARED
+            }
+        val requestedCount = requested.size + customResults.size
+        val successful = successfulStandard + successfulCustom
         val keptChanged = results.any { it.status == FieldWriteStatus.KEPT_CHANGED }
         return when {
-            requested.isEmpty() -> FileWriteStatus.UNCHANGED
+            requestedCount == 0 -> FileWriteStatus.UNCHANGED
             successful == 0 -> FileWriteStatus.FAILED
-            successful < requested.size -> FileWriteStatus.PARTIAL
+            successful < requestedCount -> FileWriteStatus.PARTIAL
             keptChanged -> FileWriteStatus.PARTIAL
             else -> FileWriteStatus.SUCCEEDED
         }

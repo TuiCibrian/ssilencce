@@ -25,6 +25,12 @@ data class FieldWriteResult(
     val status: FieldWriteStatus,
 )
 
+data class CustomTagWriteResult(
+    val name: String,
+    val operation: CustomTagOperation,
+    val status: FieldWriteStatus,
+)
+
 data class FileWriteReport(
     val songId: Long,
     val fileName: String,
@@ -35,12 +41,21 @@ data class FileWriteReport(
     val overrides: Map<TagEditField, FieldOperation> = emptyMap(),
     /** Result of the explicitly requested cover operation, if any. */
     val coverStatus: CoverWriteStatus = CoverWriteStatus.KEPT,
+    /** Read-back verification per requested custom tag operation. */
+    val customTags: List<CustomTagWriteResult> = emptyList(),
+    /**
+     * True when the writer opened this file for a destructive write and may have changed its
+     * bytes, even if the operation later failed verification or was rolled back. The shared tags
+     * index must still be invalidated/rescanned for touched files.
+     */
+    val bytesChanged: Boolean = false,
 ) {
     /** True when this file may still hold changes that a session undo can revert. */
     val holdsChanges: Boolean
         get() =
             status == FileWriteStatus.SUCCEEDED ||
                 status == FileWriteStatus.PARTIAL ||
+                (status == FileWriteStatus.FAILED && bytesChanged) ||
                 coverStatus == CoverWriteStatus.WRITTEN ||
                 coverStatus == CoverWriteStatus.DELETED
 }
@@ -49,6 +64,7 @@ data class BatchWriteReport(
     val files: List<FileWriteReport>,
     val requestedFields: Set<TagEditField>,
     val coverRequested: Boolean = false,
+    val requestedCustomTags: Set<String> = emptySet(),
 ) {
     val succeededFiles: Int
         get() = files.count { it.status == FileWriteStatus.SUCCEEDED }
@@ -79,7 +95,7 @@ data class BatchWriteReport(
 
     val isFullSuccess: Boolean
         get() =
-            (requestedFields.isNotEmpty() || coverRequested) &&
+            (requestedFields.isNotEmpty() || requestedCustomTags.isNotEmpty() || coverRequested) &&
                 files.any { it.status != FileWriteStatus.UNCHANGED } &&
                 files.all {
                     (it.status == FileWriteStatus.SUCCEEDED || it.status == FileWriteStatus.UNCHANGED) &&

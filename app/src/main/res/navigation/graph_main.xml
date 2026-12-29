@@ -18,17 +18,44 @@
     <fragment
         android:id="@+id/nav_albums"
         android:name="com.ssilencce.ui.screen.library.albums.AlbumListFragment"
-        android:label="AlbumsFragment"/>
+        android:label="AlbumsFragment">
+        <argument
+            android:name="downloads_pick_mode"
+            app:argType="boolean"
+            android:defaultValue="false" />
+        <argument
+            android:name="downloads_pick_context"
+            app:argType="string"
+            app:nullable="true" />
+    </fragment>
 
     <fragment
         android:id="@+id/nav_artists"
         android:name="com.ssilencce.ui.screen.library.artists.ArtistListFragment"
-        android:label="ArtistsFragment"/>
+        android:label="ArtistsFragment">
+        <argument
+            android:name="downloads_pick_mode"
+            app:argType="boolean"
+            android:defaultValue="false" />
+        <argument
+            android:name="downloads_pick_context"
+            app:argType="string"
+            app:nullable="true" />
+    </fragment>
 
     <fragment
         android:id="@+id/nav_album_artists"
         android:name="com.ssilencce.ui.screen.library.artists.AlbumArtistListFragment"
-        android:label="AlbumArtistListFragment"/>
+        android:label="AlbumArtistListFragment">
+        <argument
+            android:name="downloads_pick_mode"
+            app:argType="boolean"
+            android:defaultValue="false" />
+        <argument
+            android:name="downloads_pick_context"
+            app:argType="string"
+            app:nullable="true" />
+    </fragment>
 
     <fragment
         android:id="@+id/nav_composers"
@@ -38,7 +65,16 @@
     <fragment
         android:id="@+id/nav_genres"
         android:name="com.ssilencce.ui.screen.library.genres.GenresListFragment"
-        android:label="GenresFragment"/>
+        android:label="GenresFragment">
+        <argument
+            android:name="downloads_pick_mode"
+            app:argType="boolean"
+            android:defaultValue="false" />
+        <argument
+            android:name="downloads_pick_context"
+            app:argType="string"
+            app:nullable="true" />
+    </fragment>
 
     <fragment
         android:id="@+id/nav_years"
@@ -82,7 +118,12 @@
     <dialog
         android:id="@+id/nav_queue"
         android:name="com.ssilencce.ui.screen.queue.QueueFragment"
-        android:label="QueueFragment"/>
+        android:label="QueueFragment">
+        <argument
+            android:name="queueId"
+            app:argType="string"
+            app:nullable="true"/>
+    </dialog>
 
     <fragment
         android:id="@+id/nav_album_detail"
@@ -156,17 +197,16 @@
     </fragment>
 
     <fragment
-        android:id="@+id/nav_lyrics"
-        android:name="com.ssilencce.ui.screen.lyrics.LyricsFragment"
-        android:label="LyricsFragment"/>
-
-    <fragment
         android:id="@+id/nav_lyrics_editor"
         android:name="com.ssilencce.ui.screen.lyrics.LyricsEditorFragment"
         android:label="LyricsEditorFragment">
         <argument
             android:name="extraSong"
             app:argType="com.ssilencce.data.model.Song" />
+        <argument
+            android:name="startInSync"
+            app:argType="boolean"
+            android:defaultValue="false" />
     </fragment>
 
     <fragment
@@ -237,5 +277,30 @@
         android:id="@+id/nav_about"
         android:name="com.ssilencce.ui.screen.about.AboutFragment"
         android:label="AboutFragment"/>
+
+    <fragment
+        android:id="@+id/nav_profile"
+        android:name="com.ssilencce.ui.screen.profile.ProfileFragment"
+        android:label="ProfileFragment">
+        <argument
+            android:name="open_edit"
+            app:argType="boolean"
+            android:defaultValue="false" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/nav_profile_customize"
+        android:name="com.ssilencce.ui.screen.profile.ProfileCustomizeFragment"
+        android:label="ProfileCustomizeFragment"/>
+
+    <fragment
+        android:id="@+id/nav_downloads"
+        android:name="com.ssilencce.ui.screen.download.DownloadsFragment"
+        android:label="@string/downloads_label"/>
+
+    <fragment
+        android:id="@+id/nav_tags"
+        android:name="com.ssilencce.ui.screen.tags.TagsFragment"
+        android:label="@string/tags_label"/>
 
 </navigation>

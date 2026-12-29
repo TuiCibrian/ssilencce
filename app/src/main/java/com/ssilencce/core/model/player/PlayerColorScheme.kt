@@ -33,6 +33,7 @@ import com.ssilencce.extensions.resolveColor
 import com.ssilencce.extensions.resources.adjustSaturationIfTooHigh
 import com.ssilencce.extensions.resources.desaturateIfTooDarkComparedTo
 import com.ssilencce.extensions.resources.ensureContrastAgainst
+import com.ssilencce.extensions.resources.isColorLight
 import com.ssilencce.extensions.resources.onSurfaceColor
 import com.ssilencce.extensions.resources.primaryColor
 import com.ssilencce.extensions.resources.surfaceColor
@@ -194,8 +195,13 @@ data class PlayerColorScheme(
         ): PlayerColorScheme {
             val themeColorScheme = themeColorScheme(context)
             val backgroundColor = themeColorScheme.surfaceColor
+            // The palette foreground is always white on the (dark) player backdrop. On a light
+            // app surface use the cover-derived background as the accent instead, otherwise the
+            // accent would disappear against the surface.
+            val seedColor =
+                if (backgroundColor.isColorLight) color.backgroundColor else color.primaryTextColor
             val emphasisColor =
-                color.primaryTextColor
+                seedColor
                     .ensureContrastAgainst(backgroundColor, 4.8)
                     .adjustSaturationIfTooHigh(backgroundColor, context.isNightMode)
                     .desaturateIfTooDarkComparedTo(backgroundColor)
@@ -272,6 +278,30 @@ data class PlayerColorScheme(
                         isBlur = true,
                         blurRadius = blurRadius,
                     ),
+            )
+        }
+
+        /**
+         * Neutral scheme shown between two songs. It never reuses the previous song's palette, so a
+         * new cover cannot briefly display the old backdrop color.
+         */
+        fun loadingColorScheme(
+            context: Context,
+            mode: PlayerColorSchemeMode,
+        ): PlayerColorScheme {
+            if (mode == Mode.AppTheme) return themeColorScheme(context)
+            // Simple color never paints the player surface; keep the app theme while loading.
+            if (mode == Mode.SimpleColor) return themeColorScheme(context).copy(mode = mode)
+            return PlayerColorScheme(
+                mode = mode,
+                appThemeToken = AppThemeToken.None,
+                blurToken = BlurToken.None,
+                surfaceColor = Color.rgb(18, 18, 18),
+                surfaceContainerColor = Color.rgb(30, 30, 30),
+                primaryColor = Color.WHITE,
+                secondaryContainerColor = Color.rgb(42, 42, 42),
+                onSurfaceColor = Color.WHITE,
+                onSurfaceVariantColor = Color.argb(153, 255, 255, 255),
             )
         }
 

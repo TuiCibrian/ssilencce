@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Built-in cover for the Favorites playlist: Aurora-style dark rose gradient with a heart. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <path android:pathData="M0,0h512v512H0z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="64"
+                android:startY="0"
+                android:endX="448"
+                android:endY="512"
+                android:type="linear">
+                <item
+                    android:offset="0"
+                    android:color="#FF3A1721" />
+                <item
+                    android:offset="0.5"
+                    android:color="#FF180F13" />
+                <item
+                    android:offset="1"
+                    android:color="#FF060607" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path
+        android:fillColor="#12FFFFFF"
+        android:pathData="M256,224m-184,0a184,184 0,1 1,368 0a184,184 0,1 1,-368 0" />
+
+    <group
+        android:scaleX="0.44"
+        android:scaleY="0.44"
+        android:translateX="38.4"
+        android:translateY="49.4">
+        <path
+            android:fillColor="#F2EBEB"
+            android:pathData="M480,813Q466,813 451.5,808Q437,803 426,792L357,729Q251,632 165.5,536.5Q80,441 80,326Q80,232 143,169Q206,106 300,106Q353,106 400,128.5Q447,151 480,190Q513,151 560,128.5Q607,106 660,106Q754,106 817,169Q880,232 880,326Q880,441 795,537Q710,633 602,730L534,792Q523,803 508.5,808Q494,813 480,813Z" />
+    </group>
+</vector>

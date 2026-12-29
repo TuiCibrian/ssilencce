@@ -17,67 +17,99 @@
 
 package com.ssilencce.ui.component.preferences.dialog
 
-import android.app.Dialog
 import android.content.Context
-import android.content.DialogInterface
 import android.os.Bundle
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.core.os.BundleCompat
-import androidx.fragment.app.DialogFragment
-import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
 import com.ssilencce.core.model.player.MetadataField
-import com.ssilencce.databinding.DialogRecyclerViewBinding
-import com.ssilencce.extensions.create
 import com.ssilencce.extensions.withArgs
-import com.ssilencce.ui.adapters.preference.ExtraInfoAdapter
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
 import com.ssilencce.util.NOW_PLAYING_EXTRA_INFO
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.WIDGET_THIRD_LINE_CONTENT
 
-class ExtraInfoPreferenceDialog : DialogFragment() {
-    private lateinit var adapter: ExtraInfoAdapter
+/**
+ * Editor for the ordered extra-info fields of Now Playing or the widget third line. The checklist
+ * is Compose content so it scrolls inside the shared sheet; the earlier embedded RecyclerView lost
+ * vertical drags to the sheet gesture in the Compose/View pointer interop. The reset action is kept.
+ */
+class ExtraInfoPreferenceDialog : AuroraSheetDialogFragment() {
+    private var latestContent: List<MetadataField> = emptyList()
+    private var initialContent: List<MetadataField> = emptyList()
+    private var defaultContent: List<MetadataField> = emptyList()
+    private var title: String = ""
+    private var preferenceKey: String = ""
 
     @Suppress("DEPRECATION")
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         val arguments = requireArguments()
-
-        val title = requireNotNull(arguments.getString(TITLE))
-        val preferenceKey = requireNotNull(arguments.getString(PREFERENCE_KEY))
-        val defaultContent =
+        title = requireNotNull(arguments.getString(TITLE))
+        preferenceKey = requireNotNull(arguments.getString(PREFERENCE_KEY))
+        defaultContent =
             requireNotNull(
                 BundleCompat.getParcelableArrayList(arguments, DEFAULT_CONTENT, MetadataField::class.java),
             )
+        initialContent =
+            savedInstanceState
+                ?.let { BundleCompat.getParcelableArrayList(it, SAVED_KEY, MetadataField::class.java) }
+                ?: Preferences.getExtraInfoContent(preferenceKey, defaultContent)
+        latestContent = initialContent
+    }
 
-        var currentContent = Preferences.getExtraInfoContent(preferenceKey, defaultContent)
-        if (savedInstanceState != null && savedInstanceState.containsKey(SAVED_KEY)) {
-            currentContent =
-                BundleCompat.getParcelableArrayList(savedInstanceState, SAVED_KEY, MetadataField::class.java)!!
-        }
+    @Composable
+    override fun SheetContent() {
+        val fields = remember { initialContent.toMutableStateList() }
+        SideEffect { latestContent = fields.toList() }
 
-        adapter = ExtraInfoAdapter(currentContent.toMutableList())
-
-        val binding = DialogRecyclerViewBinding.inflate(layoutInflater)
-        binding.recyclerView.layoutManager = LinearLayoutManager(activity)
-        binding.recyclerView.adapter = adapter
-        adapter.attachToRecyclerView(binding.recyclerView)
-
-        return MaterialAlertDialogBuilder(requireContext())
-            .setTitle(title)
-            .setView(binding.root)
-            .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
-                Preferences.setExtraInfoContent(preferenceKey, adapter.items)
-            }.setNeutralButton(R.string.reset_action, null)
-            .create { dialog ->
-                dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
-                    adapter.items = defaultContent.toMutableList()
+        PreferenceSheetScaffold(
+            title = title,
+            onDone = {
+                Preferences.setExtraInfoContent(preferenceKey, fields.toList())
+                dismissAllowingStateLoss()
+            },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(
+                    onClick = {
+                        fields.clear()
+                        fields.addAll(defaultContent)
+                    },
+                ) {
+                    Text(stringResource(R.string.reset_action))
                 }
             }
+            fields.forEachIndexed { index, field ->
+                PreferenceReorderRow(
+                    label = stringResource(field.content.displayNameRes),
+                    checked = field.isEnabled,
+                    onCheckedChange = { checked -> fields[index] = MetadataField(field.content, checked) },
+                    canMoveUp = index > 0,
+                    canMoveDown = index < fields.lastIndex,
+                    onMoveUp = { fields.add(index - 1, fields.removeAt(index)) },
+                    onMoveDown = { fields.add(index + 1, fields.removeAt(index)) },
+                )
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putParcelableArrayList(SAVED_KEY, ArrayList(adapter.items))
+        outState.putParcelableArrayList(SAVED_KEY, ArrayList(latestContent))
     }
 
     companion object {

@@ -35,6 +35,9 @@ written through the application-owned ordered writer; that transport remains unc
   attributed to the target rather than the departing queue.
 - Keep the switch Mutex, cancellation propagation, main-thread capture and off-main persistence
   rules from ADR-041 and ADR-045.
+- Since ADR-088 (run 12 fw12e), after the target timeline is applied the switch also awaits
+  the incoming queue's durable Room+preferences snapshot before reporting success (write
+  failures are logged without rolling back the in-memory binding).
 
 ## Consequences
 

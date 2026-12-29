@@ -41,6 +41,7 @@ import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTIO
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
 import com.ssilencce.ui.component.views.MusicSlider
 import com.ssilencce.ui.screen.player.PlayerAnimator
+import com.ssilencce.ui.screen.player.ShuffleModeDialogFragment
 import java.util.LinkedList
 
 /**
@@ -55,6 +56,9 @@ class PlainPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_
 
     override val repeatButton: MaterialButton
         get() = binding.repeatButton
+
+    override val queueRepeatButton: MaterialButton
+        get() = binding.queueRepeatButton
 
     override val shuffleButton: MaterialButton
         get() = binding.shuffleButton
@@ -102,6 +106,13 @@ class PlainPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_
                 scheme.onSurfaceColor,
                 scheme.onSurfaceVariantColor,
             )
+        val oldQueueRepeatColor = getPlaybackControlsColor(isQueueRepeatModeOn)
+        val newQueueRepeatColor =
+            getPlaybackControlsColor(
+                isQueueRepeatModeOn,
+                scheme.onSurfaceColor,
+                scheme.onSurfaceVariantColor,
+            )
         val oldPlayPauseColor = binding.playPauseButton.backgroundTintList?.defaultColor ?: oldControlColor
         val newEmphasisColor =
             if (scheme.mode == PlayerColorSchemeMode.VibrantColor) {
@@ -119,6 +130,7 @@ class PlainPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_
             binding.previousButton.iconButtonTintTarget(oldControlColor, scheme.onSurfaceColor),
             binding.shuffleButton.iconButtonTintTarget(oldShuffleColor, newShuffleColor),
             binding.repeatButton.iconButtonTintTarget(oldRepeatColor, newRepeatColor),
+            binding.queueRepeatButton.iconButtonTintTarget(oldQueueRepeatColor, newQueueRepeatColor),
         )
     }
 
@@ -151,8 +163,8 @@ class PlainPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_
     override fun onClick(view: View) {
         super.onClick(view)
         when (view) {
-            binding.repeatButton -> playerViewModel.cycleRepeatMode()
-            binding.shuffleButton -> playerViewModel.toggleShuffleMode()
+            binding.repeatButton -> showRepeatOptions()
+            binding.shuffleButton -> ShuffleModeDialogFragment.show(requireActivity().supportFragmentManager)
             binding.playPauseButton -> playerViewModel.togglePlayPause()
         }
     }
@@ -183,6 +195,7 @@ class PlainPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_
             )
             addScaleAnimation(animators, binding.shuffleButton, interpolator, 100)
             addScaleAnimation(animators, binding.repeatButton, interpolator, 100)
+            addScaleAnimation(animators, binding.queueRepeatButton, interpolator, 100)
             addScaleAnimation(animators, binding.previousButton, interpolator, 100)
             addScaleAnimation(animators, binding.nextButton, interpolator, 100)
             addScaleAnimation(animators, binding.songCurrentProgress, interpolator, 200)
@@ -199,6 +212,7 @@ class PlainPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_
             prepareForScaleAnimation(binding.nextButton)
             prepareForScaleAnimation(binding.shuffleButton)
             prepareForScaleAnimation(binding.repeatButton)
+            prepareForScaleAnimation(binding.queueRepeatButton)
             prepareForScaleAnimation(binding.songCurrentProgress)
             prepareForScaleAnimation(binding.songTotalTime)
         }

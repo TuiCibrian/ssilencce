@@ -1,0 +1,16 @@
+{
+  "overall": "PASS",
+  "caseCount": 5,
+  "failedItems": [],
+  "blockedCriticalItems": [],
+  "userChecksOnPoco": [
+    "Visual feel/gesture injection on POCO: single-row drag, two-row block selection/drag compaction/anchor scroll/drop reveal, queue header three-state shuffle menu, player Shuffle mode modal + More shuffle modes/Most played sheet, row overflow Play next/Remove from queue, and paused playhead +6ms drift on special shuffle (5216->5222ms on emulator, exact persisted afterwards).",
+    "HyperOS process lifecycle on POCO: recents swipe killing the task/process while WorkManager SystemJobService may respawn an empty process before relaunch; verify cold relaunch UI/persisted/shuffle order and whether background WorkManager jobs keep a process alive.",
+    "HyperOS am kill behavior on POCO: am kill only kills the app when no bound/running service remains (emulator first attempt no-op due to WorkManager SystemJobService bound; retry after services finished killed pid 8312 and cold relaunch restored exact state in new pid 9262).",
+    "Shuffle restore wrapper seed regeneration across cold relaunch/process death on POCO: data permutation and visible order preserved on emulator while internal seed changed (-6020123841598401900 -> 4226112462582090738 in Case 2; -4415... -> 3556... -> 1855... in Case 5); confirm same UX on POCO.",
+    "Baseline repeat queue-end=NextQueue behavior observed in Case 3 attempt 1 on POCO: playing through the end of a near-ended queue item switched active queue to the next saved queue (Favorites) and added a play event; verify expected UX/notification and active-queue switch on POCO when using the real device."
+  ],
+  "dataRestored": true,
+  "emulatorExited": true,
+  "apkSha256": "419117FCE53205E3D8DC6332E4A76414CD2F999CB79BCC57741345E692C94EA4"
+}

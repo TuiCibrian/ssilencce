@@ -16,12 +16,7 @@
  */
 package com.ssilencce.core.model.filesystem
 
-import android.os.Parcelable
 import com.ssilencce.core.sort.FileSortMode
-import com.ssilencce.util.StorageUtil
-import kotlinx.parcelize.IgnoredOnParcel
-import kotlinx.parcelize.Parcelize
-import org.koin.core.component.KoinComponent
 
 class FileSystemQuery(
     val name: String?,
@@ -29,48 +24,25 @@ class FileSystemQuery(
     val parentPath: String?,
     val children: List<FileSystemItem>,
     val isStorageRoot: Boolean = false,
-) : KoinComponent {
+    /** Storage/volume picker shown above the volume paths in hierarchical mode. */
+    val isHierarchyRoot: Boolean = false,
+    /** Tappable path from the storage volume to this level, including the volume entry. */
+    val breadcrumbs: List<Breadcrumb> = emptyList(),
+    /** Songs inside this level's folder and all folders below it; 0 outside a concrete folder level. */
+    val totalSongCount: Int = 0,
+) {
     constructor(children: List<FileSystemItem>) : this(null, null, null, children)
 
-    val isFlatView: Boolean = path.isNullOrEmpty()
+    val isFlatView: Boolean = path.isNullOrEmpty() && !isHierarchyRoot
 
-    val canGoUp: Boolean = !parentPath.isNullOrEmpty() && !isFlatView && !isStorageRoot
+    val canGoUp: Boolean = !isFlatView && !isHierarchyRoot
 
     fun getSortedChildren(sortMode: FileSortMode): List<FileSystemItem> = with(sortMode) { children.sorted() }
 
-    fun getNavigableChildren(sortMode: FileSortMode): List<FileSystemItem> {
-        if (isFlatView) {
-            return getSortedChildren(sortMode)
-        }
-        return buildList {
-            if (canGoUp) {
-                add(GoUpFileSystemItem(fileName = "...", filePath = parentPath!!))
-            }
-            if (isStorageRoot) {
-                addAll(children)
-            } else {
-                addAll(getSortedChildren(sortMode))
-            }
-        }
-    }
+    fun getNavigableChildren(sortMode: FileSortMode): List<FileSystemItem> = getSortedChildren(sortMode)
 
-    @Parcelize
-    class GoUpFileSystemItem internal constructor(
-        override val fileId: Long = GO_UP_ID,
-        override val fileName: String,
-        override val filePath: String,
-    ) : Parcelable,
-        FileSystemItem {
-        @IgnoredOnParcel
-        override val fileDateAdded: Long = -1
-
-        @IgnoredOnParcel
-        override val fileDateModified: Long = -1
-    }
-
-    companion object {
-        private const val GO_UP_ID = -2L
-
-        fun isNavigablePath(path: String): Boolean = StorageUtil.storageVolumes.none { it.file.parent == path }
-    }
+    data class Breadcrumb(
+        val name: String,
+        val path: String,
+    )
 }

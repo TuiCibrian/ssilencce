@@ -1,0 +1,56 @@
+Run 5 emulator QA — raw text evidence (2026-11-28, AVD ssilencce-mcp, API 36)
+
+APKs (all x86_64, in-place adb install -r, data preserved)
+0AF319AB0D0524929AF8155EF0006A3BF0CF59DD0213A61DA82AC5DB0FC6B356  17:55 initial integrated build
+D73CD2C3B610BA0ADC59E0E921B1EBB5ADFD4D89D72DC7717A38A0943DF616D3  18:08 Playlists title fix
+2B7F0F77E2F34B105DA6504E9FA564A4D69B93190DE3114EA8B6512D2EB3E086  18:28 queue pointer-release fix
+2395AD88744DB6AF2D3FE7F33C9D5D4410FDEBD8DA867B06C11BC866CE02CBC1  19:09 nav-more-popup + swipe empty-slot fix (final)
+Installed base.apk sha256sum on final = 2395ad88744db6af2d3fe7f33c9d5d4410fdebd8da867b06c11bc866ce02cbc1
+
+Silence state (reapplied after every install/launch)
+cmd audio set-volume 3 0 ; cmd audio adj-mute 3
+dumpsys audio: - STREAM_MUSIC: Muted: true ; stream volume 0
+Temporary app settings for state tests: pause_on_zero_volume=false, prevent_playback_when_muted=false
+
+Queue DB (final after 21st test)
+20 NamedQueueEntity rows, Q5 Album 03 (oldest inactive) evicted.
+Last queue creation toast: "Max. queues limit (=20) is reached. Oldest queue deleted." (183-after-21st.png)
+Q5 Sync queue after playlist playback: 2 items [334, 335]; after adding Beta One: 3 items [334, 335, 336]
+Playback during add: state=PLAYING, metadata Alpha One, position=11124ms
+
+Swipe fix (final 2395)
+before: 1/3 Q5 Sync [334,335,336]
+after right swipe: 1/2, snackbar "Removed Alpha Two from the queue.", DB [334,336]
+visual: rows compact, no empty slot, no red background glyph (235-swipe-fixed.png)
+
+Queue drag (2395 predecessor 2B7F)
+long-press release: "1 selected / Select all / Cancel / Select at least 2 songs to move."
+normal drag: order [334,345,346,335,...] persisted, row settled
+block drag with 2 selected: [334,345,...] -> [345,334,...], selection cleared
+
+Repeat prefs
+Stop after this song: repeat_song_end=stop_after_this_song -> end PAUSED position=20046ms -> repeat_song_end=play_next_song
+Long-press Aurora repeat: stop_after_this_song -> repeat_song, repeat_queue_end unchanged jump_to_next_queue
+External next/previous: active item id 8 -> 9 (Long Test Chapter) -> 8 (Gamma Two)
+Single queue wrap ON: positions 11954 -> 14965 -> 0 -> 2924 -> 5932 (restart)
+Single queue wrap OFF: state=STOPPED position=18052, no restart
+
+Native System media card (final 2395, style=system, no notification button-layout override keys)
+Card nodes: Previous track / progress / Next track / Repeat mode / Shuffle mode / Play
+No favorite, no close. NotificationRecord actions=5 but SystemUI renders session custom layout.
+Pre-repeat prefs: repeat_song_end=repeat_song, repeat_queue_end=repeat_queue
+After native repeat tap (420,460): repeat_song_end=play_next_song, repeat_queue_end=just_stop_there
+topResumedActivity=com.google.android.apps.nexuslauncher/.NexusLauncherActivity; Repeat options did not open.
+
+Notification lifecycle
+In app, PLAYING: no NotificationRecord for com.ssilencce.debug
+After Home: NotificationRecord id=1 channel=playing_notification category=transport MediaStyle actions=5
+Pause: state=PAUSED, NotificationRecord still present
+Swipe task from recents: no NotificationRecord, Media button session is null, service gone
+
+More popup (final 2395)
+Popup labels: Equalizer, Sleep timer, Scan, Settings, Help and info, Close app (red)
+Secondary row: Search, Artists, Playlists, Show lyrics, Browse library, Settings
+Dismiss: More again / scrim / back / choosing Settings all closed both layers.
+Close app target: tap visible Close app label at y=848 -> About/Help and info opened twice (203-close-tap-settled.png)
+Tap y=925 in the same row -> Close app executed: media session null, notification gone, task closed (201-close-app-925.png)

@@ -18,23 +18,30 @@
 package com.ssilencce.ui.screen.library.home
 
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.isVisible
-import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil3.load
 import com.ssilencce.R
+import com.ssilencce.core.model.queue.QueueSource
+import com.ssilencce.data.local.profile.UserProfileStore
 import com.ssilencce.data.model.Album
 import com.ssilencce.data.model.Artist
 import com.ssilencce.data.model.ContentType
@@ -43,6 +50,7 @@ import com.ssilencce.data.model.Suggestion
 import com.ssilencce.databinding.FragmentHomeBinding
 import com.ssilencce.extensions.dp
 import com.ssilencce.extensions.isNullOrEmpty
+import com.ssilencce.extensions.launchAndRepeatWithViewLifecycle
 import com.ssilencce.extensions.media.asNumberOfSongs
 import com.ssilencce.extensions.navigation.albumDetailArgs
 import com.ssilencce.extensions.navigation.artistDetailArgs
@@ -66,6 +74,7 @@ import com.ssilencce.ui.adapters.album.AlbumAdapter
 import com.ssilencce.ui.adapters.artist.ArtistAdapter
 import com.ssilencce.ui.adapters.song.SongAdapter
 import com.ssilencce.ui.component.base.AbsMainActivityFragment
+import com.ssilencce.ui.component.base.FloatingChromePadding
 import com.ssilencce.ui.component.compose.aurora.AuroraHomeActions
 import com.ssilencce.ui.component.menu.onAlbumMenu
 import com.ssilencce.ui.component.menu.onAlbumsMenu
@@ -76,6 +85,9 @@ import com.ssilencce.ui.component.menu.onSongsMenu
 import com.ssilencce.ui.screen.library.ReloadType
 import com.ssilencce.ui.theme.SsilencceTheme
 import com.ssilencce.util.Preferences
+import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
+import java.io.File
 
 /**
  * @author Christians M. A. (mardous)
@@ -94,9 +106,22 @@ class HomeFragment :
     private var homeAdapter: HomeAdapter? = null
     private var songCount by mutableIntStateOf(0)
     private var allSongs: List<Song> = emptyList()
+    private var profileAvatarView: View? = null
+
+    private val userProfileStore: UserProfileStore by inject()
 
     private val currentContent: SuggestedResult
         get() = libraryViewModel.getSuggestions().value ?: SuggestedResult.Idle
+
+    private fun applyContentBottomPadding() {
+        FloatingChromePadding.applyToContent(
+            recyclerView = binding.recyclerView,
+            resources = resources,
+            navigationHeightWithInsets = mainActivity.navigationHeightWithInsets,
+            margin = libraryViewModel.getMiniPlayerMargin().value,
+            searchAccessoryHeight = mainActivity.bottomSearchAccessoryHeight,
+        )
+    }
 
     override fun onViewCreated(
         view: View,
@@ -125,9 +150,12 @@ class HomeFragment :
             destroyOnDetach()
         }
         libraryViewModel.getMiniPlayerMargin().observe(viewLifecycleOwner) {
-            binding.recyclerView.updatePadding(
-                bottom = it.getWithSpace(16.dp(resources), includeInsets = false),
-            )
+            applyContentBottomPadding()
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            snapshotFlow { mainActivity.navigationHeightWithInsets }.collect {
+                applyContentBottomPadding()
+            }
         }
         libraryViewModel
             .getSuggestions()
@@ -161,8 +189,16 @@ class HomeFragment :
         }
 
     private fun setupTitle() {
-        binding.appBarLayout.toolbar.setNavigationOnClickListener {
-            findNavController().navigate(R.id.nav_search)
+        if (Preferences.isAuroraAppearance) {
+            binding.appBarLayout.toolbar.setNavigationIcon(R.drawable.ic_menu_24dp)
+            binding.appBarLayout.toolbar.navigationContentDescription = getString(R.string.aurora_library_drawer)
+            binding.appBarLayout.toolbar.setNavigationOnClickListener {
+                mainActivity.showAuroraLibraryMenu()
+            }
+        } else {
+            binding.appBarLayout.toolbar.setNavigationOnClickListener {
+                findNavController().navigate(R.id.nav_search)
+            }
         }
         val hexColor = String.format("#%06X", 0xFFFFFF and primaryColor())
         val appName = "ssile<font color=$hexColor>ncce</font>".toHtml()
@@ -227,7 +263,10 @@ class HomeFragment :
             }
 
             binding.shuffleButton -> {
-                playerViewModel.openAndShuffleQueue(allSongs)
+                playerViewModel.openAndShuffleQueue(
+                    allSongs,
+                    source = QueueSource.allSongs(getString(R.string.queue_source_all_songs)),
+                )
             }
         }
     }
@@ -235,6 +274,7 @@ class HomeFragment :
     override fun onResume() {
         super.onResume()
         checkForMargins()
+        loadProfileAvatar()
     }
 
     override fun onPause() {
@@ -248,11 +288,16 @@ class HomeFragment :
         binding.recyclerView.adapter = null
         binding.recyclerView.layoutManager = null
         homeAdapter = null
+        profileAvatarView = null
         _binding = null
     }
 
     override fun onMediaContentChanged() {
         libraryViewModel.forceReload(ReloadType.Suggestions)
+    }
+
+    override fun onArtistImageChanged() {
+        homeAdapter?.notifyDataSetChanged()
     }
 
     override fun onFavoriteContentChanged() {
@@ -268,7 +313,7 @@ class HomeFragment :
                 ArtistAdapter(
                     activity = mainActivity,
                     dataSet = (suggestion.items as List<Artist>),
-                    itemLayoutRes = R.layout.item_artist,
+                    itemLayoutRes = if (Preferences.isAuroraAppearance) R.layout.item_artist_rail else R.layout.item_artist,
                     callback = this,
                 )
             }
@@ -292,12 +337,19 @@ class HomeFragment :
                     dataSet = (suggestion.items as List<Song>),
                     itemLayoutRes = R.layout.item_image,
                     callback = this,
-                )
+                ).also { it.queueSource = queueSourceFor(suggestion.type) }
             }
 
             else -> {
                 throw IllegalArgumentException("Unexpected suggestion type: ${suggestion.type}")
             }
+        }
+
+    private fun queueSourceFor(type: ContentType): QueueSource =
+        if (type == ContentType.Favorites) {
+            QueueSource.favorites(getString(R.string.favorites_label))
+        } else {
+            QueueSource.smartList(type.name, getString(type.titleRes))
         }
 
     override fun suggestionClick(suggestion: Suggestion) {
@@ -396,9 +448,26 @@ class HomeFragment :
         } else {
             menu.findItem(R.id.action_settings).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
         }
+        val profileItem =
+            menu.add(Menu.NONE, R.id.action_profile, PROFILE_MENU_ORDER, R.string.profile_title)
+        profileItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        val avatarView = LayoutInflater.from(requireContext()).inflate(R.layout.item_toolbar_profile_avatar, null)
+        avatarView.contentDescription = getString(R.string.profile_title)
+        avatarView.setOnClickListener {
+            if (isAdded) {
+                findNavController().navigate(R.id.nav_profile)
+            }
+        }
+        profileItem.setActionView(avatarView)
+        profileAvatarView = avatarView
+        loadProfileAvatar()
     }
 
     override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+        if (menuItem.itemId == R.id.action_profile) {
+            findNavController().navigate(R.id.nav_profile)
+            return true
+        }
         if (menuItem.itemId == R.id.action_search && Preferences.isAuroraAppearance) {
             mainActivity.navigateAuroraDestination(R.id.nav_search)
             return true
@@ -410,8 +479,40 @@ class HomeFragment :
         return false
     }
 
+    private fun loadProfileAvatar() {
+        val host = profileAvatarView ?: return
+        val image = host.findViewById<ImageView>(R.id.profileAvatarImage)
+        val monogram = host.findViewById<TextView>(R.id.profileAvatarMonogram)
+        val placeholder = host.findViewById<ImageView>(R.id.profileAvatarPlaceholder)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val profile = userProfileStore.profile()
+            if (!isAdded || profileAvatarView !== host) return@launch
+            val avatarFile = profile.avatarPath?.let(::File)?.takeIf { it.isFile }
+            if (avatarFile != null) {
+                image.isVisible = true
+                monogram.isVisible = false
+                placeholder.isVisible = false
+                image.load(avatarFile) {
+                    memoryCacheKey("profile-toolbar-${profile.avatarUpdatedAt}")
+                    diskCacheKey("profile-toolbar-${profile.avatarUpdatedAt}")
+                }
+            } else {
+                image.setImageDrawable(null)
+                image.isVisible = false
+                val letter = profile.monogram
+                monogram.text = letter
+                monogram.isVisible = letter.isNotEmpty()
+                placeholder.isVisible = letter.isEmpty()
+            }
+        }
+    }
+
     override fun scrollToTop() {
         binding.container.scrollTo(0, 0)
         binding.appBarLayout.setExpanded(true)
+    }
+
+    private companion object {
+        const val PROFILE_MENU_ORDER = 20
     }
 }

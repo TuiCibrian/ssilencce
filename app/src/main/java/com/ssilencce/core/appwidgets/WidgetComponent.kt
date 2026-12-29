@@ -12,6 +12,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
@@ -53,7 +54,7 @@ fun AlbumArtGlance(
     if (bitmap != null) {
         Image(
             provider = ImageProvider(bitmap),
-            contentDescription = "Album Art",
+            contentDescription = LocalContext.current.getString(R.string.album_art_preview_content_description),
             contentScale = ContentScale.Crop,
             modifier = modifier,
         )
@@ -65,7 +66,7 @@ fun AlbumArtGlance(
             Image(
                 provider = ImageProvider(R.drawable.ic_music_note_24dp),
                 colorFilter = ColorFilter.tint(placeholderIconColor),
-                contentDescription = "Album Art",
+                contentDescription = LocalContext.current.getString(R.string.album_art_preview_content_description),
                 modifier = GlanceModifier.wrapContentSize(),
             )
         }

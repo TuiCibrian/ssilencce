@@ -174,27 +174,14 @@
         app:layout_behavior="com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior"
         tools:listitem="@layout/item_list" />
 
-    <com.google.android.material.textview.MaterialTextView
+    <com.ssilencce.ui.component.views.AuroraEmptyStateView
         android:id="@android:id/empty"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:gravity="center"
-        android:text="@string/no_results"
-        android:textAlignment="gravity"
-        android:textAppearance="?textAppearanceHeadline6"
         android:visibility="gone"
+        app:emptyIcon="@drawable/ic_search_24dp"
+        app:emptyTitle="@string/no_results"
         tools:visibility="visible" />
-
-    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-        android:id="@+id/keyboardPopup"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="end|bottom"
-        android:layout_marginEnd="@dimen/fab_margin_top_left_right"
-        android:text="@string/keyboard"
-        app:icon="@drawable/ic_keyboard_24dp" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

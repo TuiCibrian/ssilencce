@@ -22,10 +22,12 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.ViewCompat
 import androidx.core.view.isGone
 import androidx.fragment.app.FragmentActivity
 import com.ssilencce.R
 import com.ssilencce.coil.DEFAULT_ARTIST_IMAGE
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.sort.ArtistSortMode
 import com.ssilencce.core.sort.SongSortMode
 import com.ssilencce.data.model.Artist
@@ -40,6 +42,7 @@ import com.ssilencce.extensions.utilities.buildInfoString
 import com.ssilencce.ui.IArtistCallback
 import com.ssilencce.ui.component.base.AbsMultiSelectAdapter
 import com.ssilencce.ui.component.base.MediaEntryViewHolder
+import com.ssilencce.ui.component.menu.ArtistImageMenu
 import com.ssilencce.ui.component.menu.OnClickMenu
 import com.ssilencce.ui.screen.player.PlayerViewModel
 import me.zhanghai.android.fastscroll.PopupTextProvider
@@ -52,10 +55,35 @@ class ArtistAdapter constructor(
     private val itemLayoutRes: Int,
     private val sortMode: ArtistSortMode? = null,
     private val callback: IArtistCallback? = null,
+    private val queueSourceType: QueueSource.Type = QueueSource.Type.Artist,
 ) : AbsMultiSelectAdapter<ArtistAdapter.ViewHolder, Artist>(activity, R.menu.menu_media_selection),
     PopupTextProvider {
     var dataSet by Delegates.observable(dataSet) { _: KProperty<*>, _: List<Artist>, _: List<Artist> ->
         notifyDataSetChanged()
+    }
+
+    /** Pick mode (run-12 fw2): taps toggle the multi-selection instead of navigating, play/menu hidden. */
+    var pickMode: Boolean = false
+
+    /** Notified with the selection size whenever the pick selection changes. */
+    var onPickSelectionChanged: ((Int) -> Unit)? = null
+
+    private val pickedArtists = mutableListOf<Artist>()
+
+    /** Currently picked artists, in selection order. */
+    fun pickSelection(): List<Artist> = pickedArtists.toList()
+
+    fun isPickSelected(artist: Artist): Boolean = pickedArtists.any { it.name == artist.name }
+
+    private fun togglePickSelection(
+        artist: Artist,
+        position: Int,
+    ) {
+        if (!pickedArtists.removeAll { it.name == artist.name }) {
+            pickedArtists.add(artist)
+        }
+        if (position >= 0) notifyItemChanged(position)
+        onPickSelectionChanged?.invoke(pickedArtists.size)
     }
 
     private var playStats: List<ArtistPlayStat>? = null
@@ -84,8 +112,15 @@ class ArtistAdapter constructor(
         val artist = getIdentifier(position)
         val stats = playStats?.get(position)
         val isChecked = artist?.let { isChecked(it) } ?: false
-        holder.isActivated = isChecked
-        holder.menu?.isGone = isChecked || artist == null
+        holder.isActivated = if (pickMode) artist?.let { isPickSelected(it) } ?: false else isChecked
+        holder.menu?.isGone = pickMode || isChecked || artist == null
+        if (pickMode) {
+            holder.play?.isGone = true
+            ViewCompat.setStateDescription(
+                holder.itemView,
+                if (artist != null && isPickSelected(artist)) holder.itemView.context.getString(R.string.downloads_pick_selected) else null,
+            )
+        }
         holder.itemView.isClickable = artist != null
         holder.itemView.isLongClickable = artist != null
         if (stats != null) holder.play?.isGone = artist == null
@@ -128,10 +163,20 @@ class ArtistAdapter constructor(
 
     override fun getName(item: Artist): String? = item.displayName()
 
+    override fun onPrepareActionModeMenu(menu: Menu) {
+        ArtistImageMenu.prepare(menu, selectedItems().singleOrNull())
+    }
+
     override fun onMultipleItemAction(
         menuItem: MenuItem,
         selection: List<Artist>,
     ) {
+        if (menuItem.itemId == R.id.action_set_artist_image || menuItem.itemId == R.id.action_reset_artist_image) {
+            selection.singleOrNull()?.let { artist ->
+                callback?.artistMenuItemClick(artist, menuItem, null)
+            }
+            return
+        }
         callback?.artistsMenuItemClick(selection, menuItem)
     }
 
@@ -165,14 +210,24 @@ class ArtistAdapter constructor(
 
         override fun onClick(view: View) {
             val artist = artist ?: return
-            if (isInQuickSelectMode) {
+            if (pickMode) {
+                togglePickSelection(artist, bindingAdapterPosition)
+            } else if (isInQuickSelectMode) {
                 toggleChecked(bindingAdapterPosition)
             } else {
                 callback?.artistClick(artist, sharedElements)
             }
         }
 
-        override fun onLongClick(view: View): Boolean = artist != null && toggleChecked(bindingAdapterPosition)
+        override fun onLongClick(view: View): Boolean {
+            val artist = artist ?: return false
+            return if (pickMode) {
+                togglePickSelection(artist, bindingAdapterPosition)
+                true
+            } else {
+                toggleChecked(bindingAdapterPosition)
+            }
+        }
 
         init {
             menu?.setOnClickListener(
@@ -181,9 +236,11 @@ class ArtistAdapter constructor(
                         get() = R.menu.menu_item_artist
 
                     override fun onPreparePopup(menu: Menu) {
+                        val artist = artist
                         val isComposer = artist?.isComposer == true
                         menu.findItem(R.id.action_add_to_home)?.isVisible = !isComposer
                         menu.findItem(R.id.action_tag_editor)?.isVisible = !isComposer
+                        ArtistImageMenu.prepare(menu, artist)
                     }
 
                     override fun onMenuItemClick(item: MenuItem): Boolean = onArtistMenuItemClick(item)
@@ -195,7 +252,15 @@ class ArtistAdapter constructor(
                     with(SongSortMode.ArtistSongs) {
                         artist.songs.sorted()
                     }
-                getViewModel<PlayerViewModel>()?.openQueue(artistSongs)
+                getViewModel<PlayerViewModel>()?.openQueue(
+                    artistSongs,
+                    source =
+                        when (queueSourceType) {
+                            QueueSource.Type.AlbumArtist -> QueueSource.albumArtist(artist.name, artist.displayName())
+                            QueueSource.Type.Composer -> QueueSource.composer(artist.name, artist.displayName())
+                            else -> QueueSource.artist(artist.id, artist.displayName())
+                        },
+                )
             }
         }
     }

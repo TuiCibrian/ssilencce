@@ -25,9 +25,11 @@ import androidx.lifecycle.viewModelScope
 import com.ssilencce.data.local.LibraryRescan
 import com.ssilencce.data.local.SafVolume
 import com.ssilencce.data.local.SafVolumeAccess
+import com.ssilencce.data.local.profile.UserProfileStore
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.local.room.InclExclDao
 import com.ssilencce.data.local.room.InclExclEntity
+import com.ssilencce.data.model.UserProfile
 import com.ssilencce.util.FileUtil
 import com.ssilencce.util.Preferences
 import kotlinx.coroutines.CancellationException
@@ -42,6 +44,7 @@ import java.io.File
 
 enum class SetupWizardStep {
     Welcome,
+    Profile,
     Folders,
     StorageAccess,
     Scanning,
@@ -76,12 +79,20 @@ data class SetupWizardUiState(
     val saving: Boolean = false,
     val saveCompleted: Boolean = false,
     val saveFailed: Boolean = false,
+    val profileUsername: String = "",
+    val profileBio: String = "",
+    val profileAvatarPath: String? = null,
+    val profileAvatarUpdatedAt: Long = 0L,
+    val profileNewAvatar: Uri? = null,
+    val profileRemoveAvatar: Boolean = false,
+    val profileStepSkipped: Boolean = false,
 )
 
 class SetupWizardViewModel(
     private val application: Application,
     private val repository: Repository,
     private val inclExclDao: InclExclDao,
+    private val userProfileStore: UserProfileStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SetupWizardUiState())
     val state: StateFlow<SetupWizardUiState> = _state.asStateFlow()
@@ -111,6 +122,7 @@ class SetupWizardViewModel(
                             mainFolder = Preferences.startDirectory.path,
                             autoRescan = Preferences.autoRescanOnMediaMount,
                             safVolumes = SafVolumeAccess.volumes(application),
+                            profile = userProfileStore.profile(),
                         )
                     }.getOrElse { error ->
                         Log.e(TAG, "Couldn't load the current library folders", error)
@@ -120,6 +132,7 @@ class SetupWizardViewModel(
                             mainFolder = FileUtil.getDefaultStartDirectory().path,
                             autoRescan = false,
                             safVolumes = emptyList(),
+                            profile = UserProfile.Empty,
                         )
                     }
                 }
@@ -131,6 +144,10 @@ class SetupWizardViewModel(
                     mainFolder = loaded.mainFolder,
                     autoRescan = loaded.autoRescan,
                     safVolumes = loaded.safVolumes,
+                    profileUsername = loaded.profile.username,
+                    profileBio = loaded.profile.bio,
+                    profileAvatarPath = loaded.profile.avatarPath,
+                    profileAvatarUpdatedAt = loaded.profile.avatarUpdatedAt,
                 )
             }
         }
@@ -197,6 +214,50 @@ class SetupWizardViewModel(
 
     fun setAutoRescan(enabled: Boolean) {
         _state.update { it.copy(autoRescan = enabled) }
+    }
+
+    fun setProfileUsername(username: String) {
+        _state.update {
+            it.copy(
+                profileUsername = username.take(UserProfileStore.MAX_USERNAME_CHARS),
+                profileStepSkipped = false,
+            )
+        }
+    }
+
+    fun setProfileBio(bio: String) {
+        _state.update {
+            it.copy(
+                profileBio = bio.take(UserProfileStore.MAX_BIO_CHARS),
+                profileStepSkipped = false,
+            )
+        }
+    }
+
+    fun setProfileAvatar(uri: Uri) {
+        _state.update {
+            it.copy(
+                profileNewAvatar = uri,
+                profileRemoveAvatar = false,
+                profileStepSkipped = false,
+            )
+        }
+    }
+
+    fun removeProfileAvatar() {
+        _state.update {
+            it.copy(
+                profileNewAvatar = null,
+                profileRemoveAvatar = true,
+                profileStepSkipped = false,
+            )
+        }
+    }
+
+    fun skipProfileStep() {
+        if (_state.value.step != SetupWizardStep.Profile) return
+        _state.update { it.copy(profileStepSkipped = true) }
+        next()
     }
 
     fun addSafVolume(uri: Uri) {
@@ -291,6 +352,13 @@ class SetupWizardViewModel(
             Preferences.startDirectory = File(state.mainFolder)
         }
         Preferences.autoRescanOnMediaMount = state.autoRescan
+        if (!state.profileStepSkipped) {
+            userProfileStore.saveIdentity(state.profileUsername, state.profileBio)
+            when {
+                state.profileNewAvatar != null -> userProfileStore.saveAvatar(state.profileNewAvatar)
+                state.profileRemoveAvatar -> userProfileStore.removeAvatar()
+            }
+        }
         Preferences.setupWizardCompleted = true
     }
 
@@ -300,6 +368,7 @@ class SetupWizardViewModel(
         val mainFolder: String,
         val autoRescan: Boolean,
         val safVolumes: List<SafVolume>,
+        val profile: UserProfile,
     )
 
     private companion object {

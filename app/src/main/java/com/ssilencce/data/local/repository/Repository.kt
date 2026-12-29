@@ -81,6 +81,9 @@ interface Repository {
 
     suspend fun filesInPath(path: String): FileSystemQuery
 
+    /** Invalidates the cached folder hierarchy built by the last library scan. */
+    fun invalidateFolderCache()
+
     suspend fun playlistSongs(playlistId: Long): List<SongEntity>
 
     suspend fun devicePlaylists(): List<Playlist>
@@ -194,6 +197,10 @@ interface Repository {
     fun songByGenre(genreId: Long): Song
 
     suspend fun genreBySong(song: Song): Genre
+
+    suspend fun genreNameById(genreId: Long): String?
+
+    fun invalidateGenreCache()
 
     suspend fun yearById(year: Int): ReleaseYear
 
@@ -391,6 +398,8 @@ class RealRepository(
 
     override suspend fun filesInPath(path: String): FileSystemQuery = specialRepository.musicFilesInPath(path)
 
+    override fun invalidateFolderCache() = specialRepository.invalidateFolderCache()
+
     override suspend fun playlistSongs(playlistId: Long): List<SongEntity> = playlistRepository.playlistSongs(playlistId)
 
     override suspend fun devicePlaylists(): List<Playlist> = playlistRepository.devicePlaylists()
@@ -568,6 +577,10 @@ class RealRepository(
     override fun songByGenre(genreId: Long): Song = genreRepository.song(genreId)
 
     override suspend fun genreBySong(song: Song): Genre = genreRepository.genre(song)
+
+    override suspend fun genreNameById(genreId: Long): String? = genreRepository.genreName(genreId)
+
+    override fun invalidateGenreCache() = genreRepository.invalidateCache()
 
     override suspend fun yearById(year: Int): ReleaseYear = specialRepository.releaseYear(year)
 

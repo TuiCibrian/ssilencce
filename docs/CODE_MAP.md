@@ -129,15 +129,15 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 ### core/
 
-- `core/SsilencceDatabase.kt` - Room database (v9) with all entities and migrations.
-  - **Purpose:** Room database v9 for persistent app data.
-  - **Responsibilities:** Declares 12 entities (plus the PlaylistWithSongs relation), 10 DAOs and 8 migrations (1_2 through 8_9).
+- `core/SsilencceDatabase.kt` - Room database (v11) with all entities and migrations.
+  - **Purpose:** Room database v11 for persistent app data.
+  - **Responsibilities:** Declares 14 entities (plus the PlaylistWithSongs relation), 12 DAOs and 10 migrations (1_2 through 10_11); v10 adds the optional per-song `song_appearance` table; v11 adds the single-row `user_profile` table and `MIGRATION_10_11`.
   - **Inputs:** Entity class declarations, migration SQL statements.
   - **Outputs:** DAO instances, migrated SQLite schema.
   - **Dependencies:** androidx.room (Database, RoomDatabase, Migration), data/local/room package.
   - **Consumed by:** MainModule.kt (Room.databaseBuilder, DAO singletons), repository implementations.
-  - **Related files:** PlaylistEntity, SongEntity, HistoryEntity, PlayCountEntity, QueueEntity, InclExclEntity, LyricsEntity, PlayEventEntity, TrackPositionEntity, NamedQueueEntity, NamedQueueItemEntity, SongPlaybackParamEntity.
-  - **Notes:** exportSchema=false; 3_4 creates CanvasEntity, dropped again in 4_5; 5_6 recreates LyricsEntity; 6_7 recreates QueueEntity with `order` as primary key (ADR-038); 7_8 adds PlayEventEntity, TrackPositionEntity and the two named-queue tables additively (ADR-040, ADR-041, ADR-042); 8_9 creates the `song_playback_params` table additively (ADR-058).
+  - **Related files:** PlaylistEntity, SongEntity, HistoryEntity, PlayCountEntity, QueueEntity, InclExclEntity, LyricsEntity, PlayEventEntity, TrackPositionEntity, NamedQueueEntity, NamedQueueItemEntity, SongPlaybackParamEntity, SongAppearanceEntity, UserProfileEntity.
+  - **Notes:** exportSchema=false; 3_4 creates CanvasEntity, dropped again in 4_5; 5_6 recreates LyricsEntity; 6_7 recreates QueueEntity with `order` as primary key (ADR-038); 7_8 adds PlayEventEntity, TrackPositionEntity and the two named-queue tables additively (ADR-040, ADR-041, ADR-042); 8_9 creates the `song_playback_params` table additively (ADR-058); 9_10 creates the `song_appearance` table additively (ADR-075); 10_11 creates `user_profile` additively (ADR-077). The avatar is an internal JPEG file; only `avatar_updated_at` is stored here.
 
 
 - `core/appwidgets/SsilencceGlanceWidget.kt` — Responsive Glance widget with 5 layouts showing cover, title, artist and controls.
@@ -219,9 +219,9 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `core/appwidgets/WidgetExtension.kt` — Widget helpers: Dp→px, theme building with dynamic colors, service intents.
   - **Purpose:** Widget helpers for sizing, theming and service intents.
-  - **Responsibilities:** Dp?px, WidgetTheme from dynamicColorSchemes, per-widget getColors with System/AlbumArt/Wallpaper selection and alpha floors, getScrimColor, 4 service Actions.
+  - **Responsibilities:** Dp?px, WidgetTheme from dynamicColorSchemes, per-widget getColors with System/AlbumArt/Wallpaper selection and alpha floors, getScrimColor, 4 service Actions, and `PlaybackState.shuffleIconRes` (shuffle off / shuffle on / randomize die).
   - **Inputs:** Context, source color, PaletteStyle, media key codes.
-  - **Outputs:** ColorProviders, playbackAction/toggleShuffleAction/cycleRepeatAction/toggleFavoriteAction.
+  - **Outputs:** ColorProviders, playbackAction/toggleShuffleAction/cycleRepeatAction/toggleFavoriteAction, `shuffleIconRes`.
   - **Dependencies:** Glance, dynamicColorSchemes (ui/theme/Monet), PlaybackService.
   - **Consumed by:** SsilencceGlanceWidget, CardWidget, FullWidget, PlaybackService.
   - **Related files:** PlaybackState (WidgetTheme), WallpaperThemeProvider, PlaybackService.
@@ -230,13 +230,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `core/appwidgets/state/PlaybackState.kt` — Serializable playback state for widgets plus light/dark WidgetTheme.
   - **Purpose:** Serializable playback snapshot for widget rendering.
-  - **Responsibilities:** Title/artist/info/artwork bytes, flags, repeat mode, custom equals/hashCode/toString.
+  - **Responsibilities:** Title/artist/info/artwork bytes, flags, repeat mode, `isRandomizeMode` flag, custom equals/hashCode/toString.
   - **Inputs:** Written by PlaybackService.buildPlaybackState.
   - **Outputs:** PlaybackState.empty, JSON-serializable state, WidgetTheme.
   - **Dependencies:** kotlinx.serialization, Media3 Player repeat constants.
   - **Consumed by:** PlaybackService, three widgets, PlaybackStateDefinition, WidgetComponent.
   - **Related files:** PlaybackStateDefinition, WidgetExtension.
-  - **Notes:** WidgetTheme holds 18 light/dark ARGB colors; artworkData contentEquals-compared.
+  - **Notes:** WidgetTheme holds 18 light/dark ARGB colors; artworkData contentEquals-compared. `isRandomizeMode` defaults to false in the JSON so existing widget snapshots decode unchanged.
 
 
 - `core/appwidgets/state/PlaybackStateDefinition.kt` — GlanceStateDefinition persisting PlaybackState in a DataStore JSON file.
@@ -279,7 +279,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** AudioManager, MediaRouter, AudioDevice/AudioDeviceType/AudioDeviceKeyPolicy, BitPerfectState, VolumeState, SystemMediaControlResolver.
   - **Consumed by:** MainModule, PlaybackService, EqualizerManager, EqualizerViewModel.
   - **Related files:** core/model/audiodevice/*, util/oem/SystemMediaControlResolver.
-  - **Notes:** setPreferredMixerAttributes USB-only; headset/volume actions; export receiver. Route selection/changes trigger a device refresh; product-like devices get an opaque key from route id/address/product fallback.
+  - **Notes:** setPreferredMixerAttributes USB-only; headset/volume actions; export receiver. Route selection/changes trigger a device refresh; route callbacks and headset-plug broadcasts update only the audio device, never the volume snapshot (only actual `VOLUME_CHANGED_ACTION` broadcasts and initial construction do); product-like devices get an opaque key from route id/address/product fallback.
 
 
 - `core/audio/AutoEqTxtParser.kt` — Parser for AutoEq text files (`GraphicEQ: ...`) producing an AutoEqProfile.
@@ -312,7 +312,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** android.os.Build, R.id, R.string, R.drawable, kotlinx Parcelable/Serializable.
   - **Consumed by:** Preferences, CategoryInfoAdapter, CategoriesPreferenceDialog, MainActivity, LibraryProvider, AuroraNavigation.
   - **Related files:** ui/adapters/preference/CategoryInfoAdapter.kt, ui/component/preferences/dialog/CategoriesPreferenceDialog.kt.
-  - **Notes:** MAX_VISIBLE_CATEGORIES enforced by adapter check logic; serialized to SharedPreferences JSON. AlbumArtists/Composers/Queues are appended after the original eight; Queues is last and starts invisible because the default five-tab list fills first; unavailable Composers is filtered before the list reaches navigation. AuroraNavigation filters Queues from the drawer because Aurora already has a fixed Queue destination.
+  - **Notes:** MAX_VISIBLE_CATEGORIES enforced by adapter check logic; serialized to SharedPreferences JSON. AlbumArtists/Composers/Queues are appended after the original eight; Queues is last and starts invisible because the default five-tab list fills first; unavailable Composers is filtered before the list reaches navigation. AuroraNavigation filters Queues from the drawer because Aurora already has a fixed Queue destination. The Queues entry uses the dedicated `ic_queue_24dp` stack glyph; playlist categories keep their existing playlist/music-list icon. AlbumArtists uses icon_album_artist (artist + small disc) and Composers uses ic_person_24dp, matching the special-shuffle rows, so neither duplicates the Artists glyph.
 
 
 - `core/model/ComposerNamePolicy.kt` — Pure composer-name normalization, matching and stable IDs.
@@ -365,7 +365,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** Base margin, optional space, inset values and shell-owned navigation clearance.
   - **Outputs:** Total pixel margin for layout padding.
   - **Dependencies:** None.
-  - **Consumed by:** LibraryViewModel (fabMargin, miniPlayerMargin), LyricsScreen, EqualizerScreen.
+  - **Consumed by:** LibraryViewModel (fabMargin, miniPlayerMargin), QuickSearchHost, EqualizerScreen.
   - **Related files:** ui/screen/library/LibraryViewModel.kt, ui/component/base/AbsRecyclerViewFragment.kt.
   - **Notes:** Insets and navigation can be included independently; legacy list hosts retain their separate navigation margins.
 
@@ -447,7 +447,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Persisted as string set of preferenceValue.
 
 
-- `core/model/action/NowPlayingAction.kt` — Now Playing action enum (Lyrics, AddToPlaylist, SleepTimer, SeekForward, etc.).
+- `core/model/action/NowPlayingAction.kt` — Now Playing action enum (Lyrics, AddToPlaylist, SleepTimer, SeekForward, etc.); the queue action label resolves to `queue_label`/the active queue name.
   - **Purpose:** Catalog all player quick actions with icon/title.
   - **Responsibilities:** Define sixteen actions; attach drawable and string resources.
   - **Inputs:** — (pure enum).
@@ -455,7 +455,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** R.drawable, R.string.
   - **Consumed by:** AbsPlayerFragment, AbsPlayerControlsFragment, player style fragments, ActionOnCoverPreferenceDialog, Preferences.
   - **Related files:** ui/component/base/AbsPlayerFragment.kt, ui/component/preferences/dialog/ActionOnCoverPreferenceDialog.kt.
-  - **Notes:** Nothing acts as placeholder for unset gestures.
+  - **Notes:** Nothing acts as placeholder for unset gestures. The queue action uses `ic_queue_24dp`; AddToPlaylist keeps its existing playlist action icon.
 
 
 
@@ -477,7 +477,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** R.drawable, R.string.
   - **Consumed by:** Preferences, PlayerViewModel.clearQueue, ClearQueueActionPreferenceDialog.
   - **Related files:** ui/component/preferences/dialog/ClearQueueActionPreferenceDialog.kt, ui/screen/player/PlayerViewModel.kt.
-  - **Notes:** Stored by ordinal preference.
+  - **Notes:** Stored by ordinal preference. The keep-current queue-clearing option uses the dedicated `ic_queue_24dp` stack glyph; `RemoveAllSongs` keeps `ic_clear_all_24dp`.
 
 
 - `core/model/action/SongClickBehavior.kt` — Enum for tap-on-song behavior (play single/whole list, queue next/end).
@@ -636,22 +636,22 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Purpose:** Unify files, folders, and storage volumes.
   - **Responsibilities:** Expose fileId (hash-based), name, path, added/modified dates.
   - **Inputs:** — (interface contract).
-  - **Outputs:** Implemented by Song, Folder, StorageDevice, GoUpFileSystemItem.
+  - **Outputs:** Implemented by Song, Folder, StorageDevice; Folder carries optional display name, device icon, total song/folder counts and date bounds.
   - **Dependencies:** None.
   - **Consumed by:** FileAdapter, SpecialRepository, FileSortMode.
   - **Related files:** data/model/Song.kt, data/model/Folder.kt, core/sort/SortMode.kt.
   - **Notes:** fileId derived from path hash for stable identity.
 
 
-- `core/model/filesystem/FileSystemQuery.kt` — Filesystem query (name, path, children, storage root) with ".." up-navigation.
-  - **Purpose:** Represent one level of folder navigation.
-  - **Responsibilities:** Sort children, prepend GoUp item, detect flat/storage-root views; isNavigablePath.
-  - **Inputs:** Path, children list, sort mode.
-  - **Outputs:** Navigable child list.
-  - **Dependencies:** StorageUtil, FileSortMode, kotlinx Parcelable.
-  - **Consumed by:** SpecialRepository, Repository, FoldersListFragment.
-  - **Related files:** data/local/repository/SpecialRepository.kt, ui/screen/library/folders/FoldersListFragment.kt.
-  - **Notes:** GoUpFileSystemItem has GO_UP_ID -2.
+- `core/model/filesystem/FileSystemQuery.kt` — One level of folder navigation (name, path, parent, children) for the flat and hierarchical Folders tab.
+  - **Purpose:** Represent one folder-browser level and its breadcrumb path.
+  - **Responsibilities:** Sort children with `FileSortMode`, distinguish flat/root/hierarchy levels, expose `canGoUp`, carry `Breadcrumb(name, path)` entries for the hierarchical bar and the precomputed `totalSongCount` of the level plus every subfolder (0 outside a concrete folder level).
+  - **Inputs:** Path, parent path, children list, `isHierarchyRoot`, breadcrumbs, sort mode, `totalSongCount`.
+  - **Outputs:** Navigable child list and breadcrumbs.
+  - **Dependencies:** FileSortMode.
+  - **Consumed by:** SpecialRepository/FolderTree, Repository, FoldersListFragment, FolderInfoProvider.
+  - **Related files:** data/local/repository/SpecialRepository.kt, data/local/repository/FolderTree.kt, ui/screen/library/folders/FoldersListFragment.kt.
+  - **Notes:** Hierarchy root has `path == null` with `isHierarchyRoot = true` and no "..." row; volume-root levels use `parentPath == ""` so back returns to the root list.
 
 
 - `core/model/filesystem/StorageDevice.kt` — Parcelable storage volume wrapper implementing FileSystemItem.
@@ -667,13 +667,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `core/model/lyrics/LyricsViewSettings.kt` — Lyrics view settings (player/full mode, centering, karaoke, effects) with preference keys.
   - **Purpose:** Immutable settings for the lyrics UI.
-  - **Responsibilities:** Hold mode, alignment, karaoke/syllable flags, effects, text styles, spacing; define preference keys.
+  - **Responsibilities:** Hold mode, alignment, karaoke/syllable flags, effects, text styles, spacing; define preference keys; the full-screen background-effect model/key was removed, blur/shadow remain independent opt-ins.
   - **Inputs:** User preferences from LyricsViewModel.
-  - **Outputs:** Settings consumed by LyricsScreen/LyricsView.
+  - **Outputs:** Settings consumed by InlineLyrics/InlineLyricsContent/LyricsView.
   - **Dependencies:** Compose @Immutable, TextStyle.
-  - **Consumed by:** LyricsViewModel, LyricsScreen, LyricsView.
+  - **Consumed by:** LyricsViewModel, InlineLyrics, InlineLyricsContent, LyricsView.
   - **Related files:** ui/screen/lyrics/LyricsViewModel.kt, ui/component/compose/lyrics/LyricsView.kt.
-  - **Notes:** Key constants match SharedPreferences names.
+  - **Notes:** Key constants match SharedPreferences names; full-view font settings seed the fullscreen inline surface (ADR-074).
 
 
 - `core/model/lyrics/LyricsViewState.kt` — Synced-lyrics playback state computing current line/word/background and crossfade.
@@ -682,8 +682,8 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** Playback position millis, SyncedLyrics.
   - **Outputs:** Current indices and shouldCrossfade for UI.
   - **Dependencies:** Compose @Stable state, SyncedLyrics.
-  - **Consumed by:** LyricsScreen, LyricsView, KaraokeStyleText.
-  - **Related files:** ui/screen/lyrics/LyricsScreen.kt, ui/component/compose/lyrics/KaraokeStyleText.kt.
+  - **Consumed by:** InlineLyricsContent, LyricsView, KaraokeStyleText.
+  - **Related files:** ui/screen/lyrics/InlineLyricsContent.kt, ui/component/compose/lyrics/KaraokeStyleText.kt.
   - **Notes:** Position offset applied from lyrics.offset.
 
 
@@ -710,7 +710,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `core/model/player/PlayerColorScheme.kt` — Player color scheme with 5 modes (AppTheme, SimpleColor, VibrantColor, MaterialYou, Blur).
   - **Purpose:** Produce cohesive player UI colors.
-  - **Responsibilities:** Build schemes from theme, PaletteColor, m3color Monet; blur token; validity tokens.
+  - **Responsibilities:** Build schemes from theme, PaletteColor, m3color Monet; blur token; validity tokens. `loadingColorScheme()` returns a neutral dark scheme between songs (or the app theme for AppTheme/SimpleColor) so the previous song's palette is never reused; SimpleColor uses the cover-derived background as the accent when the app surface is light.
   - **Inputs:** Context, PaletteColor, mode.
   - **Outputs:** PlayerColorScheme for PlayerTheme.
   - **Dependencies:** m3color Hct/SchemeContent, Preferences, ColorUtils, extensions.
@@ -751,6 +751,47 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Related files:** ui/screen/player/PlayerViewModel.kt, extensions/media/MediaExt.kt.
   - **Notes:** Unspecified for initial state.
 
+
+- `core/model/queue/QueueSource.kt` — Serializable descriptor of the library list a named queue was created from.
+  - **Purpose:** Identify a source queue across restarts and player sessions.
+  - **Responsibilities:** Source type, optional entity id or string identifier, localized display name and a stable `key` used for same-source matching; companion constructors per entity, including `AlbumArtist` and `Composer` (name-keyed identifiers so they never collide with numeric artist ids).
+  - **Inputs:** Entity ids/names from callers.
+  - **Outputs:** `QueueSource` values and keys.
+  - **Dependencies:** kotlinx.serialization.
+  - **Consumed by:** `PlayerViewModel`, `QueueSourceStore`, `PlaylistQueueSync`, UI adapters/fragments.
+  - **Related files:** `data/local/repository/QueueSourceStore.kt`, `QueueSameSourceBehavior.kt`, `QueueOpenAccepted.kt`.
+  - **Notes:** No Android types; safe to persist. `displayName` is only used when the queue is created. The key is type + id/identifier, never the display name.
+
+- `core/model/queue/QueueSameSourceBehavior.kt` — Replace/Merge policy for a play request whose source already owns a named queue.
+  - **Purpose:** Keep the same-source queue update rule typed and out of the UI.
+  - **Responsibilities:** Declare the Replace default (always rebuild from current source content in the requested order) and the Merge alternative (append only missing songs).
+  - **Inputs:** —.
+  - **Outputs:** Enum consumed by `Preferences.queueSameSourceBehavior`.
+  - **Dependencies:** Kotlin stdlib only.
+  - **Consumed by:** `Preferences`, `PlayerViewModel.openQueue`.
+  - **Related files:** `util/Preferences.kt`, `ui/screen/player/PlayerViewModel.kt`.
+  - **Notes:** Replace applies even when the source is already active; the currently playing media id, not the tapped song, decides preserve vs. requested-song start.
+
+- `core/model/queue/QueueOpenAccepted.kt` — Identity of an accepted source-queue request.
+  - **Purpose:** Distinguish an actually applied queue activation from a request coroutine that merely completed (refused, superseded or cancelled).
+  - **Responsibilities:** Carry the accepted queue id and source key to the optional `PlayerViewModel.openQueue` acceptance callback.
+  - **Inputs:** `openQueue` success paths.
+  - **Outputs:** `QueueOpenAccepted(queueId, sourceKey)`.
+  - **Dependencies:** Kotlin stdlib.
+  - **Consumed by:** `PlayerViewModel.openQueue`, `PlayAllPlayback`.
+  - **Related files:** `PlayerViewModel.kt`, `ui/screen/library/PlayAllPlayback.kt`.
+  - **Notes:** A completed coroutine is not success; the callback fires only when the request actually applied the queue and is still the newest request. The final header correction makes this the contract for typed shuffle updates after a source start.
+
+
+- `core/model/library/PlayAllMode.kt` — Library play-all order and screen ownership.
+  - **Purpose:** Type the saved Off/Shuffle/Randomize choice and its per-screen preference key.
+  - **Responsibilities:** `PlayAllMode.next()`, value parsing and `PlayAllScreenType` keys for songs, albums, folders, folder/album/artist/album-artist/composer/genre/year/playlist detail.
+  - **Inputs:** Persisted preference values.
+  - **Outputs:** `PlayAllMode`, `PlayAllScreenType`.
+  - **Dependencies:** Kotlin stdlib.
+  - **Consumed by:** `Preferences`, `LibraryPlayAllHeader`, library fragments.
+  - **Related files:** `util/Preferences.kt`, `ui/component/compose/library/LibraryPlayAllHeader.kt`.
+  - **Notes:** Randomize is a playback mode, not a fixed order; the header only saves the choice and the player applies it after the source queue is accepted.
 
 - `core/model/navigation/AuroraStartDestinationPolicy.kt` — Pure Aurora start/last-page rules for the Queues category.
   - **Purpose:** Keep `nav_queues` out of Aurora start/resume while leaving classic navigation unchanged.
@@ -859,7 +900,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** R.drawable, R.string.
   - **Consumed by:** ShuffleManager, ShuffleModeBottomSheet, ShuffleModeFragment.
   - **Related files:** playback/shuffle/ShuffleManager.kt, ui/screen/other/ShuffleModeBottomSheet.kt.
-  - **Notes:** Includes MostPlayedArtists/MostPlayedAlbums plus MostPlayedAlbumArtists/MostPlayedComposers; the Compose bottom sheet filters composer-dependent entries below API 30 and keeps album-artist mode.
+  - **Notes:** Includes MostPlayedArtists/MostPlayedAlbums plus MostPlayedAlbumArtists/MostPlayedComposers; the Compose bottom sheet filters composer-dependent entries below API 30 and keeps album-artist mode. Icons keep one meaning per glyph: Pure random uses ic_pure_random_24dp (scattered dots), Combined/Smart mix uses ic_smart_mix_24dp (brain) and MostPlayedAlbumArtists uses ic_album_artist_24dp; ShuffleModeChooser.kt uses ic_more_modes_24dp for More shuffle modes and ic_play_in_order_24dp for Off.
 
 
 - `core/model/sort/SortItem.kt` — Sort menu items (KeySortItem with all keys, DescendingItem).
@@ -939,7 +980,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `core/model/tag/TagEditReport.kt` — Per-file/per-field batch write result models.
   - **Purpose:** Carry honest read-back results to the UI.
-  - **Responsibilities:** FieldWriteStatus (Kept/Written/Cleared/Unsupported/Mismatch/KeptChanged/NotAttempted), FileWriteStatus (Succeeded/Partial/Failed/Skipped), file reports and summary counts.
+  - **Responsibilities:** FieldWriteStatus (Kept/Written/Cleared/Unsupported/Mismatch/KeptChanged/NotAttempted), FileWriteStatus (Succeeded/Partial/Failed/Skipped/Unchanged/Cancelled), file reports and summary counts. `FileWriteReport` gains `bytesChanged: Boolean` (default false, true when the writer opened the file and may have changed bytes); `holdsChanges` is also true for `FAILED && bytesChanged`, so a file whose read-back failed after bytes were written stays undoable while the journal backup remains (a successfully restored/discarded backup is not offered for undo).
   - **Inputs:** Results from TagWriteVerifier and MetadataWriter.
   - **Outputs:** BatchWriteReport consumed by BatchTagEditorViewModel/Screen.
   - **Dependencies:** None.
@@ -991,15 +1032,25 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Related files:** ui/component/base/AbsSlidingMusicPanelActivity.kt, ui/component/preferences/dialog/NowPlayingScreenPreferenceDialog.kt.
   - **Notes:** Feature flags gate carousel, corner radius, cover lyrics.
 
-- `core/palette/PaletteProcessor.kt` — Extracts PaletteColor from bitmaps (QuantizerCelebi/Score + Palette) with white/black filters and contrast adjustments.
-  - **Purpose:** Extract PaletteColor from cover bitmaps.
-  - **Responsibilities:** Celebi+Score vibrant, Palette region sampling (background/foreground), white/black filters, contrast-guaranteed text colors.
-  - **Inputs:** Bitmap, Context, colorAccuracy flag.
-  - **Outputs:** PaletteColor or errorColor fallback.
-  - **Dependencies:** QuantizerCelebi, Score (m3color), androidx Palette, NotificationColorUtil, isColorLight.
-  - **Consumed by:** AdapterExt, PlaybackService, ImageFragment.
-  - **Related files:** core/model/PaletteColor, util/color/NotificationColorUtil.
-  - **Notes:** Dispatchers.Default; scaled bitmap recycled; accuracy 64 vs 16 px; contrast 4.5 minimum.
+- `core/palette/PaletteProcessor.kt` — Extracts PaletteColor from bitmaps and suggested cover colors for the background picker.
+  - **Purpose:** Extract the readable player palette and suggested swatches from cover bitmaps.
+  - **Responsibilities:** Quantize the whole cover (no left-half notification heuristic), rank meaningful swatches by `population × (0.35 + 0.65 × saturation)` with a chromatic preference, fall back to the average color, clamp the background through `PlayerBackgroundColor`, keep the accent from the vibrant swatch, and expose `getSuggestedColors()` (up to six) ordered by representativeness.
+  - **Inputs:** Bitmap, Context, colorAccuracy flag, requested suggested-color count.
+  - **Outputs:** PaletteColor or errorColor fallback; suggested ARGB list.
+  - **Dependencies:** QuantizerCelebi, Score (m3color), androidx Palette, PlayerBackgroundColor, `kotlin.math.max`.
+  - **Consumed by:** AdapterExt, PlaybackService, ImageFragment, BackgroundColorSheet.
+  - **Related files:** core/model/PaletteColor, core/palette/PlayerBackgroundColor.kt, util/color/NotificationColorUtil.
+  - **Notes:** Dispatchers.Default; scaled bitmap recycled; accuracy 64 vs 16 px; contrast 4.5 minimum. The old region sampling, white/black swatch filters and dominant-population heuristic were removed in run 7.
+
+- `core/palette/PlayerBackgroundColor.kt` — Pure effective-color policy for the Now Playing backdrop.
+  - **Purpose:** Guarantee a readable player background from a cover swatch or a user-picked color.
+  - **Responsibilities:** `MAX_BACKGROUND_LUMINANCE` (0.08), `clampToReadableBackground()` (HSL lightness reduction, hue/saturation preserved), `effectivePalette()` with WCAG-AA foregrounds and `withBackground()` to replace a palette background while keeping its accent.
+  - **Inputs:** ARGB cover/user color, optional source `PaletteColor`.
+  - **Outputs:** Effective background ARGB and `PaletteColor` foregrounds.
+  - **Dependencies:** android.graphics.Color, ColorUtils, `NotificationColorUtil`, `PaletteColor`.
+  - **Consumed by:** `PaletteProcessor`, `AbsPlayerFragment`, `BackgroundColorSheet`/`BackgroundColorDialogFragment`, the Classic/custom notification providers, `AuroraPlayerBackdrop` and `InlineLyricsFullscreen`.
+  - **Related files:** `core/model/PaletteColor.kt`, `util/color/NotificationColorUtil.kt`.
+  - **Notes:** Manual colors are stored raw but displayed clamped; the same policy feeds the player and the notification. ADR-075.
 
 
 - `core/sort/IgnoreKeywordPolicy.kt` — Pure leading-keyword policy and `SortNormalizer` for sort comparisons.
@@ -1102,6 +1153,16 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Open class subclassed by ExpandedSong and QueueSong. Composer is not part of equality/hashCode because Room-backed songs do not persist it; it defaults to null outside MediaStore R+ queries.
 
 
+- `data/model/UserProfile.kt` — Local profile value.
+  - **Purpose:** Carry the single listener identity between Room, the avatar file and Compose.
+  - **Responsibilities:** Username, bio, derived avatar path/revision, pinned lyric line and its song title/artist; `hasAvatar`, `hasFavoriteLyric`, `monogram` and `hasIdentity` helpers.
+  - **Inputs:** Values mapped from `UserProfileEntity` plus the internal avatar file.
+  - **Outputs:** Immutable `UserProfile` values for the ViewModel, avatar composable and setup wizard.
+  - **Dependencies:** Kotlin standard library only.
+  - **Consumed by:** `UserProfileStore`, `ProfileViewModel`, `ProfileScreen`, `ProfileEditSheet`, `SetupWizardViewModel`, `HomeFragment`.
+  - **Related files:** `data/local/room/UserProfileEntity.kt`, `data/local/profile/UserProfileStore.kt`.
+  - **Notes:** Avatar bytes never enter this model or the database; `avatarPath` is a derived path, not persisted.
+
 - `data/model/Album.kt` — Album with songs (SongProvider), name, duration, isSingle, cover and Album.empty.
   - **Purpose:** Album grouping songs, deriving name/artist from first song.
   - **Responsibilities:** songCount/duration/dateAdded/isSingle, albumCover, safeGetFirstSong.
@@ -1157,15 +1218,15 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Parcelable; used for weighted shuffle scoring.
 
 
-- `data/model/Folder.kt` — Music folder with musicFiles (FileSystemItem, SongProvider), name, counts and dates.
+- `data/model/Folder.kt` — Music folder row with direct songs, totals, display name, icon and dates.
   - **Purpose:** Filesystem folder containing music files.
-  - **Responsibilities:** fileName/dates derivation, songs filter, songCount, file wrapper.
-  - **Inputs:** filePath, musicFiles list.
+  - **Responsibilities:** fileName (optional display override), songs filter, direct `songCount` data plus `totalSongCount`/`subfolderCount` for the tree rows, optional device icon and aggregate date bounds, file wrapper.
+  - **Inputs:** filePath, direct `musicFiles`, optional totals/display name/icon/date bounds.
   - **Outputs:** Folder implementing FileSystemItem contract.
-  - **Dependencies:** FileSystemItem, SongProvider, File.
-  - **Consumed by:** SpecialRepository, FoldersListFragment, FolderDetailFragment/ViewModel, FileAdapter, SearchFilterMapper.
-  - **Related files:** FileSystemItem.kt, Song.kt, FolderDetailFragment.kt.
-  - **Notes:** songs derived via filterIsInstance<Song>().
+  - **Dependencies:** FileSystemItem, SongProvider, DrawableRes, File.
+  - **Consumed by:** SpecialRepository/FolderTree, FoldersListFragment, FolderDetailFragment/ViewModel, FileAdapter, SearchFilterMapper.
+  - **Related files:** FileSystemItem.kt, Song.kt, FolderTree.kt, FolderDetailFragment.kt.
+  - **Notes:** `musicFiles` now holds only the songs stored directly in the folder; recursive listings come from the repository/tree. `songCount` returns the total below the folder.
 
 
 - `data/model/Genre.kt` — Parcelable genre (id, name, songCount) with EmptyGenre.
@@ -1295,7 +1356,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** Parsed lines from LRC/TTML parsers.
   - **Outputs:** SyncedLyrics consumed by UI rendering.
   - **Dependencies:** Compose @Immutable, LyricsActor.
-  - **Consumed by:** LyricsRepository, LyricsView, KaraokeStyleText, SpannedWordText, LyricsViewState, LyricsScreen.
+  - **Consumed by:** LyricsRepository, LyricsView, KaraokeStyleText, SpannedWordText, LyricsViewState, InlineLyricsContent.
   - **Related files:** LyricsParser.kt, LrcNode.kt, TtmlNodeTree.kt.
   - **Notes:** Word-sync via syllables with background vocals.
 
@@ -1477,9 +1538,9 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `data/local/MetadataWriter.kt` - Writes metadata and covers via TagLib, including the batch plan path, batch cover writes, current-file journal rollback and MediaScanner refresh.
   - **Purpose:** Write metadata properties/covers and apply a multi-file batch plan with read-back reporting.
-  - **Responsibilities:** Build EditTarget; write propertyMap/pictures via TagLib; preserve canonical ReplayGain tags or replace them from an explicit map; album-art thumb; MediaScanner scan; legacy `write()` uses an explicit `kotlin.Result<WriteResultInternal>` and the shared `scanFiles()` accounting so null-URI scan failures increment `failed` and reduce `scanned`; `writeBatch` applies Keep/Set/Clear per file without cover changes, then reads back and reports per-file/per-field status.
+  - **Responsibilities:** Build EditTarget; write propertyMap/pictures via TagLib; preserve canonical ReplayGain tags or replace them from an explicit map; album-art thumb; MediaScanner scan; legacy `write()` uses an explicit `kotlin.Result<WriteResultInternal>` and the shared `scanFiles()` accounting so null-URI scan failures increment `failed` and reduce `scanned`; `writeBatch` applies Keep/Set/Clear per file without cover changes, then reads back and reports per-file/per-field status. Batch `writeOneFile` on a `FAILED` text/custom read-back automatically restores the journal backup (`detail = "rolled_back"`, verification results retained, cover status reset after restore; `"rollback_failed"` keeps the backup/undo entry); `writeBatch` copies `WroteFile.bytesChanged` into each `FileWriteReport`.
   - **Inputs:** EditTarget (Song/Artist/Album), propertyMap, optional replayGainProperties map, picture bitmap, deletion flag; writeBatch accepts a content list, BatchTagEditPlan, progress callback and cooperative stop callback.
-  - **Outputs:** WriteResult (contents, failed, scanned counts) for legacy writes; BatchWriteReport for batch writes.
+  - **Outputs:** WriteResult (contents, failed, scanned counts, and `touched: List<EditTarget.Content>` for files whose descriptor was opened including failed/exception paths) for legacy writes; BatchWriteReport (with `FileWriteReport.bytesChanged`) for batch writes.
   - **Dependencies:** TagLib, ContentResolver, MediaScannerConnection, ReplayGainTags, insertAlbumArt/deleteAlbumArt extensions, TagEditPlan/TagEditReport, TagWriteVerifier.
   - **Consumed by:** TagEditorViewModel, LyricsRepository.saveLyrics, BatchTagEditorViewModel.
   - **Related files:** MetadataReader.kt, ReplayGainTags.kt, EditTarget (same file), TagWriteVerifier.kt, TagEditorViewModel.kt.
@@ -1741,16 +1802,46 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** id is the MediaStore song id.
 
 
-- `data/local/room/PlayCountDao.kt` - Play-count DAO: upsert, transactional play/skip increments, top 100 in Flow, stable-id artist aggregates, backup snapshots.
+- `data/local/room/PlayCountDao.kt` - Play-count DAO: upsert, transactional play/skip increments, top 100 in Flow, stable-id artist aggregates, total listening time, backup snapshots.
   - **Purpose:** Room DAO for play/skip counting, all-time artist aggregates and backup/restore snapshots.
-  - **Responsibilities:** Upsert; bulk upsert; read all counts for backup; transactional increments; top-100 list/Flow queries; all-time artist-ID counts with unbounded positive-play total in the same query snapshot; delete/clear.
+  - **Responsibilities:** Upsert; bulk upsert; read all counts for backup; transactional increments; top-100 list/Flow queries; all-time artist-ID counts with unbounded positive-play total in the same query snapshot; `artistPlayCountRows()` (`ArtistPlayCountRow`: per-song all-time play count + stored artist snapshot for current-song attribution); `totalListeningTime()` (SUM of duration × play_count; approximate full-track listening time for the profile); delete/clear.
   - **Inputs:** Song, PlayCountEntity lists, timePlayed, song ids.
-  - **Outputs:** PlayCountEntity lists and Flows; ArtistIdPlayCount lists/Flows.
+  - **Outputs:** PlayCountEntity lists and Flows; ArtistIdPlayCount/ArtistPlayCountRow lists/Flows.
   - **Dependencies:** Room (@Dao, @Upsert, @Transaction, Flow), SongMapper.toPlayCount.
   - **Consumed by:** RealSmartRepository; LibraryViewModel stats flows; BackupHelper (allPlayCounts/upsertSongsInPlayCount).
   - **Related files:** PlayCountEntity.kt, PlayEventDao.kt, SmartRepository.kt, data/model/ArtistPlayStat.kt.
-  - **Notes:** Only the outer artist list is limited to 100; its denominator includes all positive aggregate plays. Same-display-name artists retain separate aggregate IDs. All-time preserves pre-event counts (ADR-040).
+  - **Notes:** Only the outer artist list is limited to 100; its denominator includes all positive aggregate plays. Same-display-name artists retain separate aggregate IDs. All-time preserves pre-event counts (ADR-040). `totalListeningTime()` feeds the profile's approximate "Time listened" stat.
 
+
+- `data/local/room/UserProfileEntity.kt` — Single-row `user_profile` Room table.
+  - **Purpose:** Persist the local username, bio, avatar revision and pinned lyric line.
+  - **Responsibilities:** `id` (fixed 1), `username`, `bio`, nullable favorite lyric fields, `avatar_updated_at` and `updated_at`.
+  - **Inputs:** Values written by `UserProfileStore` and backup restore.
+  - **Outputs:** One optional profile row.
+  - **Dependencies:** Room.
+  - **Consumed by:** `UserProfileDao`, `UserProfileStore`, `BackupHelper`.
+  - **Related files:** `core/SsilencceDatabase.kt` (v11, `MIGRATION_10_11`), `UserProfileDao.kt`.
+  - **Notes:** The avatar is an internal JPEG; only its revision timestamp is stored here.
+
+- `data/local/room/UserProfileDao.kt` — DAO for the single local profile.
+  - **Purpose:** Read/update the fixed-row profile and its pinned lyric/avatar revision.
+  - **Responsibilities:** `profile()`, `upsert`, `updateFavoriteLyric`, `updateAvatarTimestamp`, `clear`.
+  - **Inputs:** Entity values, lyric source strings, timestamps.
+  - **Outputs:** The optional stored profile and row updates.
+  - **Dependencies:** Room.
+  - **Consumed by:** `UserProfileStore`, `BackupHelper`, `MainModule`.
+  - **Related files:** `UserProfileEntity.kt`, `SsilencceDatabase.kt`.
+  - **Notes:** All queries are suspend-only and use the fixed id `1`.
+
+- `data/local/profile/UserProfileStore.kt` — Profile identity and internal avatar storage.
+  - **Purpose:** Own the local profile lifecycle and keep image bytes out of Room.
+  - **Responsibilities:** Read/save username/bio, validate a picked image by opening its source stream and reading `BitmapFactory` bounds, reopen the URI for the sampled decode, center-crop and EXIF-rotate it, downscale to 512 px, JPEG-compress under the 300 KiB cap, write `files/profile/avatar.jpg` atomically, set/clear/restore the avatar, save/clear the pinned lyric line, own up to five favorite lyric lines in `profile/favorite_lyrics.json` (the first mirrors the Room column; save prepends/dedupes/caps, remove/move/restore update both), and restore a validated profile/avatar entry. Emit branch diagnostics for source open/reopen, bounds, decode, compression and store failures plus the stored byte count; the diagnostic MIME query is best effort.
+  - **Inputs:** Context, `UserProfileDao`, photo-picker `Uri`, lyric text/title/artist, `FavoriteLyricLine` list, `UserProfileBackupEntry`, avatar `InputStream`.
+  - **Outputs:** `UserProfile` values, favorite-line list, Boolean save/restore results, `avatarFile`.
+  - **Dependencies:** Room DAO, `BitmapFactory`/`Bitmap`/`ExifInterface`, `Files.move`, coroutine IO.
+  - **Consumed by:** `ProfileViewModel`, `SetupWizardViewModel`, `LyricsViewModel`, `BackupHelper`, `HomeFragment`.
+  - **Related files:** `UserProfileEntity/Dao.kt`, `data/model/UserProfile.kt`, `util/backup/BackupEntryModels.kt`.
+  - **Notes:** The bounds pass uses `inJustDecodeBounds = true`, so `BitmapFactory.decodeStream` is expected to return null while filling `outWidth`/`outHeight`; that return is ignored, the opened stream is checked, and the URI is reopened for the sampled decode. A null stream, non-positive bounds, null decode, cap overflow or store failure returns false without replacing the previous avatar; valid images are not rejected by the bounds-only null. Identity and lyric rows are created on demand; a row may exist with empty username/bio when only an avatar or lyric line is set. The favorite-line JSON is not a Room table; older archives restore the single pinned columns, while run-8 archives prefer `favoriteLyrics`.
 
 - `data/local/room/LyricsEntity.kt` — Room cached-lyrics entity (song id, lyrics, provider, isInstrumental), serializable for backups.
   - **Purpose:** Room entity caching lyrics per song and carrying it through backup/restore.
@@ -1929,13 +2020,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `data/local/repository/PlaylistRepository.kt` - Device and Room playlists (create, rename, delete, favorites, songs).
   - **Purpose:** Device and Room playlist management.
-  - **Responsibilities:** List device playlists/songs; Room CRUD; favorites playlist logic; bulk delete chunks; transactional create-with-songs and replace-contents for interactive import.
+  - **Responsibilities:** List device playlists/songs; Room CRUD; favorites playlist logic; bulk delete chunks; transactional create-with-songs and replace-contents for interactive import; `RealPlaylistRepository` takes `PlaylistQueueSync` and syncs the Favorites playlist on favorite add/remove.
   - **Inputs:** Playlist ids, PlaylistEntity, Song lists.
   - **Outputs:** Playlists, PlaylistWithSongs, favorite state, transactional import results.
-  - **Dependencies:** PlaylistDao, SsilencceDatabase (`withTransaction`), RealSongRepository, SortedCursorUtil, SongMapper.
+  - **Dependencies:** PlaylistDao, SsilencceDatabase (`withTransaction`), RealSongRepository, SortedCursorUtil, SongMapper, PlaylistQueueSync.
   - **Consumed by:** RealRepository, LibraryViewModel.
-  - **Related files:** PlaylistDao.kt, SongEntity.kt, SongMapper.kt, PlaylistImportNameResolver.kt.
-  - **Notes:** Favorites is a Room playlist named via R.string.favorites_label. `createPlaylistWithSongsIfNameFree` checks the exact name and creates+inserts in one transaction; `replacePlaylistContentsIfEligible` revalidates ID/name/single-match/Favorites and replaces only song rows, preserving metadata. No unique-name index or migration.
+  - **Related files:** PlaylistDao.kt, SongEntity.kt, SongMapper.kt, PlaylistImportNameResolver.kt, PlaylistQueueSync.kt.
+  - **Notes:** Favorites is a Room playlist named via R.string.favorites_label. `createPlaylistWithSongsIfNameFree` checks the exact name and creates+inserts in one transaction; `replacePlaylistContentsIfEligible` revalidates ID/name/single-match/Favorites and replaces only song rows, preserving metadata. `toggleFavorite` reports the add/remove to `PlaylistQueueSync` with `includeFavoritesSource = true`, so queues started from the Favorites playlist and the Favorites smart list stay aligned. No unique-name index or migration.
 
 
 - `data/local/repository/PlaylistImportNameResolver.kt` - Pure exact-name/Keep-both/Rename rules for interactive playlist import.
@@ -1971,15 +2062,25 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** `fromPlayCountToSongs` and `fromHistoryToSongs` filter missing/deleted files read-only and never delete play-count or history rows; `songPlayStats` likewise preserves the screen's all-time aggregate/period-event ordering and 100-row cap while filtering missing files from returned counts. Explicit cleanup remains `Repository.deleteSong`/`deleteSongs` (which call the chunked history/play-count deletes) and `clearPlayCount`/`clearSongHistory`; no read path deletes. The 100-row `PLAY_STATS_LIMIT`/`HISTORY_LIMIT` is still applied before the missing-file filter, so a sparse window can return fewer than 100 and omit valid rows beyond the window; permanent missing-row cleanup is explicit only. The source is implemented; no runtime/feature PASS is claimed. Range overloads use `topSongsBetween`/`topArtistsBetween` with a start-inclusive, end-exclusive event window and the same recorded-artist percentage denominator; automatic CSV uses them without changing `ListeningPeriod`. Artist stats retain recorded-name/aggregate-ID snapshots even when current media is missing. One bound-parameter query resolves optional current artists; ambiguous/exact-case-mismatched results do not supply actions. Percentages use same-query full totals, including denominator-only Flow emissions outside the top 100. Resolution stays off Main and propagates cancellation; all-time retains legacy aggregate counts (ADR-040).
 
 
-- `data/local/repository/SpecialRepository.kt` — Release years and filesystem folders/files with navigation.
+- `data/local/repository/FolderTree.kt` — Immutable per-scan folder index for hierarchical browsing.
+  - **Purpose:** Answer hierarchy levels without rescanning MediaStore on every navigation.
+  - **Responsibilities:** Group library songs by folder (case-insensitive keys, original spelling for display), resolve storage volumes and synthetic roots with music, accept selected library roots (whitelist include paths or an explicit main folder), dedupe them and drop nested selections, use them as hierarchy roots, open a single selected root directly and block navigating above it, build child-folder links, total song/folder counts and date bounds, fill each `FileSystemQuery.totalSongCount` from the precomputed recursive counts so the H3 folder play-all header needs no extra scan, preserve the recursive `totalSongCount`/`subfolderCount` for `folderByPath`, and produce root/level `FileSystemQuery` objects plus breadcrumbs.
+  - **Inputs:** All library songs from `RealSongRepository.songs()`, storage volumes from `StorageUtil.refreshStorageVolumes()`, selected library folders.
+  - **Outputs:** `rootQuery()`, `query(path)`, `flatQuery()`, `folderByPath`, `songsIn`, `isHierarchyRoot`.
+  - **Dependencies:** FileSystemQuery, StorageDevice, Folder, Song.
+  - **Consumed by:** RealSpecialRepository (cached, invalidated per scan).
+  - **Related files:** SpecialRepository.kt, FileSystemQuery.kt, Folder.kt, StorageUtil.kt.
+  - **Notes:** Built and cached behind a Mutex with a generation guard; counts are precomputed so level changes never rescan. Empty tree when the library is empty. Synthetic roots cover library folders outside the known storage-volume list; folders without music anywhere below are omitted. With no selected roots it falls back to the storage-root hierarchy; a volume-root choice counts as untouched. The index groups the already ghost-filtered song query, so its recursive folder counts and `Play all` set exclude ghost subtrees (run 7 A4 correction).
+
+- `data/local/repository/SpecialRepository.kt` — Release years and cached hierarchical folder index.
   - **Purpose:** Release years and filesystem folder browsing.
-  - **Responsibilities:** Group songs by year; build FileSystemQuery trees; folder navigation and searches.
-  - **Inputs:** Years, paths, queries, recursive flag.
+  - **Responsibilities:** Group songs by year; own the `FolderTree` cache (build, reuse, invalidate); resolve the selected library roots (whitelist include paths first, then an explicitly set start directory that is not a volume root) when building the cached folder index; answer `musicFolders`, `musicFilesInPath` and `songsByFolder` from the cached tree; `folderByPath` preserves the recursive `totalSongCount`/`subfolderCount` so the folder-detail H3 count matches its recursive Play set; folder searches still use MediaStore.
+  - **Inputs:** Years, paths, queries, recursive flag; `InclExclDao`/preferences for selected roots.
   - **Outputs:** ReleaseYears, Folders, FileSystemQuery.
-  - **Dependencies:** RealSongRepository, StorageUtil, sortingCollator, SortField, YearSortMode.
+  - **Dependencies:** RealSongRepository, StorageUtil, FolderTree, InclExclDao, Preferences, kotlinx Mutex.
   - **Consumed by:** RealRepository, RealSearchRepository, BasicSearchFilter, FoldersListFragment.
-  - **Related files:** SongRepository.kt, FileSystemQuery.kt, Folder.kt.
-  - **Notes:** musicFilesInPath recurses lazily per subfolder. File and folder names use the `SortField.FileName`/`SortField.Path` collators, so per-tag natural sorting applies to the file browser.
+  - **Related files:** FolderTree.kt, SongRepository.kt, FileSystemQuery.kt, Folder.kt.
+  - **Notes:** `invalidateFolderCache()` drops the index; `LibraryViewModel.forceReload(Folders)` and `reloadAll()` call it once per scan. `musicFilesInPath` ignores the legacy `recursiveSubfolders` flag because the tree already returns exactly one level. File and folder names use the `SortField.FileName`/`SortField.Path` collators, so per-tag natural sorting applies to the file browser.
 
 
 - `data/remote/KtorClient.kt` — Ktor/OkHttp HttpClient with 10 MB cache, cache-control and offline interceptors, JSON negotiation.
@@ -2291,15 +2392,15 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 ### playback/
 
-- `playback/PlaybackService.kt` - MediaLibraryService owning the active local or Cast session player, equalizer, notifications, Bluetooth, widgets, audio focus, per-track resume, sleep timer, crossfade, A-B repeat and bounded session recovery (playback core).
+- `playback/PlaybackService.kt` - MediaLibraryService owning the active local or Cast session player, equalizer, notifications, Bluetooth, widgets, audio focus, per-track resume, sleep timer, crossfade, A-B repeat, bounded session recovery and playback-interruption diagnostics (playback core).
   - **Purpose:** Central service hosting ExoPlayer, MediaLibrarySession, notifications and widget state.
-  - **Responsibilities:** ExoPlayer/MediaSession setup, decoder renderer configuration, library browsing callbacks, custom commands, scrobbling, play counts, widget updates, receivers; AudioFocusController ownership; remembered track-position observer; serialized TrackPositionWriter enqueueing; seek-generation/manual-seek protection; session-recovery autoplay; named-queue switch command; explicit queue re-shuffle command using a fresh seeded order and existing saveState; queue block-move command with repeated single-item moves and stop/current remapping. Headset button mapping runs through HeadsetButtonController: counted single/double/triple/4+, optional one-shot Seek forward, bounded delay and best-effort long-press; headset preference changes reset the callback/count. Publishes the applied global/per-song playback parameters to `CastStreamAudioEffectsState` when Cast is compiled in.
+  - **Responsibilities:** ExoPlayer/MediaSession setup, decoder renderer configuration, library browsing callbacks, custom commands, scrobbling, play counts, widget updates, receivers; AudioFocusController ownership; remembered track-position observer; serialized TrackPositionWriter enqueueing; seek-generation/manual-seek protection; session-recovery autoplay; named-queue switch command; explicit queue re-shuffle command using a fresh seeded order and existing saveState; queue block-move command with repeated single-item moves and stop/current remapping; the active-named invariant for every `onSetMediaItems` entry (AAOS/Auto paths, library roots, external controllers and concrete lists that do not match the active binding are bound to a source-keyed named queue before returning the timeline; `CURRENT_QUEUE` keeps the existing binding; a refused creation throws so the previous timeline stays active); scheduled Play again consumption at the real end of a row. Headset button mapping runs through HeadsetButtonController: counted single/double/triple/4+, optional one-shot Seek forward, bounded delay and best-effort long-press; headset preference changes reset the callback/count. Publishes the applied global/per-song playback parameters to `CastStreamAudioEffectsState` when Cast is compiled in. Refreshes the media notification controller's session media button preferences from `Preferences.notificationSystemButtonLayout` through `SystemMediaButtons` on connection and on every button-preference refresh (favorite state, close replacement, availability and compact selection preserved); Android Auto keeps `AutoMediaButtons`; the native session card uses `Playback.CYCLE_REPEAT` because SystemUI cannot start the Repeat options activity from a session custom action, while the notification provider keeps its `CYCLE_REPEAT`-marked builder button and substitutes a direct activity `MainActivity.ACTION_OPEN_REPEAT_OPTIONS` intent for its repeat action. Records playback-interruption diagnostics (`PlaybackDiagnostics` play/pause/idle/queue-end/focus/noisy/output-disconnect/mute/sleep/error/crossfade/task-removed/teardown/memory/FGS-denial hooks); gates becoming-noisy/Bluetooth/headset disconnects through a verified active-output check; promotes the media notification on screen-off while playback is wanted; tracks playback intent for session recovery and verifies mute-policy decisions. Keeps the foreground only while playback is expected (non-empty timeline; engaged READY/BUFFERING with `playWhenReady`, `playbackIntentActive` with `playWhenReady` or armed transient focus resume, or the bounded timeline-switch hold); revokes stale paused intent on no-op pause/permanent focus loss and clears the timeline-switch hold on real pause/close/stop/no-op revoke/empty timeline/Cast start/teardown.
   - **Inputs:** MediaSession commands, SharedPreferences, MediaStoreObserver, AudioOutputObserver, Bluetooth/headset broadcasts.
   - **Outputs:** PlaybackState for Glance widgets, notifications, custom commands/events, persisted state, scrobbles, focus-ask event.
-  - **Dependencies:** AdvancedForwardingPlayer, EqualizerManager, SleepTimer, AudioOutputObserver, AudioFocusController, TrackPositionDao, TrackPositionWriter, Repository, LibraryProvider, SsilencceRenderersFactory, DecoderRendererConfig, processors. HeadsetButtonController, HeadsetButtonPolicy, HeadsetButtonAction.
+  - **Dependencies:** AdvancedForwardingPlayer, EqualizerManager, SleepTimer, AudioOutputObserver, AudioFocusController, TrackPositionDao, TrackPositionWriter, Repository, LibraryProvider, NamedQueueRepository, QueueSourceStore, PlayAgainStore, SsilencceRenderersFactory, SystemMediaButtons, DecoderRendererConfig, processors. HeadsetButtonController, HeadsetButtonPolicy, HeadsetButtonAction, PlaybackDiagnostics, OutputDeviceCatalog.
   - **Consumed by:** MediaControllerOwner, WidgetExtension, PlaybackTileService, MainActivity (custom events), AndroidManifest service.
-  - **Related files:** Playback.kt, MediaIDs.kt, PersistentStorage.kt, AudioFocusController.kt, TrackPositionDao.kt, TrackPositionWriter.kt, PlaybackTileService.kt, MainModule.kt. HeadsetButtonPolicy.kt, core/model/action/HeadsetButtonAction.kt, util/Preferences.kt, DecoderRendererConfig.kt.
-  - **Notes:** Player runs on dedicated HandlerThread "Ssilencce-ExoPlayer"; foreground service timeout set. ExoPlayer's built-in focus handling is disabled because AudioFocusController owns it. Per-track writes are throttled for tracks ≥10 minutes and serialized through TrackPositionWriter; seek generations reject stale bookmark lookups. Pending Ask consent is request-bound, preserved by repeated play and synchronously cleared by explicit/no-op pause. Restore, saved-queue switch and focus state/consent commands require the app UID at advertisement and dispatch. Session recovery is opt-in via SESSION_RECOVERY and one-shot per process. PersistentStorage finishes its ordered queue snapshot before player release. A named-queue switch awaits a successful outgoing snapshot before binding/replacing the target; failure or an unstable timeline after bounded retries aborts it without mutating the departing binding/timeline (ADR-041, ADR-042, ADR-046, ADR-045). Only HEADSETHOOK and MEDIA_PLAY_PAUSE are counted; dedicated Next/Previous/FF/Rewind fall through to Media3. The headset callback owns its pending Runnable; updateEqualizerSessionState no longer cancels it, while preference changes and onDestroy do. Defaults preserve the legacy 1/2/3 behavior, 4+ off and 300 ms. The re-shuffle handler is app-UID-only, rejects shuffle-off/empty with ERROR_INVALID_STATE, starts the new ImprovedShuffleOrder at the current index and makes PersistentStorage.saveState() its only persistence call; it does not toggle shuffle or touch the timeline/repeat, named item list/order or active binding. The standard saveState path may refresh the active named queue's resume metadata (index/position/repeat/shuffle/updated_at) through PlaybackStateWriter/NamedQueueDao, which is existing ADR-041/045 behavior rather than a re-shuffle-specific snapshot write. The app-UID block-move handler validates parallel from/to arrays, applies repeated `moveMediaItem`, captures current/position/stop, remaps stop and current through the simulated old-to-new order, and persists the final full queue with `saveState(true)`; it does not touch shuffle/repeat or the named-queue binding. Both decoder options are applied with `DecoderRendererConfig.apply(...)` around its `SsilencceRenderersFactory`; renderers are fixed per `ExoPlayer`, so a change takes effect at the next playback-service start. The Cast reader applies the same tempo to the streamed copy because the tap is before Media3's Sonic processor; that publication is gated by `R.bool.enable_cast_playback`.
+  - **Related files:** Playback.kt, MediaIDs.kt, PersistentStorage.kt, AudioFocusController.kt, TrackPositionDao.kt, TrackPositionWriter.kt, PlaybackTileService.kt, MainModule.kt. HeadsetButtonPolicy.kt, core/model/action/HeadsetButtonAction.kt, util/Preferences.kt, DecoderRendererConfig.kt, notification/SystemMediaButtons.kt, SongAppearanceDao.kt, PlayAgainStore.kt, LegacyPlayingQueueMigration.kt, PlaybackDiagnostics.kt, PlaybackDiagnosticsDialog.kt, PlaybackDeathBatteryDialog.kt.
+  - **Notes:** Player runs on dedicated HandlerThread "Ssilencce-ExoPlayer"; foreground service timeout set. ExoPlayer's built-in focus handling is disabled because AudioFocusController owns it. Per-track writes are throttled for tracks ≥10 minutes and serialized through TrackPositionWriter; seek generations reject stale bookmark lookups. Pending Ask consent is request-bound, preserved by repeated play and synchronously cleared by explicit/no-op pause. Restore, saved-queue switch and focus state/consent commands require the app UID at advertisement and dispatch. Session recovery is opt-in via SESSION_RECOVERY and one-shot per process. PersistentStorage finishes its ordered queue snapshot before player release. A named-queue switch awaits a successful outgoing snapshot before binding/replacing the target; failure or an unstable timeline after bounded retries aborts it without mutating the departing binding/timeline (ADR-041, ADR-042, ADR-046, ADR-045). The switch anchors the restored `ImprovedShuffleOrder` at stored row 0 for AllSongs (`setStandardShuffleEnabled(..., firstIndex = 0)`), so the queue display never presents the saved order as if the tapped/restored row had become its first item; with `ShuffleBehavior.BelowCurrent` it seeds `firstIndex` with the mapped restored/tapped `startIndex` instead, because `ImprovedShuffleOrder(keepPrefix = true)` treats that value as the end of the ordered prefix and the setting promises to keep every row up to the current one in stored order. Playback always starts at the requested `startIndex`, the timeline is always `setMediaItems` in stored order, and the outgoing/target snapshots and Play again counters are unchanged. Only HEADSETHOOK and MEDIA_PLAY_PAUSE are counted; dedicated Next/Previous/FF/Rewind fall through to Media3. The headset callback owns its pending Runnable; updateEqualizerSessionState no longer cancels it, while preference changes and onDestroy do. Defaults preserve the legacy 1/2/3 behavior, 4+ off and 300 ms. The re-shuffle handler is app-UID-only, rejects shuffle-off/empty with ERROR_INVALID_STATE, starts the new ImprovedShuffleOrder at the current index and makes PersistentStorage.saveState() its only persistence call; it does not toggle shuffle or touch the timeline/repeat, named item list/order or active binding. The standard saveState path may refresh the active named queue's resume metadata (index/position/repeat/shuffle/updated_at) through PlaybackStateWriter/NamedQueueDao, which is existing ADR-041/045 behavior rather than a re-shuffle-specific snapshot write. The app-UID block-move handler validates parallel from/to arrays, applies repeated `moveMediaItem`, captures current/position/stop, remaps stop and current through the simulated old-to-new order, and persists the final full queue with `saveState(true)`; it does not touch shuffle/repeat or the named-queue binding. Since run-12 fw12e, the block-move command (including special shuffle, which adds `EXTRA_SHUFFLE_STATE`) completes its future only after `persistQueueStateCommand()` finishes `persistStateNowAsync(savePlaylist = true)` on the durable Room+prefs writer (write failures logged; in-memory order kept); `SWITCH_NAMED_QUEUE` saves the outgoing queue first (aborting on failure) and awaits the incoming queue's durable snapshot before reporting success (late write failure logged, in-memory binding kept). Both decoder options are applied with `DecoderRendererConfig.apply(...)` around its `SsilencceRenderersFactory`; renderers are fixed per `ExoPlayer`, so a change takes effect at the next playback-service start. The Cast reader applies the same tempo to the streamed copy because the tap is before Media3's Sonic processor; that publication is gated by `R.bool.enable_cast_playback`. Notification visibility requires interactive app content (`AppVisibility.isAppContentVisible && PowerManager.isInteractive`): `onUpdateNotification` removes instead of posting while interactive app content is visible; when the screen turns off while playback is still wanted, a dynamic screen receiver (`ACTION_SCREEN_ON`/`ACTION_SCREEN_OFF`, registered only while playing/ready) posts and promotes the service, and the card is hidden again when interactive app content returns; the last activity stop posts and promotes the service, returning to the app removes the card, an app left while paused keeps a `pausedNotificationSuppressed` gate until the next play intent, and `onTaskRemoved` keeps active playback but tears down a paused session. `MediaSessionService.Listener` turns a refused foreground promotion into a notification-only update. `SWITCH_NAMED_QUEUE` reconciles both caller extras (`playOnLoad`, `startPlaying`; each defaults true, playback starts only when both are true), queue-end repeat can advance to the next saved queue through `NamedQueueChainPolicy`, and `PlaylistQueueSync` mirrors playlist edits onto the live timeline. The native System card is driven by session media button preferences rather than the provider's notification actions, and SystemUI controls its final placement; whether Android 16 SystemUI preserves the user-interaction context for the `ActivityOptions` opt-in remains pending the native-fix APK's silent QA retest, so no runtime pass is claimed for the native repeat route. Run 7 adds the app-UID `SET_SHUFFLE_STATE` handler (validates the `shuffle_state` extra, applies `setShuffleState`, returns `ERROR_INVALID_STATE` otherwise) and the app-internal `REFRESH_NOTIFICATION` handler used after a per-song background change. Both notification providers receive the `SongAppearanceDao` and the new preference key triggers an appearance rebuild. Run 7b binds every non-`CURRENT_QUEUE` MediaSession setMediaItems request to a source-keyed named queue before returning the resolved timeline, applies Replace/Merge and the current-song preserve rule, protects old-timeline attribution with the expected-switch guard, and surfaces the existing limit error through a Toast for service-originated requests; a refused creation aborts the request. Scheduled Play again counters are consumed once at the real end of the item (AUTO/REPEAT transitions and queue end), the same item is re-seeked/restarted, the replay seek does not bump the interrupted item's skip count, explicit stop/sleep-timer/stop-after/stop-position/load-next flags win, Cast transitions do not consume, and source replace/eviction prunes counters through `PlayAgainStore`. The notification, media-button and widget shuffle icons refresh when the mode swaps between Shuffle and Randomize (both keep `shuffleModeEnabled == true`). Cold media-button starts that arrive while the app content is visible satisfy the platform foreground-start requirement with a deferred secret placeholder (`startForeground` immediately followed by `stopForeground(REMOVE)`) before the visible-UI gate withholds the real media notification; the normal activity-stop path still posts and promotes the real notification. Playback interruption resilience (ADR-089): the player no longer uses Media3's unconditional becoming-noisy handler; the service owns a gated `ACTION_AUDIO_BECOMING_NOISY` receiver and routes `BluetoothA2dp`/ACL/headset callbacks (keeping the `pause_on_disconnect` preferences) through `requestOutputDisconnectCheck`, which waits 300 ms (900 ms for Bluetooth-related events), requires an active/just-left external output, no remaining external output and Bluetooth A2DP not still connected, then pauses and records `OUTPUT_DISCONNECTED` (ignored flaps record `OUTPUT_DISCONNECT_IGNORED`). Both main and crossfade players use `WAKE_MODE_LOCAL`; `updateWakeMode` selects `WAKE_MODE_NETWORK` for http/https items on main transitions/restores while the secondary player applies `CrossfadePlayer.wakeModeFor(nextItem)` before prepare. Mute policy verifies with fresh queries after 450 ms (one confirmation with the screen interactive, two ~1.2 s apart with the screen off) and a blocked play request schedules one recheck. `playbackIntentActive` tracks playback intent from a play request through buffering/seeks/transient focus loss and is cleared by real pauses, no-op pause/permanent-loss revocation, queue end, idle, error or teardown; it feeds `PersistentStorage.playbackIntentActive` and `PlaybackDiagnostics.setSessionActive`; `ensureSessionRecoveryStarted` retries a rejected resume request once when not muted, not pending Ask and not in transient focus loss. Records diagnostics for play/pause causes (UI/notification/external, headset key/device, audio-focus type, becoming-noisy, output disconnect/flap, sleep timer, mute policies, queue/stop-after, crossfade abort, `PlaybackException` error code, `onTaskRemoved`, teardown, memory pressure and `FGS_START_DENIED`); overrides `onTrimMemory`/`onLowMemory`; `refreshSessionSnapshot` updates the session marker on visibility/screen/output changes. `isPlaybackForegroundExpected()` requires a non-empty timeline and returns true only for engaged READY/BUFFERING with `playWhenReady`, `playbackIntentActive` together with `playWhenReady` or armed transient focus resume (`AudioFocusController.isResumeArmedAfterTransientLoss`), or `timelineSwitchForegroundHold`; `isPlaybackActive()` uses the same non-empty timeline and `playWhenReady`/armed-resume condition. `AudioFocusController.onPlaybackIntentRevoked` invokes `revokePlaybackIntentWhilePaused` for explicit no-op pause or permanent focus loss while already paused (ExoPlayer emits no second `onPlayWhenReadyChanged`): it clears the hold and `playbackIntentActive`, logs `PAUSE` with `reason=noop_pause transient_focus=false intent_revoked=true`, calls `PlaybackDiagnostics.setSessionActive(false)`, persists `markNotPlaying()` + `saveState()`, and refreshes the notification so the service follows the same normal Media3 paused demotion as its timeout. The timeline-switch hold (started by NextQueue, saved-queue switch and Cast handback) also clears on `onPlayWhenReadyChanged(false)`, the wrapper pause-intent seam, `pausePlayback`, `pausePlaybackForClose`, `closePlaybackFromNotification`, `stopPlaybackServiceAndNotification`, sleep-timer background quit, terminal empty timelines (`onTimelineChanged` empty, `onEvents` with `mediaItemCount == 0`, `clearMediaItems()`), Cast start (local to remote in `onEvents`), normal READY/IDLE/ENDED/playing/error/switch failure/cancellation and `onDestroy`; Cast handback, NextQueue and saved-queue-switch bridging plus the 15 s runnable remain (the timeout is a safety net only).
 
 
 
@@ -2357,18 +2458,28 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** No Android imports; never enables shuffle implicitly.
 
 
-- `playback/PersistentStorage.kt` - Persists queue, position, tri-state shuffle order, WAS_PLAYING and active named-queue state in Room/SharedPreferences and restores asynchronously; applies the notification artwork policy to restored items.
+  - **Summary:** Persists queue, position, tri-state shuffle order, WAS_PLAYING and active named-queue state in Room/SharedPreferences and restores asynchronously; restores the authoritative active named-queue snapshot first (legacy `QueueEntity` fallback), scopes shuffle state/order by active queue id, clears stale active bindings, and applies the notification artwork policy to restored items.
   - **Purpose:** Restore and save playback state across sessions.
-  - **Responsibilities:** restoreState via QueueDao/Repository, debounced saveState, waitForRestoration/waitForMediaItems, RestorationState machine, occurrence-aware saved-to-restored mapping, shuffle-order remap/validation/fallback, active named-queue item/resume-state updates.
-  - **Inputs:** AdvancedForwardingPlayer state, QueueDao, NamedQueueDao, Repository, "playback_state" SharedPreferences.
+  - **Responsibilities:** restoreState via active named-queue snapshot/legacy QueueDao/Repository, next-main-loop-turn coalesced saveState (no debounce timer/per-frame writes), waitForRestoration/waitForMediaItems, RestorationState machine, queue-scoped shade state/order and stale-binding cleanup, pending-write drain before migration/read, occurrence-aware saved-to-restored mapping, shuffle-order remap/validation/fallback, active named-queue item/resume-state updates, `playbackIntentActive` provider for snapshot `wasPlaying` (falls back to `player.isPlaying`); injects and runs `LegacyPlayingQueueMigration` before `PlaybackStateWriter.awaitPendingWrites()`/queue restoration; restore applies `RepeatPolicy.media3RepeatMode`, performs the one-time marker-guarded initialization/migration from the old `playback_state` REPEAT_MODE and the legacy load-next flag in the main preferences, then restores the pair.
+  - **Inputs:** AdvancedForwardingPlayer state, QueueDao, NamedQueueDao, Repository, `LegacyPlayingQueueMigration`, "playback_state" SharedPreferences.
   - **Outputs:** MediaItemsWithStartPosition + ShuffleOrder; QueueEntity rows, named-queue rows and prefs.
   - **Dependencies:** QueueDao, NamedQueueDao, PlaybackStateWriter, Repository, AdvancedForwardingPlayer, SerializedOrder, CoroutineScope.
   - **Consumed by:** PlaybackService, playback resumption flow.
   - **Related files:** ImprovedShuffleOrder.kt, QueueEntity.kt, NamedQueueDao.kt, Repository.kt.
-  - **Notes:** 500 ms debounce; skips saves while Restoring. Playlist intent survives cancellation: pause enqueues it immediately, and finish captures a final full snapshot before service-scope cancellation. All snapshots are captured on Main and written FIFO through PlaybackStateWriter; restoration awaits earlier writes. Occurrence-aware remapping preserves repeated ids and surviving shuffle positions; missing-current-item fallback resets position to 0. Invalid non-empty shuffle payloads are cleared and disable shuffle without emptying the restored queue; valid empty order preserves the setting. Named playlist saves atomically replace items and resume state; ordinary saves update resume metadata only. Binding/expected-media guards prevent old-timeline attribution; a committed-target marker keeps immediate post-switch edits attributed while pre-commit departing timelines stay excluded (ADR-012, ADR-041, ADR-045, ADR-046).
+  - **Notes:** No debounce timer: saveState coalesces all player changes produced in one main-loop turn into one immediate snapshot; skips saves while Restoring. Writes Room+prefs through PlaybackStateWriter on IO; restore drains pending writes before legacy migration and reads the active named-queue rows/resume/repeat first; `queue_id` scopes `shuffle_state`/`shuffle_order` so another queue's order is never applied; stale active bindings are cleared and legacy `QueueEntity`/global prefs are fallback only. Explicit queue commands await the writer (ADR-088). The legacy per-queue repeat field is still written for backup compatibility but named-queue switching no longer restores it over the global two-axis pair. Playlist intent survives cancellation: pause enqueues it immediately, and finish captures a final full snapshot before service-scope cancellation. All snapshots are captured on Main and written FIFO through PlaybackStateWriter; restoration awaits earlier writes. Occurrence-aware remapping preserves repeated ids and surviving shuffle positions; missing-current-item fallback resets position to 0. Invalid non-empty shuffle payloads are cleared and disable shuffle without emptying the restored queue; valid empty order preserves the setting. Named playlist saves atomically replace items and resume state; ordinary saves update resume metadata only. Binding/expected-media guards prevent old-timeline attribution; a committed-target marker keeps immediate post-switch edits attributed while pre-commit departing timelines stay excluded (ADR-012, ADR-041, ADR-045, ADR-046, ADR-076). `playbackIntentActive` supplies `wasPlaying` so session recovery persists playback intent rather than `isPlaying` (ADR-089). `PREFERENCE_NAME` is exposed for the migration Koin binding.
 
 
-- `playback/Playback.kt` - Constants for custom MediaSession commands/events (shuffle/toggle/re-shuffle, seek forward/back, queue block move, queue-item jump, repeat, favorite, playback restore, audio-focus ask/confirm/cancel, named-queue switch, stop position, A-B repeat, per-song params, ghost search).
+- `playback/LegacyPlayingQueueMigration.kt` — One-shot, idempotent migration of the pre-unification `QueueEntity` playing queue into a named queue.
+  - **Purpose:** Bind an existing playing queue to the unified named-queue model without a Room schema change.
+  - **Responsibilities:** Skip when `legacy_playing_queue_migrated` is set or the active binding resolves; match an existing named queue by exact ordered media ids and apply the legacy resume index/position; otherwise create `Recovered queue`; commit the binding and marker together; serialize concurrent callers with a `Mutex`.
+  - **Inputs:** `QueueDao`, `NamedQueueDao`, app `SharedPreferences`, `playback_state` `SharedPreferences`, localized recovered name.
+  - **Outputs:** Active `active_named_queue_id`, `legacy_playing_queue_migrated`, optional new named queue + items.
+  - **Dependencies:** QueueDao, NamedQueueDao, QueueNamePolicy, PersistentStorage playback-state keys, kotlinx.coroutines Mutex.
+  - **Consumed by:** `App.onCreate`, `PersistentStorage.restoreState`.
+  - **Related files:** `PersistentStorage.kt`, `MainModule.kt`, `App.kt`.
+  - **Notes:** A repeat run is a no-op and also rebinds an exact existing match, so it stays idempotent. Lint opt-in annotations do not change responsibilities.
+
+- `playback/Playback.kt` - Constants for custom MediaSession commands/events (shuffle/toggle/re-shuffle/set-state, seek forward/back, queue block move, queue-item jump, repeat cycle/open options, favorite, playback restore, audio-focus ask/confirm/cancel, named-queue switch, stop position, A-B repeat, per-song params, notification refresh, ghost search).
   - **Purpose:** Single source of custom command/event names.
   - **Responsibilities:** Defines playback/session custom commands and event constants, including audio-focus and named-queue flow.
   - **Inputs:** —.
@@ -2376,7 +2487,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** None.
   - **Consumed by:** PlaybackService, PlayerViewModel, MainActivity, QueueScreen.
   - **Related files:** PlaybackService.kt, PlayerViewModel.kt, MainActivity.kt.
-  - **Notes:** Includes SET_UNSHUFFLED_ORDER, SET_STOP_POSITION, SWITCH_NAMED_QUEUE, RESHUFFLE_QUEUE, MOVE_QUEUE_BLOCK (+ from/to extras) and token-bound CONFIRM/CANCEL/GET_AUDIO_FOCUS_STATE. Restore, named-queue switch, re-shuffle, block move and focus state/consent are advertised and dispatched only to the app UID (ADR-045).
+  - **Notes:** Includes SET_UNSHUFFLED_ORDER, SET_STOP_POSITION, SWITCH_NAMED_QUEUE, RESHUFFLE_QUEUE, MOVE_QUEUE_BLOCK (+ from/to extras) and token-bound CONFIRM/CANCEL/GET_AUDIO_FOCUS_STATE. Restore, named-queue switch, re-shuffle, block move and focus state/consent are advertised and dispatched only to the app UID (ADR-045). `SET_SHUFFLE_STATE` carries `shuffle_state` and is validated by the service. `REFRESH_NOTIFICATION` is an app-internal command used after a per-song appearance change. `CYCLE_REPEAT` is the quick-cycle command used by the native System-card session action and provider notification actions. The native-card command is the only repeat session command; the repeat modal remains reachable from the notification's repeat action through the direct `MainActivity.ACTION_OPEN_REPEAT_OPTIONS` activity intent (the notification body is the regular app launch).
 
 
 - `playback/PlaybackExtension.kt` — Extensions for MediaSession/Player/MediaItem: queue extraction, MediaItem↔Song conversion, extras.
@@ -2469,10 +2580,10 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `playback/library/LibraryProvider.kt` — Resolves MediaItems for playback (including AAOS paths, folders, composers, current queue and search results) via the repository.
   - **Purpose:** Bridge repository data into MediaLibrary browsing/playback.
-  - **Responsibilities:** getMediaItemsForPlayback, getMediaItemsForAAOSPlayback, getChildren/getItem/search; folder flat/hierarchical listings; composer and current-queue resolution; always-available Auto roots.
-  - **Inputs:** MediaItem lists, mediaId paths, search query, current queue snapshot, Repository.
+  - **Responsibilities:** getMediaItemsForPlayback, getMediaItemsForAAOSPlayback, getChildren/getItem/search; folder flat/hierarchical listings; composer and current-queue resolution; always-available Auto roots; the Auto folder root maps songs stored at a directly-opened selected root as playable items instead of broken folder entries; the `CURRENT_QUEUE` root title is the active named queue name and falls back to `queue_label`.
+  - **Inputs:** MediaItem lists, mediaId paths, search query, current queue snapshot, Repository, SharedPreferences, NamedQueueRepository.
   - **Outputs:** Resolved/playable MediaItems, browsable children, searchResult.
-  - **Dependencies:** Repository, MediaIDs, MediaPathCodec, CoverProvider URIs, Preferences.
+  - **Dependencies:** Repository, MediaIDs, MediaPathCodec, CoverProvider URIs, Preferences, SharedPreferences, NamedQueueRepository.
   - **Consumed by:** PlaybackService.
   - **Related files:** MediaIDs.kt, MediaPathCodec.kt, PlaybackService.kt.
   - **Notes:** AAOS paths handle Android Auto controllers; internal SEARCH prefix. Folder ids embed URL-safe Base64 paths; composers require API 30+.
@@ -2554,38 +2665,38 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Same MainModule-injected processor instances app-wide; the Cast processors are present only when the flavor enables Cast. The factory is wrapped by `DecoderRendererConfig.apply(...)` before being passed to `ExoPlayer.Builder`.
 
 
-- `playback/shuffle/ShuffleManager.kt` — Implements smart/weighted shuffle modes (pure random, most played, favorites, forgotten, recent, combined, by-group) plus album-artist/composer most-played strategies.
-  - **Purpose:** Generate smart shuffle orders from play stats.
-  - **Responsibilities:** Weighted shuffle modes via ln weights, combined scoring, expandSongsBatch enrichment, shuffleByProvider group modes using the entity's configured within-group order through ShuffleGroupSortPolicy, and album-artist/composer most-played weighting through ShuffleGroupKeyPolicy.
-  - **Inputs:** List<Song>, SpecialShuffleMode, providers, GroupShuffleMode, ShuffleGroupEntity, Repository stats.
-  - **Outputs:** Shuffled List<Song>.
+- `playback/shuffle/ShuffleManager.kt` — Implements smart/weighted shuffle modes (pure random, most played, favorites, forgotten, recent, combined, by-group) plus album-artist/composer most-played strategies and in-place active-queue ordering.
+  - **Purpose:** Generate smart shuffle orders from play stats and permutations of the current queue.
+  - **Responsibilities:** Weighted shuffle modes via ln weights, combined scoring, expandSongsBatch enrichment, shuffleByProvider group modes using the entity's configured within-group order through ShuffleGroupSortPolicy, album-artist/composer most-played weighting through ShuffleGroupKeyPolicy, and `orderActiveQueue` (current index first, remaining indices ranked by the selected mode, no entries added or dropped). `applySmartShuffle` is the list-returning wrapper over the same index ranking.
+  - **Inputs:** List<Song>, SpecialShuffleMode, current queue index, providers, GroupShuffleMode, ShuffleGroupEntity, Repository stats.
+  - **Outputs:** Shuffled List<Song> and active-queue index permutations.
   - **Dependencies:** Repository, ExpandedSong, ShuffleGroupKeyPolicy, ShuffleGroupSortPolicy, SpecialShuffleMode, GroupShuffleMode, ShuffleGroupEntity, SongProvider.
   - **Consumed by:** PlayerViewModel.
   - **Related files:** PlayerViewModel.kt, core model shuffle modes.
-  - **Notes:** Scores ln(r)/weight sorted descending; falls back to shuffled on failure. Album-artist/composer weights use ln(summed group play count + 1) with the same 1.0 base weight as the existing artist/album modes. ByGroup sorts each group with the user-selected key/direction; BySong/FullRandom keep their existing per-song random order.
+  - **Notes:** Scores ln(r)/weight sorted descending; falls back to shuffled on failure. Album-artist/composer weights use ln(summed group play count + 1) with the same 1.0 base weight as the existing artist/album modes. ByGroup sorts each group with the user-selected key/direction; BySong/FullRandom keep their existing per-song random order. `orderActiveQueue` keeps the currently playing index first and never changes the list size, so duplicates and unresolved timeline rows keep their positions.
 
 ### coil/
 
 - `coil/CoilBitmapLoader.kt` — Media3 BitmapLoader backed by Coil's SingletonImageLoader for notification bitmaps.
   - **Purpose:** Decode Media3 notification artwork into bitmaps.
-  - **Responsibilities:** Checks bitmap mime types, decodes bytes, loads Uris asynchronously via ListenableFuture.
+  - **Responsibilities:** Checks bitmap mime types, decodes bytes, loads Uris asynchronously via ListenableFuture; explicit `Size(1024, 1024)`, `Precision.EXACT`, `Scale.FIT`, `allowHardware(false)`, `allowRgb565(false)`, `bitmapConfig(ARGB_8888)`, `crossfade(false)`, memory cache disabled; 512 px ARGB placeholder when Disable album art is on.
   - **Inputs:** ByteArray, Uri, mimeType.
   - **Outputs:** ListenableFuture<Bitmap> through CallbackToFutureAdapter.
   - **Dependencies:** Media3 BitmapLoader, coil3 SingletonImageLoader, CachePolicy, ContextCompat.
   - **Consumed by:** PlaybackService, wrapped in media3 CacheBitmapLoader.
   - **Related files:** PlaybackService.kt, App.kt (newImageLoader).
-  - **Notes:** 1024 px max, memory cache disabled, request disposed on cancellation.
+  - **Notes:** Run-12 fw12d pins an explicit 1024 px software ARGB_8888 request instead of Coil defaults; memory cache disabled, request disposed on cancellation.
 
 
 - `coil/CoilExtension.kt` — Coil extensions and default placeholder drawables for loading song/album/artist/playlist images.
   - **Purpose:** Simplify legacy ImageView image loading with typed helpers.
-  - **Responsibilities:** Defines default drawable constants, placeholder/error builder, per-entity load functions.
+  - **Responsibilities:** Defines default drawable constants, placeholder/error builder, per-entity load functions; every `ImageView.songImage/albumImage/artistImage/playlistImage` helper defaults to `size(ViewSizeResolver(this))` so legacy requests decode at the laid-out pixel size instead of Coil's `Size.ORIGINAL` (callers can override `size()` afterwards).
   - **Inputs:** Song, Album, Artist, PlaylistWithSongs, ImageView.
   - **Outputs:** Coil ImageRequest enqueued on ImageView.
   - **Dependencies:** coil3 load, R.drawable resources, getPlaceholderDrawable.
   - **Consumed by:** MiniPlayerFragment, AlbumDetailFragment, ArtistDetailFragment, PlaylistAdapter, SearchAdapter.
   - **Related files:** ui/component/views getPlaceholderDrawable, MapperStore.
-  - **Notes:** Placeholder doubles as error drawable.
+  - **Notes:** Placeholder doubles as error drawable. Run-12 fw12d adds the ViewSizeResolver default (was `Size.ORIGINAL`, which decoded full-original bitmaps and shared the default key across sizes).
 
 
 - `coil/CoverProvider.kt` — Exported, read-only cover-art endpoint used by Android Auto/AAOS and in-app artwork consumers.
@@ -2596,29 +2707,29 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** Repository, SingletonImageLoader, Koin/GlobalContext, UriMatcher, BitmapFactory, CoverArtTokens.
   - **Consumed by:** LibraryProvider, Song.kt, CastMediaItemConverter, NotificationArtworkPolicy, MiniPlayerViewModel, ArtworkStore, PreferencesScreenFragment.
   - **Related files:** LibraryProvider.kt, CoverArtTokens.kt, Song.kt, model/AutoGeneratedImage.kt.
-  - **Notes:** 7-day cache expiry; default 1024 px, `?size=` quantized to 128/256/512/1024; Auto MediaItems use 512. Numeric routes keep `1_123.jpg`/`2_456.jpg`; album-artist/composer routes use `4_<SHA-256(token)>.jpg`/`7_<SHA-256(token)>.jpg` plus `_<size>` and `_g<ghost-set-hash>` suffixes when applicable. The raw `album_artist/<name>` route is not registered. `containedCacheFile` canonicalizes `covers` and requires parent equality. While Ghost mode is active, entity visibility is resolved before cache reads and the cache generation is keyed by the ghost folder set. Disable album art returns the bundled fallback before cache/DB/Coil. A write-triggered, hourly-throttled pruner removes entries older than 7 days and keeps the cache under a 128 MB cap. Koin-not-ready calls return null instead of crashing during app startup. The exported provider has no read permission by design (Auto/AAOS clients must read it) and `grantUriPermissions="false"`; it exposes image bytes only. Source-level hardening only; no runtime security PASS.
+  - **Notes:** 7-day cache expiry; default 1024 px, `?size=` quantized to 128/256/512/1024; Auto MediaItems use 512. Run-12 fw12d adds a `.q2.` cache schema version (`1_123.q2.jpg`/`2_456.q2.jpg`, old-format files ignored and deleted during pruning) and decodes through `crispCoverArtwork()` with `Precision.EXACT`/`Scale.FIT`; max cached dimension stays 1024. Album-artist/composer routes use `4_<SHA-256(token)>.q2.jpg`/`7_<SHA-256(token)>.q2.jpg` plus `_<size>` and `_g<generation>` suffixes when applicable. The raw `album_artist/<name>` route is not registered. `containedCacheFile` canonicalizes `covers` and requires parent equality. While Ghost mode is active, entity visibility is resolved before cache reads and the disk-cache ghost suffix comes from the shared `ghostArtworkCacheGeneration()` helper (`CoverArtworkRequests.kt`: enabled bit + sorted hidden folder paths, `g` + 12-hex SHA-256 prefix), matching explicit cover memory-cache identities. Disable album art returns the bundled fallback before cache/DB/Coil. The Favorites playlist is servable even with no songs so external clients get its built-in cover. A write-triggered, hourly-throttled pruner removes entries older than 7 days and keeps the cache under a 128 MB cap. Koin-not-ready calls return null instead of crashing during app startup. The exported provider has no read permission by design (Auto/AAOS clients must read it) and `grantUriPermissions="false"`; it exposes image bytes only. Source-level hardening only; no runtime security PASS.
 
 
 - `coil/CustomArtistImageManager.kt` — Saves chosen artist images to file, registers in SharedPreferences and notifies MediaStore.
-  - **Purpose:** Persist user-chosen custom artist images.
-  - **Responsibilities:** Checks, gets, sets, removes custom files; tracks flags/signatures in SharedPreferences.
-  - **Inputs:** Artist, ArtistImage, Uri.
-  - **Outputs:** Boolean success, File path, signature string.
-  - **Dependencies:** SingletonImageLoader, FileUtil, SharedPreferences, MediaStore Artists.
-  - **Consumed by:** ArtistImageFetcher, ArtistImageKeyer, TagEditorViewModel.
-  - **Related files:** ArtistTagEditorActivity, MainModule, FileUtil.
-  - **Notes:** 2048 px JPEG, notifies Artists.EXTERNAL_CONTENT_URI on changes.
+  - **Purpose:** Persist user-chosen custom artist images and propagate set/reset/restore changes across artist surfaces.
+  - **Responsibilities:** Checks/gets/sets/removes custom files for `(artistId, artistName)`, `Artist` and `ArtistImage`; resolves an existing image by exact `#<id>#<name>.jpeg` flag first, then by a lazily built, preference-listener-invalidated index of normalized sanitized display-name suffixes (whitespace-collapsed, trimmed, lowercase base name re-appended with `.jpeg`) so split synthetic IDs, album artists and case/whitespace variants share one image; `displaySuffixKey` and `fileNameSuffixKey` normalize the same base (`fileNameSuffixKey` strips a trailing `.jpeg` case-insensitively from the raw suffix after `#<id>#` before whitespace/trim/lowercase and re-appends `.jpeg`) so legacy names with leading/trailing/internal whitespace or case variants match without renaming files; `matchingFileNames` removes duplicates on set/reset; keeps existing file naming and prefs (`custom_artist_images`, `artist_signatures`); canonical-name signatures bumped monotonically (legacy raw-name signature read fallback); emits `changes` SharedFlow and monotonic `revision`, notifies `Artists.EXTERNAL_CONTENT_URI`; `onArtistImagesRestored()` bumps signatures for known images/signature keys, invalidates the index, notifies and emits a change.
+  - **Inputs:** Artist, ArtistImage, artist id/name, Uri, archive restore hook.
+  - **Outputs:** Boolean success, File path, signature string, `changes` flow/revision.
+  - **Dependencies:** SingletonImageLoader, FileUtil, SharedPreferences, MediaStore Artists, coroutines SharedFlow.
+  - **Consumed by:** ArtistImageFetcher, ArtistImageKeyer, AbsMainActivityFragment, ArtistImageMenu, TagEditorViewModel, BackupHelper.
+  - **Related files:** `ui/component/menu/ArtistImageMenu.kt`, `ui/component/base/AbsMainActivityFragment.kt`, `util/BackupHelper.kt`, MainModule, FileUtil.
+  - **Notes:** 2048 px JPEG written on IO; signature keyed by canonical `.jpeg` suffix; set/reset bumps signature and emits change; restore bumps all known signatures; notifies Artists.EXTERNAL_CONTENT_URI on changes.
 
 
 - `coil/CustomPlaylistImageManager.kt` — Creates/deletes custom playlist covers (reduced JPGs in the app files dir).
   - **Purpose:** Manage custom playlist cover image files.
-  - **Responsibilities:** Decodes picked Uri via Coil, writes reduced 1080 px JPEG, deletes files.
+  - **Responsibilities:** Decodes picked Uri via Coil, writes a 1024 px `Scale.FILL` square JPEG, deletes files.
   - **Inputs:** selectedUri String, imageUri.
   - **Outputs:** New file Uri or null, deletion Boolean.
   - **Dependencies:** SingletonImageLoader, FileUtil, toJPG extension.
   - **Consumed by:** LibraryViewModel, MainModule.
   - **Related files:** LibraryViewModel.kt, FileUtil.kt.
-  - **Notes:** Filename from System.currentTimeMillis, memory cache disabled.
+  - **Notes:** Filename from System.currentTimeMillis, memory cache disabled. Covers use a 1024 px fill scale instead of the former 1080 px letterboxed image.
 
 
 - `coil/fetcher/ArtistImageFetcher.kt` — Coil fetcher resolving artist images from custom files, Deezer or MediaStore art.
@@ -2629,23 +2740,23 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** CustomArtistImageManager, Repository.deezerArtist, ContentResolver, ImageLoader components.
   - **Consumed by:** App.kt ImageLoader components.
   - **Related files:** ArtistImageKeyer, ArtistMapper, Repository.
-  - **Notes:** Max 20 results, skips unknown names when network disabled.
+  - **Notes:** Max 20 results, skips unknown names when network disabled. Run-12 fw12d resolves the custom image through `CustomArtistImageManager.hasCustomImage`/`getCustomImageFile`, which now matches the normalized display name across surface IDs and variations.
 
 
 - `coil/fetcher/AudioCoverFetcher.kt` — Coil fetcher loading embedded/folder art (via TagLib) or MediaStore, falling back to Deezer.
   - **Purpose:** Fetch song/album cover artwork.
-  - **Responsibilities:** Reads folder art/TagLib front cover or MediaStore album art, falls back to Deezer album/track.
+  - **Responsibilities:** Compute the requested pixel side (ORIGINAL/undefined requests treated as large); for requests `>= HIGH_RES_COVER_REQUEST_PX` (256 px) read the full embedded APIC (TagLib front cover) or the configured folder cover when `use_folder_art` is enabled, using MediaStore `audio/albumart` only as a fallback when MediaStore covers are not ignored; small list thumbnails keep the fast MediaStore path (or folder/embedded when ignore-MediaStore is on). Falls back to Deezer album/track with `ImageSize.LARGE` for large requests (including ORIGINAL) even if the preferred image size preference is smaller; each local source is attempted in isolation so a failing folder/embedded/MediaStore read falls through to the next source and the online lookup.
   - **Inputs:** AudioCover, Options, preferred image size.
   - **Outputs:** SourceFetchResult or null.
-  - **Dependencies:** TagLib, AudioCoverUtils, Repository.deezerAlbum/deezerTrack, asAlbumCoverUri.
+  - **Dependencies:** TagLib, AudioCoverUtils, Repository.deezerAlbum/deezerTrack, asAlbumCoverUri, `HIGH_RES_COVER_REQUEST_PX`.
   - **Consumed by:** App.kt ImageLoader components.
-  - **Related files:** AudioCoverKeyer, SongMapper, AlbumMapper, AudioCoverUtils.
-  - **Notes:** Deezer only when network enabled and artist known.
+  - **Related files:** AudioCoverKeyer, SongMapper, AlbumMapper, AudioCoverUtils, `coil/CoverArtworkRequests.kt`, `data/remote/deezer/model/DeezerAlbum.kt`, `DeezerTrack.kt`.
+  - **Notes:** Deezer only when network enabled and artist known. Local source exceptions are logged per source; the request fails only when no source returns artwork. This isolation lets artwork that appears later load on a retry instead of pinning the whole request as an error (run 7). Large requests get `cover_xl` (1000 px) when the API returns it (run-12 fw3; threshold now 256 px per fw12d). Run-12 fw12d fixes full-screen covers being served MediaStore's downscaled album-art thumbnail under the default `ignore_media_store=false` (measured 280x280 thumbnail from a 1400x1400 embedded APIC).
 
 
 - `coil/fetcher/AutoGeneratedImageFetcher.kt` — Coil fetcher generating genre/year images by combining album covers.
   - **Purpose:** Produce mosaic images for genres and years.
-  - **Responsibilities:** Loads songs by genre/year via Repository, delegates mosaic construction.
+  - **Responsibilities:** Loads songs by genre/year via Repository, generates the mosaic at the requested pixel size and reports `isSampled = true`.
   - **Inputs:** AutoGeneratedImage, Options.
   - **Outputs:** ImageFetchResult or null.
   - **Dependencies:** Repository.songsByGenre, Repository.songsByYear, AutoGeneratedImageUtil.
@@ -2654,15 +2765,15 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Returns null for id -1; dataSource DISK.
 
 
-- `coil/fetcher/PlaylistImageFetcher.kt` — Coil fetcher loading the custom playlist cover or an auto-generated mosaic.
+- `coil/fetcher/PlaylistImageFetcher.kt` — Coil fetcher loading the custom playlist cover, the built-in Favorites cover or an auto-generated mosaic.
   - **Purpose:** Fetch playlist cover image.
-  - **Responsibilities:** Loads custom cover via nested Coil request, falls back to auto-generated mosaic.
+  - **Responsibilities:** Loads custom covers at the view's pixel size via a nested Coil request, renders the built-in Favorites cover when no custom cover exists, falls back to the mosaic/default cover, and reports `isSampled = true`.
   - **Inputs:** PlaylistImage, Size.
   - **Outputs:** ImageFetchResult or null.
-  - **Dependencies:** SingletonImageLoader, AutoGeneratedImageUtil, PlaylistEntity.customCoverUri.
+  - **Dependencies:** SingletonImageLoader, AutoGeneratedImageUtil, PlaylistEntity.customCoverUri, `playlist_cover_favorites`.
   - **Consumed by:** App.kt ImageLoader components.
   - **Related files:** PlaylistImageKeyer, PlaylistMapper, AutoGeneratedImageUtil.
-  - **Notes:** Returns null for PlaylistEntity.Empty; custom cover failure falls back.
+  - **Notes:** Returns null for PlaylistEntity.Empty; custom cover failure falls back. The Favorites playlist keeps its built-in cover until a custom image is set.
 
 
 - `coil/model/ArtistImage.kt` — Request data model (id, coverUri, name) for artist images.
@@ -2717,7 +2828,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** CustomArtistImageManager (ArtistImageKeyer).
   - **Consumed by:** App.kt ImageLoader components registration.
   - **Related files:** MapperStore.kt, App.kt.
-  - **Notes:** Artist key includes signature; playlist key includes song count.
+  - **Notes:** Artist key includes signature; playlist key includes song count. Run-12 fw12d `ArtistImageKeyer` uses `hasCustomImage` plus the canonical-name signature (`CustomArtistImageManager.getSignature`, legacy raw-name fallback) and disable-album-art so set/reset/restore invalidates memory and disk keys.
 
 
 - `coil/store/MapperStore.kt` — Coil Mapper implementations converting Song/Album/Artist/Playlist/Genre/Year/FileSystemItem to image models.
@@ -2744,36 +2855,47 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `coil/util/AutoGeneratedImageUtil.kt` — Builds a mosaic bitmap from the album covers of a song list.
   - **Purpose:** Produce auto-generated cover images for playlists/genres/years.
-  - **Responsibilities:** Loads up to 9 distinct album covers, joins via MergedImageUtils, wraps as Image.
-  - **Inputs:** Context, List<Song>.
+  - **Responsibilities:** Loads up to 9 distinct album covers, requests album tiles at the drawn tile size, joins via MergedImageUtils at the requested pixel size, includes tile size/target in the nested cache keys, and wraps the result as an Image.
+  - **Inputs:** Context, List<Song>, requested pixel size.
   - **Outputs:** Coil Image or null.
   - **Dependencies:** SingletonImageLoader, asAlbumCoverUri, RoundedCornersTransformation, MergedImageUtils.
   - **Consumed by:** AutoGeneratedImageFetcher, PlaylistImageFetcher.
-  - **Related files:** MergedImageUtils.kt, fetcher/ classes.
+  - **Related files:** MergedImageUtils.kt, CoilSizeExt.kt, fetcher/ classes.
   - **Notes:** Single song yields plain cover; memory key playlist-preview.
 
 
-- `coil/util/MergedImageUtils.kt` — Disposes and merges up to 9 cover bitmaps into a rotated 1600 px collage.
-  - **Purpose:** Merge album cover bitmaps into a decorative collage.
-  - **Responsibilities:** Arranges duplicates for 1-8 covers, draws 3x3 grid, rotates 9 degrees, crops.
-  - **Inputs:** List<Bitmap> up to 9 items.
-  - **Outputs:** Single cropped 1600 px Bitmap.
+- `coil/util/CoilSizeExt.kt` — Coil request size helper.
+  - **Purpose:** Generate and load covers at the view's real pixel size.
+  - **Responsibilities:** `Size.requestedPixels()`: largest pixel side of a Coil request, fallback 1024 and clamped 72–4096; cover fetchers cap generated covers at 1024.
+  - **Inputs:** Coil `Size`.
+  - **Outputs:** Requested pixel side.
+  - **Dependencies:** coil3 Size.
+  - **Consumed by:** PlaylistImageFetcher, AutoGeneratedImageFetcher.
+  - **Related files:** PlaylistImageFetcher.kt, AutoGeneratedImageUtil.kt, MergedImageUtils.kt.
+  - **Notes:** Keeps a list thumbnail tiny and lets the detail header build a full-size mosaic; generated covers above 1024 px reuse the capped image.
+
+
+- `coil/util/MergedImageUtils.kt` — Size-aware merger for up to 9 cover bitmaps.
+  - **Purpose:** Merge album cover bitmaps into a decorative collage at the requested size.
+  - **Responsibilities:** Arranges duplicates for 1-8 covers, derives the working canvas from the target, uses proportional tile offsets/corner radius, draws the rotated 3x3 grid directly into the final square (no rotated bounding-box allocation) and avoids recycling a source bitmap when no scaling is needed.
+  - **Inputs:** List<Bitmap> up to 9 items, target size.
+  - **Outputs:** Single cropped target-size Bitmap.
   - **Dependencies:** android.graphics Bitmap/Canvas/Matrix, core-ktx createBitmap/scale.
   - **Consumed by:** AutoGeneratedImageUtil.
-  - **Related files:** AutoGeneratedImageUtil.kt.
-  - **Notes:** Recycles intermediate bitmaps; internal object.
+  - **Related files:** AutoGeneratedImageUtil.kt, CoilSizeExt.kt.
+  - **Notes:** The old fixed 1600 px canvas is gone; memory follows the requested size up to the 1024 px cap. Internal object.
 
 ### util/ and extensions/
 
-- `util/BackupHelper.kt` - Creates/restores ZIP backups with settings, playlists, favorites, play counts, named queues, per-file positions, per-song playback params, lyrics, song notes and custom artist images; returns strict creation results, preserves empty playlist snapshots and drives restore accounting.
-  - **Purpose:** ZIP backup and restore of app data (settings, playlists, favorites, play counts, named queues, per-file resume positions, lyrics, artist images).
-  - **Responsibilities:** Zip non-favorites playlist M3Us (including a valid `#EXTM3U` entry for legitimate empty playlists), a dedicated favorites M3U, settings XML, lyrics JSON (`LyricsEntity` list), custom artist images, play-count JSON, named-queue JSON and track-position JSON; exclude favorites from the generic playlist set; propagate unexpected playlist write failures; restore each entry type selected via `BackupContent`; enforce entry/size limits while streaming; expose `createBackupFile`/`BackupCreationResult` for the scheduled worker and the manual share flow; retain the legacy `createBackup` toast wrapper without a current caller; drive `RestoreSummary`/`RestoreOutcome`; clean cached playlist/favorites dirs. Playlist restore uses a separate non-interactive merge-into-existing policy: an exact-name existing playlist receives the backup's resolvable songs without the device-import conflict dialog or suffix/Replace/Rename choices. Favorites restore merges missing songs into the current localized Favorites playlist and does not duplicate existing entries. Play counts merge by max play/skip/time values. Named queues preserve or replace ids, enforce the 100-queue cap and resolve name collisions. Per-file positions keep the newer `updated_at`. Settings restore parses the untrusted XML into a typed map before mutation, rejects DTD/unknown/trailing content, and applies a whole-map clear/put/commit through the app's cached default `SharedPreferences` so the live singleton cannot write stale values back. A successful settings import returns `true` to trigger Settings UI recreation.
-  - **Inputs:** Context, backup Uri, `BackupContent` selection, injected `Repository`, `LyricsDao`, `PlayCountDao`, `TrackPositionDao` and `NamedQueueDao`.
-  - **Outputs:** `.bmgbak` ZIP via `ZipOutputStream`; restored playlists, favorites, play counts, queues, positions, prefs, lyrics, images; `BackupCreationResult`; legacy toast messages; restore summary.
-  - **Dependencies:** Repository, LyricsDao, PlayCountDao, TrackPositionDao, NamedQueueDao, BackupArchivePolicy, BackupEntryModels, M3UWriter, M3UConstants, PlaylistExportFormat, FileUtil, RestoreSummary, kotlinx Json, `zipOutputStream` extension, KoinComponent.
+- `util/BackupHelper.kt` - Creates/restores ZIP backups with settings, the local profile (row, optional photo and UI customization preset), playlists, favorites, play counts, named queues, per-file positions, per-song playback params, per-song Now Playing background colors, lyrics, lyrics translations, song notes, optional song videos and custom artist images; returns strict creation results, preserves empty playlist snapshots and drives restore accounting.
+  - **Purpose:** ZIP backup and restore of app data (settings, local profile row plus optional avatar/UI preset, playlists, favorites, play counts, named queues, per-file resume positions, per-song playback params and Now Playing colors, lyrics, lyrics translations, notes, optional song videos and artist images).
+  - **Responsibilities:** Zip non-favorites playlist M3Us (including a valid `#EXTM3U` entry for legitimate empty playlists), a dedicated favorites M3U, settings XML, lyrics JSON (`LyricsEntity` list), custom artist images, play-count JSON, named-queue JSON (including each queue's optional playAgain counter map), track-position JSON, `profile/user_profile.json` + optional `profile/avatar.jpg`, `customization/ui_theme.json` through `UiThemePresetCodec`, `lyrics_translations/*.json` and optional `songVideos/*`, and `appearance/song_appearance.json`; exclude favorites from the generic playlist set; propagate unexpected playlist write failures; restore each entry type selected via `BackupContent`/`RestoreEntryKind`; enforce entry/size limits while streaming; expose `createBackupFile`/`BackupCreationResult` for the scheduled worker and the manual share flow; retain the legacy `createBackup` toast wrapper without a current caller; drive `RestoreSummary`/`RestoreOutcome`; clean cached playlist/favorites dirs. Profile identity and photo restore independently, validate the avatar as a bounded (≤2 MiB) ≤512 px image, tolerate archives without profile entries, and the profile JSON entry has a 2 MiB bound. UI customization restore parses/validates the whole preset and applies it atomically; lyrics translations restore only canonical `<songId>_<lang>.json` names; song videos restore through suspend `SongVideoStore.restore` with name/magic-byte validation, declared-size/streaming free-space checks, GIF metadata preflight (unsafe/oversized GIF entries count as failures without replacing the old clip), atomic replacement, and the same 512 KiB config bound on backup-payload write, restore parse and merged write. Playlist restore uses a separate non-interactive merge-into-existing policy: an exact-name existing playlist receives the backup's resolvable songs without the device-import conflict dialog or suffix/Replace/Rename choices. Favorites restore merges missing songs into the current localized Favorites playlist and does not duplicate existing entries. Play counts merge by max play/skip/time values. Named queues preserve or replace ids, enforce the 20-queue cap and resolve name collisions. Per-file positions keep the newer `updated_at`. Settings restore parses the untrusted XML into a typed map before mutation, rejects DTD/unknown/trailing content, and applies a whole-map clear/put/commit through the app's cached default `SharedPreferences` so the live singleton cannot write stale values back. A successful settings import marks the restore result for Settings UI recreation.
+  - **Inputs:** Context, backup Uri, `BackupContent`/`RestoreEntryKind` selection, selected `BackupExtra` set, injected `Repository`, `LyricsDao`, `PlayCountDao`, `TrackPositionDao`, `SongPlaybackParamDao`, `SongAppearanceDao`, `NamedQueueDao`, `UserProfileDao`, `UserProfileStore`, `LyricsTranslationStore`, `SongVideoStore`.
+  - **Outputs:** `.bmgbak` ZIP via `ZipOutputStream`; restored playlists, favorites, play counts, queues, positions, prefs, playback params, Now Playing colors, local profile/photo/UI preset, lyrics, translations, notes, song videos, artist images; `BackupCreationResult` with skipped-media list; `RestoreBackupResult` (feedback message resource plus requires-recreate flag) and restore summary.
+  - **Dependencies:** Repository, LyricsDao, PlayCountDao, TrackPositionDao, SongAppearanceDao, NamedQueueDao, UserProfileDao, UserProfileStore, LyricsTranslationStore, SongVideoStore, PlayAgainStore, BackupArchivePolicy, BackupEntryModels, BackupExtras, UiThemePresetCodec, M3UWriter, M3UConstants, PlaylistExportFormat, FileUtil, RestoreSummary, kotlinx Json, `zipOutputStream` extension, KoinComponent.
   - **Consumed by:** `PreferencesScreenFragment` (createBackupFile/restoreBackup, BACKUP_EXTENSION), `ScheduledBackupWorker`, `RestoreSummary` consumers.
-  - **Related files:** `util/backup/BackupArchivePolicy.kt`, `util/backup/BackupEntryModels.kt`, `util/m3u/M3UWriter.kt`, `util/m3u/M3UConstants.kt`, `util/RestoreSummary.kt`, `util/backup/ScheduledBackupWorker.kt`, `util/FileUtil.kt`, `data/local/room/LyricsDao.kt`, `data/local/room/PlayCountDao.kt`, `data/local/room/TrackPositionDao.kt`, `data/local/room/NamedQueueDao.kt`, `data/mapper/SongMapper.kt`.
-  - **Notes:** Backup extension "bmgbak"; zip paths `Playlists/`, `Favorites/`, `statistics/`, `queues/`, `positions/`, `prefs/`, `lyrics/`, `artistImages/`; `createBackup` catches failures (rethrows `CancellationException`, logs with `Log.e`, toasts `backup_failed`); `createBackupFile` does not toast and returns Success/Failure so the worker can record status. Playlist write failures are no longer swallowed: a missing/failed file aborts the backup with `BackupCreationResult.Failure`; empty playlists are emitted as valid `#EXTM3U` entries so restore can recreate their entities. ZIP entries are written as direct bytes (no writer, so the archive is never closed early) with `closeEntry()` per entry and per-entry cancellation checks; restore streams through `BoundedEntryInputStream`, which counts actual bytes (10 MB for lyrics and AA-09 JSON entries, 100 MB per other entry, 100 MB total, 1000-entry cap), rejects unsafe entry file names via `requireSafeFileName()` and copies with `copyToWithCancellation()` (8 KB chunks); restore helpers are suspend; unselected/unrecognized entries are drained through the same counter (`drain()`), so skipped entries still count towards the limits and stay cancellable; entry classification requires a path-segment boundary (`hasPrefix`), directory entries are skipped, and lyrics decoding tolerates unknown JSON fields (`Json { ignoreUnknownKeys = true }`). Settings XML is parsed with `XmlPullParserFactory`, accepts only string/int/long/float/boolean/string-set values, rejects plain DOCTYPE/DOCDECL/DTD, partial/trailing content and oversized entries (1 MiB entry, 1,000 keys, 256-char keys, 64 KiB values, 4,096 set members), and commits through `PreferenceManager.getDefaultSharedPreferences` on IO; malformed or oversized settings entries return false and later entries continue, while archive-level limits still abort. Live-editor serialization means restored prefs need semantic whole-map comparison, not byte-identical XML. Commit failure attempts a best-effort live rollback; restored settings followed by a later archive error remain committed but the outer restore reports failure. See ADR-047. Manual sharing stages a successful SAF archive in `BackupShareStaging` outside this object; `restorePlaylists` remains the separate non-interactive merge policy and is not edited by the share flow. AA-09 adds `Favorites/` (new backups exclude favorites from `Playlists/`, while old archives still restore them when Playlists is selected), `statistics/play_counts.json`, `queues/named_queues.json` and `positions/track_positions.json`. Empty JSON lists are valid no-ops; a malformed selected JSON entry is logged and counted as a selected-entry failure without aborting later entries, while bounded-stream size/zip failures still abort. Queue cap/name failures surface as a partial result. See ADR-048.
+  - **Related files:** `util/backup/BackupArchivePolicy.kt`, `util/backup/BackupEntryModels.kt`, `util/backup/BackupExtras.kt`, `core/model/theme/UiThemePresetCodec.kt`, `data/local/lyrics/LyricsTranslationStore.kt`, `data/local/video/SongVideoStore.kt`, `util/m3u/M3UWriter.kt`, `util/m3u/M3UConstants.kt`, `util/RestoreSummary.kt`, `util/backup/ScheduledBackupWorker.kt`, `util/FileUtil.kt`, `data/local/room/LyricsDao.kt`, `data/local/room/PlayCountDao.kt`, `data/local/room/TrackPositionDao.kt`, `data/local/room/SongAppearanceDao.kt`, `data/local/room/NamedQueueDao.kt`, `data/mapper/SongMapper.kt`.
+  - **Notes:** Backup extension "bmgbak"; zip paths `Playlists/`, `Favorites/`, `statistics/`, `queues/`, `positions/`, `playback/`, `appearance/`, `profile/`, `customization/`, `lyrics_translations/`, `songVideos/`, `prefs/`, `lyrics/`, `artistImages/`; `createBackup` catches failures (rethrows `CancellationException`, logs with `Log.e`, toasts `backup_failed`); `createBackupFile` does not toast and returns Success/Failure so the worker can record status. Playlist write failures are no longer swallowed: a missing/failed file aborts the backup with `BackupCreationResult.Failure`; empty playlists are emitted as valid `#EXTM3U` entries so restore can recreate their entities. ZIP entries are written as direct bytes (no writer, so the archive is never closed early) with `closeEntry()` per entry and per-entry cancellation checks; song-video clips are written as STORED entries after a streaming CRC32 pass (no clip in memory, no recompression) and other media over 20 MiB are skipped/reported, while clips use `SongVideoStore.MAX_BYTES` (50 MiB); restore streams through `BoundedEntryInputStream`, which counts actual bytes (10 MB for lyrics and AA-09 JSON entries, 100 MB per other entry, 100 MB non-video total, 1000 regular entries; song-video entries have separate 32 GiB total / 1000-entry bounds and 50 MiB per-entry limit), rejects unsafe entry file names via `requireSafeFileName()` and copies with `copyToWithCancellation()` (8 KB chunks); restore helpers are suspend; unselected/unrecognized entries are drained through the same counter (`drain()`), so skipped entries still count towards the limits and stay cancellable; entry classification requires a path-segment boundary (`hasPrefix`), directory entries are skipped, and lyrics decoding tolerates unknown JSON fields (`Json { ignoreUnknownKeys = true }`). Settings XML is parsed with `XmlPullParserFactory`, accepts only string/int/long/float/boolean/string-set values, rejects plain DOCTYPE/DOCDECL/DTD, partial/trailing content and oversized entries (1 MiB entry, 1,000 keys, 256-char keys, 64 KiB values, 4,096 set members), and commits through `PreferenceManager.getDefaultSharedPreferences` on IO; malformed or oversized settings entries return false and later entries continue, while archive-level limits still abort. Live-editor serialization means restored prefs need semantic whole-map comparison, not byte-identical XML. Commit failure attempts a best-effort live rollback; restored settings followed by a later archive error remain committed but the outer restore reports failure. See ADR-047. Manual sharing stages a successful SAF archive in `BackupShareStaging` outside this object; `restorePlaylists` remains the separate non-interactive merge policy and is not edited by the share flow. AA-09 adds `Favorites/` (new backups exclude favorites from `Playlists/`, while old archives still restore them when Playlists is selected), `statistics/play_counts.json`, `queues/named_queues.json` and `positions/track_positions.json`. Empty JSON lists are valid no-ops; a malformed selected JSON entry is logged and counted as a selected-entry failure without aborting later entries, while bounded-stream size/zip failures still abort. Queue cap/name failures surface as a partial result. See ADR-048. Run 7 adds `appearance/song_appearance.json`: entries with a positive song id and an opaque ARGB color are upserted additively, invalid rows are ignored, and the appearance revision is bumped so notification caches refresh (ADR-075). Run 7b adds the optional `profile/user_profile.json` + `profile/avatar.jpg` entries; restore accepts either independently, validates the avatar bounds/size and tolerates older archives. Named-queue backup entries carry per-row scheduled repeat counters, and restore replaces the counters filtered to the restored media ids (old backups decode with an empty map). Run 8 adds the four optional `BackupExtra` entries: `ProfilePhoto` (default on), `UiCustomization` (`customization/ui_theme.json`, default on), `LyricsTranslations` (`lyrics_translations/*.json`, default on) and `SongVideos` (`songVideos/<songId>.<ext>`, default off). The always-written profile row keeps the full favorite-lyric list; `ZipItem.media` applies the 20 MiB per-file skip/report guard to the avatar, artist images and other media, while `ZipItem.songVideo` clips use the 50 MiB import limit and separate restore buckets; text/JSON entries are exempt. UI customization, lyrics translations and song videos are classified as independent restore kinds; old archives without them restore unchanged. Run-12 fw12d review closure: `restoreBackup` runs `CustomArtistImageManager.onArtistImagesRestored()` under `NonCancellable` when at least one ArtistImages entry succeeded and the restore is cancelled (before rethrowing the original `CancellationException`) or fails with another throwable, so partially restored image files/live prefs still bump signatures and notify surfaces; archive layout/classification is unchanged. Run-13 free-space checks use `StorageSpaceGuard.requireFreeSpace` (app `filesDir` preflight, selected entry declared sizes, `file://` destination estimate, streaming every 1 MiB) and map `InsufficientFreeSpaceException` to `backup_failed_no_space`/`restore_failed_no_space`; unselected song-video entries are drained without writing. Run 13 (fixer-restore-feedback-r13): `restoreBackup` no longer shows feedback itself; it returns `RestoreBackupResult(messageRes, requiresRecreate)` for every outcome (success/partial/nothing/failure/no-space) so the Settings flow can defer the message across its activity recreate.
 
 
 - `util/Constants.kt` — App constants: support email, GitHub/community/legal URLs, user agent.
@@ -2822,13 +2944,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `util/Preferences.kt` - Central typed SharedPreferences access for all app settings, including audio-focus mode, per-track resume, session recovery, active named-queue binding, song duration bounds, sort ignore keywords, crossfade/fade, transport keys, notification layout/style, ghost mode, lock screen, extra-format scan, shuffle behavior, per-song tempo, decoder mode and MediaCodec asynchronous queueing.
   - **Purpose:** Single typed access point for all app settings and preference keys.
-  - **Responsibilities:** Typed getters/setters (theme, player, queue, shuffle, cutoffs, not-played custom-day threshold, audio focus, per-track resume, session recovery, active named queue, minimum/maximum song duration, song title mode, list date-modified switch, folder actions, updates, independent Aurora appearance/motion, custom sort keywords, per-entity Advance Shuffle within-group order (`shuffle_album_song_order`, `shuffle_artist_song_order`, `shuffle_album_artist_song_order`, `shuffle_composer_song_order`, `shuffle_genre_song_order`, `shuffle_folder_song_order`), parsed as `<SortKey.value>:<asc|desc>` with current-order defaults, decoder mode and multi-threaded decoding); listener registration; enum helpers; preference keys. Headset button mapping keys/getters/setters with code defaults, delay normalization and reset-to-defaults.
-  - **Inputs:** Injected SharedPreferences, model enums (NowPlayingAction, SongClickBehavior, AudioFocusMode...), `Cutoff`/`CategoryInfo`/`NotPlayedDaysPolicy`, string resources. HeadsetButtonAction, HeadsetButtonPolicy, IgnoreKeywordPolicy.
+  - **Responsibilities:** Typed getters/setters (theme, player, queue, shuffle, cutoffs, not-played custom-day threshold, audio focus, per-track resume, session recovery, active named queue, minimum/maximum song duration, song title mode, list date-modified switch, folder actions, updates, independent Aurora appearance/motion, custom sort keywords, per-entity Advance Shuffle within-group order (`shuffle_album_song_order`, `shuffle_artist_song_order`, `shuffle_album_artist_song_order`, `shuffle_composer_song_order`, `shuffle_genre_song_order`, `shuffle_folder_song_order`), parsed as `<SortKey.value>:<asc|desc>` with current-order defaults, decoder mode and multi-threaded decoding); listener registration; enum helpers; preference keys; `isStartDirectoryExplicitlySet` distinguishes an explicit main-folder choice from the computed default. Headset button mapping keys/getters/setters with code defaults, delay normalization and reset-to-defaults. Repeat tab persistence (`repeat_ui_tab`, stored value wins, otherwise `RepeatUiTab.defaultFor(repeatState)`); the same-source queue behavior (`queue_same_source_behavior`, Replace default, Merge alternative); per-screen play-all modes (`playAllMode(PlayAllScreenType)`/`setPlayAllMode`, Off default); notification `notification_use_now_playing_color` (default true); recent background colors (`background_color_recent`, newest first, max eight) and `song_appearance_revision` with `bumpSongAppearanceRevision()` for notification cache invalidation. Run 8 adds the UI customizer values (`auroraColorStops`, intensity/AMOLED/radius/cover shape/text scale, `uiThemePreset()`/`saveUiThemePreset()`/`resetUiTheme()`), profile section order/visibility (`profile_sections`), header tint and pause-listening history, song-video global/pause switches, lyrics tap reaction/target language/Wi-Fi-only, and the Instagram one-time notice. Adds `playbackDeathBatteryPromptShown` (`playback_death_battery_prompt_shown`, default false) and the `PLAYBACK_DIAGNOSTICS` (`playback_diagnostics`) preference key.
+  - **Inputs:** Injected SharedPreferences, model enums (NowPlayingAction, SongClickBehavior, AudioFocusMode...), `Cutoff`/`CategoryInfo`/`NotPlayedDaysPolicy`, `PlayAllMode`/`PlayAllScreenType`, `QueueSameSourceBehavior`, string resources. HeadsetButtonAction, HeadsetButtonPolicy, IgnoreKeywordPolicy, RepeatUiTab.
   - **Outputs:** Typed settings values; SharedPreferences writes via `edit`; constant keys.
-  - **Dependencies:** SharedPreferences, AppCompatDelegate, CategoryInfo, Cutoff, NotPlayedDaysPolicy, FileUtil, Calendar/JSON helpers. HeadsetButtonPolicy, HeadsetButtonAction, IgnoreKeywordPolicy.
+  - **Dependencies:** SharedPreferences, AppCompatDelegate, CategoryInfo, Cutoff, NotPlayedDaysPolicy, FileUtil, Calendar/JSON helpers. HeadsetButtonPolicy, HeadsetButtonAction, IgnoreKeywordPolicy, RepeatPolicy/RepeatUiTab.
   - **Consumed by:** PlaybackService, AudioFocusController, MainActivity, AbsThemeActivity, AbsPlayerFragment, EqualizerViewModel, ViewExt, NavigationExt, nearly all UI.
-  - **Related files:** `App.kt` (defaults), `extensions/SharedPreferencesExt.kt`, `extensions/utilities/Utilities.kt`, `extensions/utilities/CalendarExt.kt`, `util/AudioFocusMode.kt`, `core/sort/IgnoreKeywordPolicy.kt`.
-  - **Notes:** `LASTFM_LOGIN`/`LISTENBRAINZ_LOGIN` keys; lists serialized via kotlinx JSON; enums by name or ordinal. `replay_gain_skip_existing_tags` defaults to `false`; off keeps recalculating every selected song. Audio-focus mode falls back to Ignore when the legacy IGNORE_AUDIO_FOCUS flag is set. Aurora does not overwrite saved alternative theme/player choices. Headset keys fall back to PlayPause/Next/Previous/PlayPause, 4+ off and 300 ms on existing installs; delay values outside 250/300/400/500/600 normalize to 300. `sorting_ignore_keywords` is a sanitized string set (default empty); it is read only while the article switch is on. `maximum_song_duration` defaults to 0 (unlimited); minimum defaults to 15 seconds. `not_played_days` defaults to 0, which resolves through the history interval; positive values produce an N-day cutoff and a localized plural description. `song_title_mode` defaults to FollowSort; `show_list_date_modified` defaults to false. `libraryCategories` filters unavailable Composers and appends new AlbumArtists/Composers/Queues entries invisible, preserving existing stored order and the original first five tabs. `decoder_mode` stores `DecoderMode` names with `Automatic` as the default; `media_codec_async_queueing` defaults false and, when enabled, forces MediaCodec asynchronous queueing. `sorting_natural_fields` is a string set of enabled `SortField` tokens and defaults to all fields when absent, preserving the previous numeric-aware ordering; an explicitly empty set means plain lexical ordering for every field.
+  - **Related files:** `App.kt` (defaults), `extensions/SharedPreferencesExt.kt`, `extensions/utilities/Utilities.kt`, `extensions/utilities/CalendarExt.kt`, `util/AudioFocusMode.kt`, `core/sort/IgnoreKeywordPolicy.kt`, `playback/RepeatUiTab.kt`.
+  - **Notes:** `LASTFM_LOGIN`/`LISTENBRAINZ_LOGIN` keys; lists serialized via kotlinx JSON; enums by name or ordinal. `replay_gain_skip_existing_tags` defaults to `false`; off keeps recalculating every selected song. Audio-focus mode falls back to Ignore when the legacy IGNORE_AUDIO_FOCUS flag is set. Aurora does not overwrite saved alternative theme/player choices. Headset keys fall back to PlayPause/Next/Previous/PlayPause, 4+ off and 300 ms on existing installs; delay values outside 250/300/400/500/600 normalize to 300. `sorting_ignore_keywords` is a sanitized string set (default empty); it is read only while the article switch is on. `maximum_song_duration` defaults to 0 (unlimited); minimum defaults to 15 seconds. `not_played_days` defaults to 0, which resolves through the history interval; positive values produce an N-day cutoff and a localized plural description. `song_title_mode` defaults to FollowSort; `show_list_date_modified` defaults to false. `libraryCategories` filters unavailable Composers and appends new AlbumArtists/Composers/Queues entries invisible, preserving existing stored order and the original first five tabs. `decoder_mode` stores `DecoderMode` names with `Automatic` as the default; `media_codec_async_queueing` defaults false and, when enabled, forces MediaCodec asynchronous queueing. `sorting_natural_fields` is a string set of enabled `SortField` tokens and defaults to all fields when absent, preserving the previous numeric-aware ordering; an explicitly empty set means plain lexical ordering for every field. `notificationStyle` defaults to System and `notificationStyleSystemButtonLayout` uses `SYSTEM_DEFAULT` while the layout was never edited; `notification_style_system_migrated` moves only an untouched old default. `hierarchyFolderView` defaults to true and the one-time migration marker preserves later choices. The repeat keys (`repeat_song_end`, `repeat_queue_end`, `repeat_jump_to_first_queue`, `repeat_resume_next_queue`, `repeat_reshuffle_on_repeat`) feed `RepeatPolicy`; `repeat_settings_initialized` guards the one-time legacy migration. `repeat_ui_tab` stores `basic`/`advanced`. `notification_use_now_playing_color` defaults true, in which case the notification background mode/custom color rows are disabled and ignored. `background_color_recent` keeps at most eight distinct colors; `song_appearance_revision` is a monotonically bumped long. `autoDeleteOldestNamedQueue` defaults to true. Run 8 customizer defaults are 12 dp, two white stops, intensity 1, motion on, 100%, Rounded and no accent override; `profile_sections` keeps all seven ids visible by default; `profileHeaderTint`, `pauseListeningHistory`, `songVideosEnabled`/`songVideosPauseWithMusic` and the translation Wi-Fi-only flag default false/false/true/true/true respectively; `lyrics_tap_reaction_ms` defaults 150 and `instagramStoryInfoSeen` defaults false. `playback_death_battery_prompt_shown` remembers the one-time battery-restriction prompt was handled; `PLAYBACK_DIAGNOSTICS` is the non-persisted Advanced preference key (`playback_diagnostics`) (ADR-089).
 
 
 - `util/AuroraPreferences.kt` — Independent Aurora appearance and ribbon-motion preference keys.
@@ -2863,6 +2985,16 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Related files:** `util/SongPlayCountHelper.kt`.
   - **Notes:** Authored by Karim Abou Zeid (kabouzeid), legacy upstream code.
 
+
+- `util/StorageSpaceGuard.kt` - Best-effort free-space checks for backup writes and restores.
+  - **Purpose:** Throw a typed, user-mappable no-space error before or during writes when the destination capacity is knowable.
+  - **Responsibilities:** `InsufficientFreeSpaceException` (an `IOException`); `StorageSpaceGuard.requireFreeSpace(directory, requiredBytes = 0)` ensures the directory exists and checks `usableSpace >= requiredBytes + 64 KiB` (`CHECK_INTERVAL_BYTES = 1 MiB` is the streaming check cadence); SAF document URIs expose no free space so callers use it only for `file://` destinations and app internal/cache directories.
+  - **Inputs:** Target directory `File`, required byte count (0 checks that the volume is not already full).
+  - **Outputs:** Throws `InsufficientFreeSpaceException`; otherwise no-op.
+  - **Dependencies:** `java.io.File`, `java.io.IOException`.
+  - **Consumed by:** `BackupHelper`, `SongVideoStore`, `BackupShareStaging`.
+  - **Related files:** `util/BackupHelper.kt`, `data/local/video/SongVideoStore.kt`, `util/backup/BackupShareStaging.kt`.
+  - **Notes:** 64 KiB reserve covers filesystem metadata; SAF write failures remain handled by cleanup (`cleanupBackupTarget`/worker).
 
 - `util/StorageUtil.kt` — Enumerates mounted storage volumes and resolves the storage device of a directory.
   - **Purpose:** List mounted storage volumes and map directories to `StorageDevice`.
@@ -3152,13 +3284,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `extensions/resources/ViewExt.kt` — View helpers: animations, visibility, icon tinting, toolbars, balloons, bottom sheets, keyboard.
   - **Purpose:** Legacy View animation and behavior helpers.
-  - **Responsibilities:** show/hide/bounce animations; key reactions; keyboard focus; tint color animations; marquee/markdown text; fast scroller; navigation-bar snapshot show/hide; wavy progress; balloon tooltips; peek-height animation.
+  - **Responsibilities:** show/hide/bounce animations; key reactions; keyboard focus; tint color animations; marquee/markdown text; fast scroller; navigation-bar snapshot show/hide; wavy progress; balloon tooltips; peek-height animation; `animateBottomMargin` shared 260 ms FastOutSlowIn quick-search margin animation (same-target calls do not restart it); `setBottomMarginNow` writes a bottom margin immediately and cancels a running margin tween.
   - **Inputs:** Views, colors, menus, lifecycle owners.
   - **Outputs:** Animated/tinted views, FastScroller, Balloon.
-  - **Dependencies:** ObjectAnimator/ValueAnimator, Markwon, FastScroller, Balloon, Material components, Preferences.
+  - **Dependencies:** ObjectAnimator/ValueAnimator, PathInterpolator, Markwon, FastScroller, Balloon, Material components, Preferences.
   - **Consumed by:** AbsPlayerFragment, AbsRecyclerViewFragment, DetailListFragment, PlaylistDetailFragment, UpdateDialog, DetailAdapters.
-  - **Related files:** `extensions/resources/ColorExt.kt`, `extensions/ContextExt.kt`.
-  - **Notes:** `SSILENCCE_ANIM_TIME` = 350L.
+  - **Related files:** `extensions/resources/ColorExt.kt`, `extensions/ContextExt.kt`, `ui/theme/AuroraMotion.kt`.
+  - **Notes:** `SSILENCCE_ANIM_TIME` = 350L for legacy helpers; the Aurora navigation helpers use `AURORA_NAVIGATION_ANIMATION_MS` (260 ms) with a .4,0,.2,1 PathInterpolator. `setupStatusBarForeground` installs the Material elevation-overlay foreground only outside Aurora; under Aurora it keeps `statusBarForeground` null (Option H1, no status-bar band).
 
 
 - `extensions/utilities/CalendarExt.kt` — Calendar helpers: elapsed today/week/month/year ms and playlist cutoff calculations.
@@ -3197,24 +3329,24 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `App.kt` — Application class: starts Koin, sets default preferences, crash activity, night mode, custom Coil ImageLoader, cache cleanup.
   - **Purpose:** Application entry point initializing DI, preferences, and image loading.
-  - **Responsibilities:** `startKoin(appModules)`, seed default preferences, `CaocConfig` error activity, night mode, Coil ImageLoader, memory trim.
+  - **Responsibilities:** `startKoin(appModules)`, seed default preferences, `CaocConfig` error activity, night mode, Coil ImageLoader, `PlaybackDiagnostics.onProcessStarted(this)` in `onCreate`, `APP_ON_TRIM_MEMORY`/`APP_ON_LOW_MEMORY` diagnostic records, memory trim.
   - **Inputs:** `BuildConfig.DEBUG/FLAVOR/VERSION_NAME`; `SettingsScreen` preference layouts.
   - **Outputs:** Koin graph, `SingletonImageLoader`, crash-handler config, StrictMode in debug.
   - **Dependencies:** Koin, Coil3, customactivityoncrash, `ReplayGainTagExtractor`, coil mappers/fetchers/keyers.
   - **Consumed by:** AndroidManifest application; whole app through DI.
   - **Related files:** `MainModule.kt`, `ErrorActivity`, `MainActivity`.
-  - **Notes:** Helpers `isFDroidBuild()`, `isPlayStoreBuild()`, `isExperimentalBuild()` (alpha/beta/rc regex).
+  - **Notes:** Helpers `isFDroidBuild()`, `isPlayStoreBuild()`, `isExperimentalBuild()` (alpha/beta/rc regex). `onProcessStarted` reads/clears the active-session and background-death markers and records `PROCESS_RESTARTED`; memory-pressure overrides log diagnostics only (ADR-089).
 
 
-- `MainModule.kt` - Koin DI modules: network services, Room database (v9), repositories, playback components, media writers, image managers, ViewModels, audio clip exporter, ringtone store, screencast manager/display bridge, setup wizard and Cast PCM tap/sink-mute processors.
+- `MainModule.kt` - Koin DI modules: network services, Room database (v11), repositories, playback components, media writers, image managers, ViewModels, audio clip exporter, ringtone store, screencast manager/display bridge, setup wizard, profile and Cast PCM tap/sink-mute processors. `RealSpecialRepository` receives `InclExclDao` for the selected library roots. Run 7 registers `MIGRATION_9_10`, the `SongAppearanceDao` factory and the new `PlayerViewModel` dependency, and passes the DAO to both custom notification providers. Run 7b registers `MIGRATION_10_11`, the `UserProfileDao` factory, `UserProfileStore`, `ProfileViewModel`, `PlayAgainStore`, `LegacyPlayingQueueMigration`, and the new `PlaylistQueueSync`/`PlayerViewModel` constructor arguments. Run 8 registers `ListeningInsightsStore`, `ListeningStatisticsStore`, `ProfileHeaderViewModel`, `ProfileCustomizeViewModel`, `ImageEditStore`, the parameterised `ImageEditorViewModel`/`EditMediaExporter`, `LyricsTranslationStore`/`LyricsTranslationEngine` and `SongVideoStore`. `ExtraTagsIndex` Koin single receives a lazy `Repository` provider (`ExtraTagsIndex(context = androidContext(), repository = lazy { get<Repository>() })`), never an eager `get()` at construction, avoiding the `RealSongRepository -> ExtraTagsIndex -> Repository -> RealSongRepository` singleton cycle. `TagsViewModel` Koin registration takes only `ExtraTagsIndex` (no `repository` argument; `refreshWithSongs()` supplies the songs). Run 12 fw12e passes `customArtistImageManager` to `ProfileViewModel`.
   - **Purpose:** Defines the complete Koin dependency graph.
-  - **Responsibilities:** `networkModule`, `mainModule`, `roomModule`, `dataModule`, `viewModule` definitions, including PlayEvent/TrackPosition/NamedQueue DAOs, NamedQueueRepository and the batch tag editor ViewModel.
+  - **Responsibilities:** `networkModule`, `mainModule`, `roomModule`, `dataModule`, `viewModule` definitions, including PlayEvent/TrackPosition/NamedQueue/UserProfile DAOs, NamedQueueRepository, PlayAgainStore, LegacyPlayingQueueMigration, UserProfileStore, ProfileViewModel and the batch tag editor ViewModel.
   - **Inputs:** Ktor client, OkHttp, Room DAOs, audio processors, repositories, ViewModels.
   - **Outputs:** `appModules` list with `single`/`factory`/`viewModel` providers.
-  - **Dependencies:** Koin, Room (v9 migrations 1→9), Ktor, Media3 processors, Koin viewModel DSL.
+  - **Dependencies:** Koin, Room (v11 migrations 1→11), Ktor, Media3 processors, Koin viewModel DSL.
   - **Consumed by:** `App.startKoin`.
-  - **Related files:** `App.kt`, `SsilencceDatabase`, repository implementations, `NamedQueueRepository.kt`.
-  - **Notes:** `Real*` implementations bound to interfaces; `github`/`playstore` Last.fm access via injected services; PlayerViewModel receives NamedQueueRepository. `RealPlaylistRepository` also receives the Room database so interactive playlist create+insert and replace-contents can use `withTransaction`. WorkManager scheduled backups are constructed from `util/backup/` directly and need no Koin binding.
+  - **Related files:** `App.kt`, `SsilencceDatabase`, repository implementations, `NamedQueueRepository.kt`, `PlayAgainStore.kt`, `LegacyPlayingQueueMigration.kt`, `UserProfileStore.kt`, `ProfileViewModel.kt`.
+  - **Notes:** `Real*` implementations bound to interfaces; `github`/`playstore` Last.fm access via injected services; PlayerViewModel receives NamedQueueRepository and PlayAgainStore. `RealPlaylistRepository` also receives the Room database so interactive playlist create+insert and replace-contents can use `withTransaction`; `PlaylistQueueSync` receives `PlayAgainStore` to prune removed rows' counters. WorkManager scheduled backups are constructed from `util/backup/` directly and need no Koin binding. Lint8's `UnstableApi` opt-in annotations on `LegacyPlayingQueueMigration`/`MainModule` are mechanical and do not change responsibilities.
 
 
 - `MediaControllerOwner.kt` — Lifecycle-aware owner of the MediaController connected to the PlaybackService MediaSession.
@@ -3284,26 +3416,36 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Only Song rows participate in quick-select; long-press on other rows opens popup menu. Song rows resolve titles with a null sort key through `SongListDisplayPolicy` and append the optional date suffix to their existing secondary text.
 
 
-- `ui/adapters/PlaylistAdapter.kt` — Multi-select playlist adapter (name, song count, image, transition, selection menu).
+- `ui/adapters/PlaylistAdapter.kt` — Multi-select playlist adapter with the Playlists shortcut header and user rows.
   - **Purpose:** Bind PlaylistWithSongs rows in playlist list screens.
-  - **Responsibilities:** Playlist cover via coil playlistImage, transition names, popup menu, play button opening PlayerViewModel.openPlaylist, multi-select.
-  - **Inputs:** List<PlaylistWithSongs>, item layout, IPlaylistCallback, menu_playlists_selection.
-  - **Outputs:** playlistClick/playlistMenuItemClick/playlistsMenuItemClick; openPlaylist via Koin PlayerViewModel.
+  - **Responsibilities:** Playlist cover via coil playlistImage, transition names, popup menu, play button opening PlayerViewModel.openPlaylist, multi-select. Mixed view types: six `PlaylistHeaderItem` shortcut rows, a Your playlists section title, a New playlist button, an optional inline no-playlists row and the existing playlist rows; full-span header positions are exposed through `isHeaderPosition(position)` for the grid layout manager.
+  - **Inputs:** List<PlaylistWithSongs>, item layout, IPlaylistCallback, menu_playlists_selection, header and new-playlist callbacks and `showEmptyState`.
+  - **Outputs:** playlistClick/playlistMenuItemClick/playlistsMenuItemClick; header/new-playlist callbacks; openPlaylist via Koin PlayerViewModel.
   - **Dependencies:** AbsMultiSelectAdapter, MediaEntryViewHolder, OnClickMenu, coil playlistImage, PlayerViewModel.
   - **Consumed by:** PlaylistListFragment; menu actions in dialogs.
   - **Related files:** `ui/screen/library/playlists/PlaylistListFragment.kt`, `ui/screen/player/PlayerViewModel.kt`.
-  - **Notes:** Stable ids from playlistEntity.playListId; transition name is playlist name.
+  - **Notes:** Stable ids are negative for header rows and `playListId` for playlists; `getIdentifier` returns null for header positions; `showEmptyState` is driven by the unfiltered playlist list so quick search never shows "No playlists". Transition name is playlist name.
 
 
 - `ui/adapters/HomeAdapter.kt` — Home adapter rendering suggestion rows with a horizontal RecyclerView.
   - **Purpose:** Render home-screen suggestion sections (heading + horizontal item row).
-  - **Responsibilities:** Bind Suggestion type title, create inner horizontal adapter via callback, open-suggestion button; apply conditional Aurora rail typography (13 sp all-caps headings, 0.06 letter spacing), expose Aurora headings as accessibility headings and use 112 dp child cards with hierarchy styling.
+  - **Responsibilities:** Bind Suggestion type title, create inner horizontal adapter via callback, open-suggestion button; apply conditional Aurora rail typography (13 sp all-caps headings, 0.06 letter spacing), expose Aurora headings as accessibility headings and use 112 dp child cards with hierarchy styling; the Aurora section “More” circular action is 56 dp (`AuroraDesign.floatingCircleSize`) in a 56 dp header guideline, while legacy appearances keep the 40/48 dp button.
   - **Inputs:** List<Suggestion>, IHomeCallback.
   - **Outputs:** createSuggestionAdapter, suggestionClick callbacks.
-  - **Dependencies:** RecyclerView, LinearLayoutManager, MaterialButton, item_suggestion layout.
+  - **Dependencies:** RecyclerView, LinearLayoutManager, MaterialButton, item_suggestion layout, `AuroraDesign`.
   - **Consumed by:** HomeFragment.
   - **Related files:** `ui/screen/library/home/HomeFragment.kt`, `data/model/Suggestion.kt`, `core/model/ContentType.kt`.
-  - **Notes:** itemViewCacheSize 0; stable ids from suggestion hash.
+  - **Notes:** itemViewCacheSize 0; stable ids from suggestion hash. Aurora rail children are 112 dp and the Home artist rail uses `item_artist_rail` (square image sized to the child) instead of the fixed 156 dp `item_artist` item.
+
+- `ui/adapters/PlayAllHeaderAdapter.kt` — RecyclerView host for the library play-all header.
+  - **Purpose:** Place the H3 row as the first list item on Songs/Albums.
+  - **Responsibilities:** Own the snapshot state, create the ComposeView holder, add/remove the row when the spec becomes non-null/null with `notifyDataSetChanged`.
+  - **Inputs:** `LibraryPlayAllHeaderSpec?`.
+  - **Outputs:** Header row item.
+  - **Dependencies:** ComposeView, `LibraryPlayAllHeader`.
+  - **Consumed by:** `AbsRecyclerViewFragment` (Songs/Albums).
+  - **Related files:** `LibraryPlayAllHeader.kt`, `AbsRecyclerViewFragment.kt`.
+  - **Notes:** Position 0 gets the full grid span when the header is present.
 
 
 - `ui/adapters/GenreAdapter.kt` — Genre adapter with palette image, name, song count and FastScroller popup text.
@@ -3319,22 +3461,22 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/adapters/FileAdapter.kt` — Multi-select adapter for the file explorer (folders, songs, storage devices).
   - **Purpose:** Bind mixed filesystem rows (StorageDevice, Folder, Song) in the folder explorer.
-  - **Responsibilities:** View-type dispatch (folder/song/other), icons for devices/folders, Coil covers for songs, sort-aware titles, popup menus, multi-select.
-  - **Inputs:** List<FileSystemItem>, FileSortMode, SongClickBehavior, IFileCallback.
-  - **Outputs:** fileClick/fileMenuItemClick/filesMenuItemClick; submitList refresh.
-  - **Dependencies:** AbsMultiSelectAdapter, MediaEntryViewHolder, OnClickMenu, coil placeholderDrawableRes, SwipeAndDragHelpers none.
+  - **Responsibilities:** View-type dispatch (header/folder/song/other), device/folder icons, Coil covers for songs, sort-aware titles, folder rows showing only the folder name (subtitle hidden), popup menus, multi-select; optional full-width `headerView` at position 0 with a stable header id, offset-aware file lookup, grid span-size support and selection exclusions.
+  - **Inputs:** List<FileSystemItem>, FileSortMode, SongClickBehavior, IFileCallback, optional header view.
+  - **Outputs:** fileClick/fileMenuItemClick/filesMenuItemClick; submitList refresh; header position/view type.
+  - **Dependencies:** AbsMultiSelectAdapter, MediaEntryViewHolder, OnClickMenu, placeholderDrawableRes.
   - **Consumed by:** FoldersListFragment.
-  - **Related files:** `ui/screen/library/folders/FoldersListFragment.kt`, `core/model/filesystem/FileSystemItem.kt`, `util/SwipeAndDragHelper.java`.
-  - **Notes:** Play menu visibility honors songClickBehavior and playOptionAlwaysVisible.
+  - **Related files:** FoldersListFragment.kt, LibraryPlayAllHeader.kt, FileSystemItem.kt, Folder.kt, FolderTree.kt.
+  - **Notes:** Play menu visibility honors songClickBehavior and playOptionAlwaysVisible. The folder/song count subtitle and hierarchy flag were removed, so every folder level row is a single line with the folder name only. Only the hierarchical Folders tab supplies the header; it is hidden during quick search.
 
 
 - `ui/adapters/DraggableItemAdapter.kt` — Generic drag & drop adapter for reorderable lists with checkbox and drag handle.
-  - **Purpose:** Base for preference dialogs reordering items (categories, extra info).
+  - **Purpose:** Base for the retained legacy draggable preference adapters (categories, extra info); the current pickers use `PreferenceReorderRow`.
   - **Responsibilities:** Start ItemTouchHelper drag from drag handle, move items, attach to RecyclerView, bind checkbox/title.
   - **Inputs:** MutableList<T>; preference_dialog_draggable_item layout.
   - **Outputs:** onViewMoved reorder notifications; mutated items list.
   - **Dependencies:** RecyclerView, ItemTouchHelper, SwipeAndDragHelper (ActionCompletionContract).
-  - **Consumed by:** ExtraInfoAdapter, CategoryInfoAdapter.
+  - **Consumed by:** ExtraInfoAdapter, CategoryInfoAdapter (both retained but no longer referenced by a UI).
   - **Related files:** `ui/adapters/preference/ExtraInfoAdapter.kt`, `ui/adapters/preference/CategoryInfoAdapter.kt`, `util/SwipeAndDragHelper.java`.
   - **Notes:** Subclasses bind checkbox semantics and row click in onBindViewHolder.
 
@@ -3353,12 +3495,12 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 - `ui/adapters/song/SongAdapter.kt` - Open base adapter for songs with multi-select, palette image, selection menu, section popup text and optional history-only removal action.
   - **Purpose:** Reusable base song adapter for all song lists.
   - **Responsibilities:** Palette cover loading, title-mode policy plus sort-mode-aware texts, optional date-modified suffix, FastScroller popup, click plays via PlayerViewModel.openSongs, popup menu, multi-select, historyMode visibility for `action_remove_from_history`.
-  - **Inputs:** List<Song>, SongSortMode, ISongCallback, item layout, menu_media_selection, historyMode flag.
-  - **Outputs:** songsMenuItemClick; openSongs honoring SongClickBehavior/playOptionClickBehavior.
-  - **Dependencies:** AbsMultiSelectAdapter, MediaEntryViewHolder, OnClickMenu, PlayerViewModel, Preferences.
+  - **Inputs:** List<Song>, SongSortMode, ISongCallback, item layout, menu_media_selection, historyMode flag, optional `QueueSource` for the list.
+  - **Outputs:** songsMenuItemClick; openSongs honoring SongClickBehavior/playOptionClickBehavior and passing the source descriptor.
+  - **Dependencies:** AbsMultiSelectAdapter, MediaEntryViewHolder, OnClickMenu, PlayerViewModel, Preferences, QueueSource.
   - **Consumed by:** SongListFragment, GenreDetailFragment, YearDetailFragment, FolderDetailFragment, DetailListFragment, HomeFragment.
-  - **Related files:** `ui/adapters/song/SimpleSongAdapter.kt`, `ui/adapters/song/PlaylistSongAdapter.kt`, `ui/screen/player/PlayerViewModel.kt`, `ui/screen/other/DetailListFragment.kt`.
-  - **Notes:** Open ViewHolder/songMenuRes/onPrepareSongMenu/onPrepareActionModeMenu for subclass customization; hides play button and only exposes history removal when historyMode is true (ADR-044). Path sorting suppresses the title-based FastScroller popup because the list is no longer ordered by title. `SongTitleMode.FollowSort` preserves the filename-on-File-name behavior; the date suffix is appended only where a secondary text view exists.
+  - **Related files:** `ui/adapters/song/SimpleSongAdapter.kt`, `ui/adapters/song/PlaylistSongAdapter.kt`, `ui/screen/player/PlayerViewModel.kt`, `ui/screen/other/DetailListFragment.kt`, `core/model/queue/QueueSource.kt`.
+  - **Notes:** Open ViewHolder/songMenuRes/onPrepareSongMenu/onPrepareActionModeMenu for subclass customization; `queueSource` is passed through to `openSongs` so an automatic per-source queue is created; hides play button and only exposes history removal when historyMode is true (ADR-044). Path sorting suppresses the title-based FastScroller popup because the list is no longer ordered by title. `SongTitleMode.FollowSort` preserves the filename-on-File-name behavior; the date suffix is appended only where a secondary text view exists.
 
 
 - `ui/adapters/song/SimpleSongAdapter.kt` — SongAdapter subclass showing track number, duration and info text per sort key.
@@ -3380,7 +3522,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** advrecyclerview DraggableItemAdapter, SongAdapter, LibraryViewModel, DraggableItemState.
   - **Consumed by:** PlaylistDetailFragment (wrapped by DragDropManager).
   - **Related files:** `ui/screen/library/playlists/PlaylistDetailFragment.kt`, `ui/adapters/song/SongAdapter.kt`.
-  - **Notes:** Uses menu_playlist_songs_selection and menu_item_playlist_song menus. `saveSongs(playlistEntity, songs = dataSet)` lets the fragment persist the full order while the adapter displays a filtered subset; never call it with the filtered list.
+  - **Notes:** Uses menu_playlist_songs_selection and menu_item_playlist_song menus. `saveSongs(playlistEntity, songs = dataSet)` lets the fragment persist the full order while the adapter displays a filtered subset; never call it with the filtered list. The playlist detail drag handle is the leading `drag_view` of `item_list.xml`; `onCheckCanStartDrag` hit-tests that view, moves mutate the adapter's ordered list, and `PlaylistDetailFragment.onPause` saves the full list (never a filtered subset), so one reorder persists.
 
 
 - `ui/adapters/preference/ExtraInfoAdapter.kt` — Draggable adapter configuring extra metadata fields shown in the player.
@@ -3389,8 +3531,8 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** MutableList<MetadataField>.
   - **Outputs:** Mutated MetadataField list persisted by dialog.
   - **Dependencies:** DraggableItemAdapter, MetadataField, core/model MetadataField.
-  - **Consumed by:** ExtraInfoPreferenceDialog.
-  - **Related files:** `ui/component/preferences/dialog/ExtraInfoPreferenceDialog.kt`, `ui/adapters/DraggableItemAdapter.kt`.
+  - **Consumed by:** none (retained legacy draggable adapter; `ExtraInfoPreferenceDialog` now uses the shared Compose rows).
+  - **Related files:** `ui/adapters/DraggableItemAdapter.kt`.
   - **Notes:** Checkbox state reflects MetadataField.isEnabled.
 
 
@@ -3400,12 +3542,12 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** MutableList<CategoryInfo>.
   - **Outputs:** Mutated CategoryInfo visibility list saved by dialog.
   - **Dependencies:** DraggableItemAdapter, CategoryInfo, showToast.
-  - **Consumed by:** CategoriesPreferenceDialog.
-  - **Related files:** `ui/component/preferences/dialog/CategoriesPreferenceDialog.kt`, `core/model/CategoryInfo.kt`.
+  - **Consumed by:** none (retained legacy draggable adapter; `CategoriesPreferenceDialog` now uses the shared Compose rows).
+  - **Related files:** `core/model/CategoryInfo.kt`, `ui/adapters/DraggableItemAdapter.kt`.
   - **Notes:** Blocks unchecking last visible category; warns over five selections.
 
 
-- `ui/adapters/artist/ArtistAdapter.kt` - Artist adapter with palette image, composer/album-artist-aware transition names and typed statistics rows.
+- `ui/adapters/artist/ArtistAdapter.kt` - Artist adapter with palette image, composer/album-artist-aware transition names and typed statistics rows; queue labels use `queue_label` and the adapter/detail pass Artist/AlbumArtist/Composer sources accordingly.
   - **Purpose:** Bind Artist rows in artist, album-artist and composer lists and similar-artist rows.
   - **Responsibilities:** Artist covers/menus/play/selection; atomic statistics-list submission; typed-key collision-safe stable row IDs; snapshot labels/count/percentage and unavailable-action suppression; hide composer-inapplicable tag-editor/add-home actions.
   - **Inputs:** List<Artist> or complete ArtistPlayStat rows, ArtistSortMode, IArtistCallback.
@@ -3462,7 +3604,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/component/base/AbsMainActivityFragment.kt` — MainActivity fragment base exposing PlayerViewModel/LibraryViewModel and reacting to playback events.
   - **Purpose:** Shared base for fragments hosted inside MainActivity.
-  - **Responsibilities:** Activity-scoped PlayerViewModel/LibraryViewModel, MenuProvider registration, MediaEvent collection, window insets and bottom margins; conditionally style Aurora hierarchies and install the hamburger drawer entry (`ic_menu_24dp` with the library-drawer description) for library destinations.
+  - **Responsibilities:** Activity-scoped PlayerViewModel/LibraryViewModel, MenuProvider registration, MediaEvent collection, window insets and bottom margins, custom artist-image Set/Reset actions (picked image routed through `ImageCropContract` with `ImageCropPresets.ArtistImage` before `CustomArtistImageManager`, pending target restored across recreation, `CustomArtistImageManager.changes` refresh while STARTED and revision check on start); conditionally style Aurora hierarchies and install the hamburger drawer entry (`ic_menu_24dp` with the library-drawer description) for library destinations.
   - **Inputs:** MediaEvent flow, preferences (PLAY_ON_STARTUP_MODE, OPEN_ON_PLAY).
   - **Outputs:** onFavoriteContentChanged/onMediaContentChanged hooks; panel expansion.
   - **Dependencies:** Fragment, MenuProvider, Koin activityViewModel, applyWindowInsets, MainActivity.
@@ -3471,15 +3613,15 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** expandPanel triggered when playback starts or restores per preferences. The former configurable category strip is intentionally no longer injected anywhere (user decision recorded in ADR-037); category navigation lives in the drawer.
 
 
-- `ui/component/base/AbsRecyclerViewFragment.kt` - Base fragment with RecyclerView, toolbar, shuffle button, fast-scroller, mini-player margins and optional inline quick-search bar.
-  - **Purpose:** Standard library list scaffolding with toolbar, shuffle FAB, empty view and quick search.
-  - **Responsibilities:** Create adapter/layout manager, FastScroller, shuffle click/long-press (ShuffleModeFragment), mini-player/FAB margins, library menu, scroll-to-top; hosts `QuickSearchBar` in a ComposeView when the fragment implements `QuickSearchable`, restores/saves the fragment-owned query, mirrors it in Compose, replays a restored non-blank query, adds bottom padding/offset and forwards queries.
-  - **Inputs:** Abstract createAdapter/createLayoutManager, isShuffleVisible, titleRes, QuickSearchable implementation.
-  - **Outputs:** Shuffle/scan/equalizer/import actions; empty-state visibility; filtered list callbacks.
-  - **Dependencies:** AbsMainActivityFragment, FragmentMainRecyclerBinding, FastScroller, ImportPlaylistDialog, ShuffleModeFragment, NavController, QuickSearchable, QuickSearchBar, SsilencceTheme.
+- `ui/component/base/AbsRecyclerViewFragment.kt` - Base fragment with RecyclerView, toolbar, fast-scroller, mini-player margins and optional inline quick-search bar; no shuffle FAB.
+  - **Purpose:** Standard library list scaffolding with toolbar, optional H3 play-all first item, empty view and quick search.
+  - **Responsibilities:** Create adapter/layout manager, FastScroller, mini-player margins, library menu, scroll-to-top; owns the optional `supportsPlayAllHeader`/`playAllHeaderSpec` contract, wraps the content adapter in a `ConcatAdapter` with `PlayAllHeaderAdapter`, gives position 0 the full grid span when the header is present, and refreshes the spec from its adapter-data observer and `onResume`; hosts `QuickSearchBar` in a ComposeView when the fragment implements `QuickSearchable`, restores/saves the fragment-owned query, mirrors it in Compose, replays a restored non-blank query, adds bottom padding/offset and forwards queries through one entry point that captures/restores the list scroll origin (Back/clear restore the pre-search position). The layout, scroll-hide, balloon, FAB margin and ShuffleModeFragment hooks were removed.
+  - **Inputs:** Abstract createAdapter/createLayoutManager, titleRes, optional play-all spec, QuickSearchable implementation.
+  - **Outputs:** Scan/equalizer/import actions; optional play-all header; empty-state visibility; filtered list callbacks.
+  - **Dependencies:** AbsMainActivityFragment, FragmentMainRecyclerBinding, FastScroller, ImportPlaylistDialog, NavController, QuickSearchable, QuickSearchBar, SsilencceTheme, `PlayAllHeaderAdapter`, `LibraryPlayAllHeaderSpec`.
   - **Consumed by:** AbsRecyclerViewCustomGridSizeFragment and all library list fragments.
-  - **Related files:** `ui/component/base/AbsRecyclerViewCustomGridSizeFragment.kt`, `ui/component/base/QuickSearchable.kt`, `ui/component/compose/QuickSearchBar.kt`, `ui/component/views/TopAppBarLayout.kt`.
-  - **Notes:** Finishes CAB action mode on pause; dismisses shuffle dialog on PlaybackStarted. The quick-search bar only appears for QuickSearchable fragments; list padding and FAB offset are adjusted while it is visible. The query is saved in `onSaveInstanceState` and restored before the bar is composed; a restored query is replayed once so text and filtered list stay aligned (ADR-044).
+  - **Related files:** `ui/component/base/AbsRecyclerViewCustomGridSizeFragment.kt`, `ui/component/base/QuickSearchable.kt`, `ui/component/compose/QuickSearchBar.kt`, `ui/adapters/PlayAllHeaderAdapter.kt`, `ui/component/views/TopAppBarLayout.kt`.
+  - **Notes:** Finishes CAB action mode on pause. The quick-search bar only appears for QuickSearchable fragments; list padding is adjusted while it is visible. In Aurora the quick-search host adds no horizontal or bottom padding (the shared `QuickSearchBar` owns the 12 dp horizontal margin) and uses a `navigationHeightWithInsets + 8 dp` bottom margin written from the shared frame-synchronised IME source (direct writes cancel a running navigation tween; the 260 ms glide remains only for keyboard-hidden navigation/More row changes); list padding follows the mini-player margin (with the 64 dp search accessory), adding the 64 dp search stack only while the queue is empty; legacy keeps the previous margin/padding behavior. The query is saved in `onSaveInstanceState` and restored before the bar is composed; a restored query is replayed once so text and filtered list stay aligned (ADR-044). `QuickSearchScrollMemory` captures the list origin when the first query character arrives and restores it after the unfiltered rows are published, so Back #2 or the field's clear action returns to the pre-search position.
 
 
 - `ui/component/base/AbsRecyclerViewCustomGridSizeFragment.kt` - Extends AbsRecyclerViewFragment with list/grid modes, configurable grid size/view type and quick-search-aware bottom padding.
@@ -3490,48 +3632,48 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** AbsRecyclerViewFragment, GridViewType, R.integer column resources.
   - **Consumed by:** SongListFragment, AlbumListFragment, ArtistListFragment, GenresListFragment, PlaylistListFragment, YearsListFragment, FoldersListFragment.
   - **Related files:** `ui/component/base/AbsRecyclerViewFragment.kt`, `core/model/GridViewType.kt`, `ui/component/base/QuickSearchable.kt`.
-  - **Notes:** Grid mode when gridSize exceeds maxGridSizeForList; recycler padding per layout plus the quick-search bottom offset.
+  - **Notes:** Grid mode when gridSize exceeds maxGridSizeForList; recycler padding per layout plus the quick-search bottom offset. Aurora grid/list padding uses the animated mini-player margin plus the 64 dp search stack when no mini player is shown; legacy keeps the quick-search extra padding.
 
 
 - `ui/component/base/AbsPlayerFragment.kt` - Player screen base fragment (toolbar, song menu, animated background, gestures, player colors, dialogs, A-B repeat cycle, quick-access row, web screens, screencast, cast and share/art actions).
   - **Purpose:** Common behavior for all seven now-playing style fragments.
-  - **Responsibilities:** PlayerViewModel/LibraryViewModel wiring, gesture handling, color scheme animation, blur background, now-playing menu, quick actions, favorite toggling, navigation helpers.
-  - **Inputs:** MediaEvent/currentSong/colorScheme flows, Preferences gestures and cover actions.
-  - **Outputs:** onQuickActionEvent dispatch, PlayerColorScheme application, goToAlbum/Artist/Genre navigation.
-  - **Dependencies:** PlayerViewModel, PlayerGesturesController, CoverPagerFragment, Coil BlurTransformation, WebSearchDialog, DeleteSongsDialog, AddToPlaylistDialog.
+  - **Responsibilities:** PlayerViewModel/LibraryViewModel wiring, gesture handling, color scheme animation, blur background, now-playing menu, quick actions, favorite toggling, navigation helpers; hosts the inline fullscreen lyrics overlay inside the player view, owns back-to-collapse, updates the lyrics menu state, exposes `showInlineLyricsFullscreen()`, adds the "Lyrics editor" menu action and drives `NowPlayingAction.Lyrics` through inline cover lyrics/fullscreen instead of a navigation destination. Run 7 resolves the effective player color from the live picker preview, the stored per-song color or the position-keyed cover palette (clamped by `PlayerBackgroundColor`), resets to a neutral scheme on song change, opens the background-color bottom-sheet host from `action_background_color`, and falls back to fullscreen lyrics when `CoverPagerFragment.isLyricsHostAvailable` is false. Run 8 handles Set video/GIF and Remove video (hiding Remove without a clip), Create edit and the Instagram cover-edit shortcut, forwards panel show/hide and fullscreen-lyrics state to the cover pager, hides suspended actions without a song and exposes `isPlayerShown`/`setCoverPlayerVisible` to the Aurora shell. Run 9 hosts the inline lyrics screen-corner `LyricsTopControls` row as a top-end player-root Compose overlay (visible only while inline lyrics are shown and the panel is expanded, with legacy toolbar/quick-access clearance) and removes it with the view; the fullscreen surface keeps its own copy.
+  - **Inputs:** MediaEvent/currentSong/colorScheme flows, `songBackgroundColor`/`songBackgroundPreview` flows, Preferences gestures and cover actions.
+  - **Outputs:** onQuickActionEvent dispatch, PlayerColorScheme application, goToAlbum/Artist/Genre navigation, cover color published to Aurora.
+  - **Dependencies:** PlayerViewModel, PlayerGesturesController, CoverPagerFragment, PlayerBackgroundColor, BackgroundColorDialogFragment, Coil BlurTransformation, WebSearchDialog, DeleteSongsDialog, AddToPlaylistDialog.
   - **Consumed by:** Default/FullCover/Gradient/Plain/M3/Expressive/Peek player fragments.
-  - **Related files:** `ui/screen/player/styles/*`, `ui/component/base/AbsPlayerControlsFragment.kt`, `ui/screen/player/PlayerViewModel.kt`.
-  - **Notes:** goToDestination helper hides bottom bar and collapses sheet before navigating.
+  - **Related files:** `ui/screen/player/styles/*`, `ui/component/base/AbsPlayerControlsFragment.kt`, `ui/screen/player/PlayerViewModel.kt`, `ui/screen/player/BackgroundColorSheet.kt`, `ui/screen/lyrics/InlineLyricsFullscreen.kt`.
+  - **Notes:** goToDestination helper hides bottom bar and collapses sheet before navigating. The fullscreen lyrics overlay is a Compose child of the player root and is removed with the view; `nav_lyrics` is no longer a navigation destination (ADR-074). The palette is keyed by the queue position that requested it, so a palette arriving before the current-song flow updates is kept for the incoming song; a stale palette is never reused. The inline lyrics row is a sibling Compose overlay above the cover/player chrome, not part of the cover-sized lyrics fragment. Run-12 fw12g: the legacy video chrome controller, legacy hidden overlay and video lyrics overlay are hosted in `videoOverlayHost(root)` (`R.id.insetsConsumer` when present, i.e. legacy Expressive landscape, else root) so they respect system bars, cutout and navigation ribbon; the over-video sheet drag lock is scoped to scrollable over-video lyrics (`active && (videoNavigation || lyricsState is LyricsUiState.Plain)`).
 
 
 - `ui/component/base/AbsPlayerControlsFragment.kt` — Player controls base fragment (play/pause, repeat, shuffle, slider, titles) with animations.
   - **Purpose:** Shared playback controls behavior across player styles and mini-player.
-  - **Responsibilities:** Collect progress/duration/play-pause/repeat/shuffle flows, update MusicSlider and texts, skip-button hold/tap handling, extra-info long-press dialog, preference change handling.
-  - **Inputs:** PlayerViewModel flows, MusicSlider listener, Preferences keys.
-  - **Outputs:** Seek commands, play/pause/repeat/shuffle UI updates, marquee toggling.
-  - **Dependencies:** MusicSlider, PlayerAnimator, ExtraInfoPreferenceDialog, SkipButtonTouchHandler, MainActivity panel state.
+  - **Responsibilities:** Collect progress/duration/play-pause/repeat state/repeat tab/shuffle flows; expose one Basic repeat button or two Advanced song-end/queue-end buttons, the R2 icon mapping and per-axis content descriptions/tints; open the shared repeat modal on tap and cycle the song-end mode on long-press from the Basic button; open the floating shuffle dialog; update MusicSlider and texts, skip-button hold/tap handling, extra-info long-press dialog, preference change handling.
+  - **Inputs:** PlayerViewModel flows (`repeatSettingsFlow`, `repeatUiTabFlow`, shuffle), MusicSlider listener, Preferences keys.
+  - **Outputs:** Seek commands, play/pause/repeat/shuffle UI updates, marquee toggling, repeat/shuffle dialog hosts.
+  - **Dependencies:** MusicSlider, PlayerAnimator, ExtraInfoPreferenceDialog, SkipButtonTouchHandler, MainActivity panel state, `RepeatUiTab`, `ShuffleModeDialogFragment`.
   - **Consumed by:** Default/Gradient/Plain/M3/Expressive/Peek/FullCover controls fragments; SkipButtonTouchHandler by MiniPlayerFragment.
-  - **Related files:** `ui/screen/player/styles/*PlayerControlsFragment.kt`, `ui/screen/other/MiniPlayerFragment.kt`, `ui/component/views/MusicSlider.kt`.
-  - **Notes:** Requires parent AbsPlayerFragment; prefers remaining time on total-time click. Shared-preference callbacks return early when `view` is null so a queued notification cannot touch destroyed controls (ADR-047).
+  - **Related files:** `ui/screen/player/styles/*PlayerControlsFragment.kt`, `ui/screen/player/RepeatOptionsSheet.kt`, `ui/screen/player/ShuffleModeDialog.kt`, `ui/screen/other/MiniPlayerFragment.kt`, `ui/component/views/MusicSlider.kt`.
+  - **Notes:** Requires parent AbsPlayerFragment; prefers remaining time on total-time click. The queue repeat button is visible only in Advanced mode; its active tint means Repeat queue, while the song-end button is active for any song-end mode other than Play next. Shared-preference callbacks return early when `view` is null so a queued notification cannot touch destroyed controls (ADR-047).
 
 
 - `ui/component/base/AbsSlidingMusicPanelActivity.kt` — Base activity with sliding mini-player bottom sheet, bottom nav/rail, player styles, gestures, search.
   - **Purpose:** Main app shell combining library navigation, mini-player sheet and player container.
-  - **Responsibilities:** BottomSheetBehavior state management, player style selection, bottom nav/rail tab updates, hold-tab search, back press routing, queue-driven sheet hiding, preference reactions; optional Aurora ribbon/navigation/More scrim/drawer, content visibility/accessibility, background keyboard-focus blocking and shell-owned navigation clearance.
+  - **Responsibilities:** BottomSheetBehavior state management, player style selection, bottom nav/rail tab updates, hold-tab search, back press routing, queue-driven sheet hiding, preference reactions; optional Aurora ribbon/navigation/left-edge drawer swipe, content visibility/accessibility, background keyboard-focus blocking and shell-owned navigation clearance. More expansion renders the secondary row plus the full-screen scrim/menu overlay in a dedicated ComposeView between the player sheet and the ribbon; the overlay closes on scrim tap, second More tap or Back, choosing an item closes both surfaces, the mini player lift uses the existing peek-height animation, and the shared scan dialog plus the notification-close Close app action live here. The edge swipe is eligible only on library top-level destinations, with the sheet collapsed and the touch outside the visible player sheet; it is dispatched as a horizontal gesture before children see it. Exposes `bottomSearchAccessoryHeight` (64 dp on Aurora bottom-search destinations) and a synchronous snapshot-backed `navigationHeightWithInsets`; adds the accessory to the collapsed mini-player peek and to `LibraryViewModel` margins; cancels the previous peek animator before starting a new one; hosts the always-composed animated drawer; clears the player container to `INVISIBLE` at zero peek alpha and applies a dispatch-level `BottomSheetBehavior.isDraggable` boundary guard (only a gesture starting on the mini player may drag the sheet) so the collapsed sheet cannot steal taps or vertical drags from the bottom-search field. Drawer edits persist through `onAuroraDrawerCustomizationChange` into the existing per-group drawer preferences, so the Settings editor and the drawer stay in sync. It observes window insets on the shell root (later children no longer see the IME after the app bar consumes the dispatch), publishes the settled `imeBottomInset`, owns the single `ImeChromeAnimation`, and publishes the frame-synchronised `imeChromeBottomInset` plus `addImeChromeFrameListener`/`removeImeChromeFrameListener`; it writes the Aurora collapsed mini-player peek per keyboard frame from `max(navigation row, IME) + mini player + bottom-search accessory` (never tweened for IME changes) and restores the navigation-row stack when the keyboard hides. The settled apply is deferred one animation frame so the pre-animation end-state dispatch cannot place the chrome at the final position for a frame; `imeBottomInset`/`searchFieldBottomInset` remain the settled values used by content padding and the Back contract.
   - **Inputs:** MediaControllerOwner connection, PlayerViewModel queue/currentSong/colorScheme flows, Preferences.
-  - **Outputs:** Panel expand/collapse, library margins, tab menu rebuild, player fragment replacement.
+  - **Outputs:** Panel expand/collapse, library margins, tab menu rebuild, player fragment replacement, persisted drawer customization.
   - **Dependencies:** AbsBaseActivity, MediaControllerOwner, MiniPlayerFragment, retained player styles, AuroraPlayerFragment, Aurora Compose components, BottomSheetBehavior, NavigationBarView.
   - **Consumed by:** MainActivity.
   - **Related files:** `ui/screen/MainActivity.kt`, `ui/screen/other/MiniPlayerFragment.kt`, `ui/component/base/AbsBaseActivity.kt`.
-  - **Notes:** STATE_HIDDEN clears the queue (RemoveAllSongs); peek height accounts for bottom insets. Peek remains wrap-content; covered content is excluded from focus traversal. Shell destinations save isolated stacks; filtered search replacement discards the old active/saved Search. More preserves destination-owned sheet hiding and is dismissed before nested-settings Back navigation. Shared-preference callbacks return early when the activity is finishing/destroyed (ADR-047).
+  - **Notes:** STATE_HIDDEN clears the queue (RemoveAllSongs); peek height accounts for bottom insets. Peek remains wrap-content; covered content is excluded from focus traversal. Shell destinations save isolated stacks; filtered search replacement discards the old active/saved Search. The drawer preserves destination-owned sheet hiding and is dismissed before nested-settings Back navigation. The left-edge swipe intentionally does not claim the system back gesture, so the Home header menu icon remains the guaranteed drawer entry. Peek and library margins follow the shared 260 ms FastOutSlowIn motion for navigation/More row changes; an IME change is frame-driven instead and cancels a running peek animator, and the settled inset apply is posted one animation frame so a running keyboard animation claims it. Destination changes resolve the accessory synchronously before the margin/peek update; `nav_ghost_search` is excluded because its field is a top-bar field. Run 7 removed the `nav_lyrics` action dispatch; the stable `nav_lyrics` id remains declared without a navigation action, and full lyrics is reachable only from Now Playing (ADR-074). Shared-preference callbacks return early when the activity is finishing/destroyed (ADR-047). Run-12 fw12g adds `setVideoLyricsSheetDragLock(locked)` and honors the lock in `onPanelExpanded` (`bottomSheetBehavior.isDraggable = !videoLyricsSheetDragLocked`) so the over-video lyrics drag lock survives panel collapse/expand, while collapsed/one-line/no-video sheet dragging stays available.
 
 
 - `ui/component/base/AbsTagEditorActivity.kt` — Tag editor base activity: image selection (Photo Picker), SAF writing, Coil loading, tag saving.
   - **Purpose:** Shared scaffolding for song/album/artist tag editors.
-  - **Responsibilities:** Photo Picker + write-request launchers, image dialog (download/pick/web-search/restore/remove), Coil loading to bitmap, save with MediaStore write request, genre selector; optional view-owned Aurora backdrop and conditional legacy styling.
+  - **Responsibilities:** Photo Picker + write-request launchers, cover picks routed through `ImageCropContract` with `imageCropSpec` (default `ImageCropPresets.TagCover`; the artist editor overrides it to `ArtistImage`), image dialog (download/pick/web-search/restore/remove), Coil loading to bitmap, save with MediaStore write request, genre selector; optional view-owned Aurora backdrop and conditional legacy styling.
   - **Inputs:** EditTarget extra, TagEditorViewModel, abstract propertyMap/placeholderDrawable.
   - **Outputs:** viewModel.write results observed; image bitmap stored in ViewModel.
-  - **Dependencies:** AbsBaseActivity, TagEditorViewModel, Coil SingletonImageLoader, MediaStore.createWriteRequest, Jaudiotagger GenreTypes, SortField.
+  - **Dependencies:** AbsBaseActivity, TagEditorViewModel, Coil SingletonImageLoader, MediaStore.createWriteRequest, `ImageCropContract`/`ImageCropPresets`/`ImageCropSpec` (`ui/screen/imagecrop`), Jaudiotagger GenreTypes, SortField.
   - **Consumed by:** SongTagEditorActivity, AlbumTagEditorActivity, ArtistTagEditorActivity.
   - **Related files:** `ui/screen/tageditor/*TagEditorActivity.kt`, `ui/screen/tageditor/TagEditorViewModel.kt`.
   - **Notes:** EXTRA_TARGET parcelable extra; pre-R falls back to direct writeTags.
@@ -3561,13 +3703,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/component/views/TopAppBarLayout.kt` — Custom AppBarLayout toggling between simple or collapsing mode per preference.
   - **Purpose:** Provide toolbar/app-bar variant chosen by app-bar preference.
-  - **Responsibilities:** Inflate Simple or Collapsing appbar bindings, expose toolbar/title, pinWhenScrolled; use the simple floating-header anatomy under Aurora without changing the saved app-bar preference.
+  - **Responsibilities:** Inflate Simple or Collapsing appbar bindings, expose toolbar/title, pinWhenScrolled; use the simple floating-header anatomy under Aurora without changing the saved app-bar preference. Under Aurora it no longer installs the elevation-overlay `statusBarForeground`; the status-bar area stays fully transparent (Option H1, no gradient).
   - **Inputs:** AppBarMode preference (COLLAPSING/SIMPLE).
   - **Outputs:** Configured MaterialToolbar and title accessor.
   - **Dependencies:** AppBarLayout, CollapsingAppbarLayoutBinding, SimpleAppbarLayoutBinding, MaterialShapeDrawable.
   - **Consumed by:** fragment_main_recycler layout, SettingsFragment, CollapsibleAppBar compose wrapper.
-  - **Related files:** `ui/component/base/AbsRecyclerViewFragment.kt`, `ui/component/compose/CollapsibleAppBar.kt`, `util/Preferences.kt`.
-  - **Notes:** Landscape disables fitsSystemWindows in collapsing mode.
+  - **Related files:** `ui/component/base/AbsRecyclerViewFragment.kt`, `ui/component/compose/CollapsibleAppBar.kt`, `util/Preferences.kt`, `ui/theme/AuroraHeaderScroll.kt`.
+  - **Notes:** Landscape disables fitsSystemWindows in collapsing mode; the non-Aurora simple bar keeps the Material elevation-overlay status-bar foreground.
 
 
 - `ui/component/views/SquigglyProgress.kt` — Animated sine-wave progress drawable used by the player seekbar.
@@ -3587,8 +3729,8 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** Context, foreground drawable resource.
   - **Outputs:** getPlaceholderDrawable(context, res) factory.
   - **Dependencies:** Drawable, MaterialColors, getDrawableCompat.
-  - **Consumed by:** CoilExtension placeholder/error, tag editor activities, FullCoverPlayerFragment, PaletteColor/LyricsScreen color resolution.
-  - **Related files:** `coil/CoilExtension.kt`, `core/model/PaletteColor.kt`, `ui/screen/lyrics/LyricsScreen.kt`.
+  - **Consumed by:** CoilExtension placeholder/error, tag editor activities, FullCoverPlayerFragment.
+  - **Related files:** `coil/CoilExtension.kt`, `core/model/PaletteColor.kt`.
   - **Notes:** BACKGROUND_COLOR/FOREGROUND_COLOR attrs reused for palette extraction.
 
 
@@ -3781,8 +3923,8 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/component/menu/MenuItemClickExt.kt` - Extensions resolving menu item actions (play next, add to queue/playlist, share, delete, edit tags, navigate, export formats, entity shortcuts).
   - **Purpose:** Central song/album/artist/playlist menu action handling.
-  - **Responsibilities:** onSongMenu/onSongsMenu/onAlbumMenu/onAlbumsMenu/onArtistMenu/onArtistsMenu/onPlaylistMenu/onPlaylistsMenu routing to PlayerViewModel, dialogs, tag editors, navigation, M3U/M3U8/PLS export chooser, and entity shortcut add dialog.
-  - **Inputs:** Fragment, MenuItem, entity models.
+  - **Responsibilities:** onSongMenu/onSongsMenu/onAlbumMenu/onAlbumsMenu/onArtistMenu/onArtistsMenu/onPlaylistMenu/onPlaylistsMenu routing to PlayerViewModel, dialogs, tag editors, navigation, M3U/M3U8/PLS export chooser; optional `QueueSource` on song menus and source descriptors on album/artist/playlist play actions, plus the entity shortcut add dialog.
+  - **Inputs:** Fragment, MenuItem, entity models, optional `QueueSource`.
   - **Outputs:** Queue/play commands, toast feedback, dialog/navigation side effects, export/shortcut actions.
   - **Dependencies:** PlayerViewModel, LibraryViewModel, AddToPlaylistDialog, DeleteSongsDialog, DeletePlaylistDialog, EditPlaylistDialog, M3UWriter, PlaylistExportFormat, ShortcutHelper, NavigationExt args, BatchTagEditorActivity/BatchTagEditorViewModel.
   - **Consumed by:** AbsPlayerFragment, AbsRecyclerViewFragment menus, library fragments, SearchFragment.
@@ -3900,15 +4042,15 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Disables spinners when only one option supported.
 
 
-- `ui/component/preferences/dialog/ExtraInfoPreferenceDialog.kt` — Dialog with draggable RecyclerView (ExtraInfoAdapter) for player/widget extra info.
+- `ui/component/preferences/dialog/ExtraInfoPreferenceDialog.kt` — Compose sheet checklist (shared PreferenceReorderRow) for player/widget extra info.
   - **Purpose:** Reorder/enable extra-info metadata fields for player or widgets.
-  - **Responsibilities:** Build ExtraInfoAdapter, attach drag, reset-to-default button, persist to preference key on OK.
+  - **Responsibilities:** Build the shared Compose reorder rows in a mutable state list, reset-to-default button, persist to preference key on Done.
   - **Inputs:** Title, preference key, default MetadataField list (nowPlaying or appWidgets factories).
   - **Outputs:** Saved extra-info content preference.
-  - **Dependencies:** DialogFragment, ExtraInfoAdapter, DialogRecyclerViewBinding, BundleCompat parcelables.
+  - **Dependencies:** AuroraSheetDialogFragment, PreferenceSheetScaffold/PreferenceReorderRow, MetadataField, Preferences, BundleCompat parcelables.
   - **Consumed by:** PreferencesScreenFragment, AbsPlayerControlsFragment, ExpressivePlayerFragment.
-  - **Related files:** `ui/adapters/preference/ExtraInfoAdapter.kt`, `util/Preferences.kt`.
-  - **Notes:** Saves state across rotation via SAVED_KEY.
+  - **Related files:** `core/model/player/MetadataField.kt`, `ui/component/preferences/dialog/PreferenceDialogComponents.kt`, `util/Preferences.kt`.
+  - **Notes:** Saves state across rotation via SAVED_KEY. The whole checklist scrolls inside `PreferenceSheetScaffold`; the earlier embedded RecyclerView was removed because the Compose sheet gesture won the vertical drag in the Compose/View pointer interop. Reordering uses the shared up/down rows.
 
 
 - `ui/component/preferences/dialog/ClearQueueActionPreferenceDialog.kt` — Compose DialogFragment choosing the queue-clearing behavior.
@@ -3922,15 +4064,15 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Immediate persistence; scrolls to selected entry.
 
 
-- `ui/component/preferences/dialog/CategoriesPreferenceDialog.kt` — Dialog with draggable list (CategoryInfoAdapter) to enable/reorder library categories.
+- `ui/component/preferences/dialog/CategoriesPreferenceDialog.kt` — Compose sheet checklist (shared PreferenceReorderRow) to enable/reorder library categories.
   - **Purpose:** Configure visible and ordered library navigation categories.
-  - **Responsibilities:** Build CategoryInfoAdapter, drag attach, reset-to-default, validate at least one visible before persisting.
+  - **Responsibilities:** Build the shared Compose reorder rows in a mutable state list, reset-to-default, enforce max-5 and at-least-one (toasts), persist on Done.
   - **Inputs:** Preferences.libraryCategories; saved instance state.
   - **Outputs:** Updated LIBRARY_CATEGORIES preference.
-  - **Dependencies:** DialogFragment, CategoryInfoAdapter, DialogRecyclerViewBinding.
+  - **Dependencies:** AuroraSheetDialogFragment, PreferenceSheetScaffold/PreferenceReorderRow, CategoryInfo, Preferences.
   - **Consumed by:** PreferencesScreenFragment (LIBRARY_CATEGORIES).
-  - **Related files:** `ui/adapters/preference/CategoryInfoAdapter.kt`, `core/model/CategoryInfo.kt`.
-  - **Notes:** updateCategories refuses lists with no visible category.
+  - **Related files:** `core/model/CategoryInfo.kt`, `ui/component/preferences/dialog/PreferenceDialogComponents.kt`, `util/Preferences.kt`.
+  - **Notes:** updateCategories refuses lists with no visible category. The whole checklist scrolls inside `PreferenceSheetScaffold` (the same path as the other settings editors); the earlier embedded RecyclerView was removed because the Compose sheet gesture won the vertical drag in the Compose/View pointer interop. Reordering uses the shared up/down rows.
 
 
 - `ui/component/preferences/dialog/ActionOnCoverPreferenceDialog.kt` — Compose DialogFragment for the cover-gesture action (tap/double-tap/long-press).
@@ -4049,7 +4191,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** color, isPlaying, animate, barCount, barWidth, gap, min/maxHeightFraction, basePeriodMillis.
   - **Outputs:** Composable Canvas animation.
   - **Dependencies:** rememberInfiniteTransition, animateFloatAsState, LocalDensity, sin.
-  - **Consumed by:** QueueScreen, LyricsScreen.
+  - **Consumed by:** QueueScreen, InlineLyricsContent.
   - **Related files:** EqualizerWaveform.kt, AnimatedBackground.kt.
   - **Notes:** Heights squared-wave shaped; Reverse repeat mode; 220ms activity tween.
 
@@ -4131,7 +4273,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Thumb shows ic_check/ic_close; extraLarge shape clip.
 
 
-- `ui/component/compose/MediaImage.kt` — Media image with Coil (AsyncImage) and placeholder on load/error.
+- `ui/component/compose/MediaImage.kt` - Media image with Coil (AsyncImage) and placeholder on load/error. Run-12 fw3: one root `Box(modifier.then(rememberConstraintsSizeResolver))` stays in the layout tree for placeholder/loading/success states, the ImageRequest is remembered on `(model, context, sizeResolver)`, and thumbnails decode at the laid-out row size (46/48 dp) so queue row covers no longer stay stuck in Loading/placeholder.
   - **Purpose:** Coil-backed media cover image.
   - **Responsibilities:** rememberAsyncImagePainter with size resolver, ContentScale.Crop; placeholder on Loading/Error states.
   - **Inputs:** model, placeholderIcon, contentDescription, modifier.
@@ -4148,7 +4290,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** edges or per-edge Dp lengths, gradientStartAlpha, gradientEndAlpha.
   - **Outputs:** Modifier.
   - **Dependencies:** drawWithCache, Brush gradients, LocalLayoutDirection, BlendMode.
-  - **Consumed by:** LyricsView, LyricsScreen.
+  - **Consumed by:** LyricsView, InlineLyrics, InlineLyricsContent.
   - **Related files:** LyricsView.kt, AnimatedBackground.kt.
   - **Notes:** graphicsLayer alpha 0.99f; FadingEdges.None no-op.
 
@@ -4159,8 +4301,8 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** colors, animating.
   - **Outputs:** Modifier drawBehind.
   - **Dependencies:** Animatable, animateColorAsState, Brush.radialGradient, sin/cos.
-  - **Consumed by:** LyricsScreen.
-  - **Related files:** LyricsScreen.kt, FadingEdge.kt.
+  - **Consumed by:** InlineLyricsContent.
+  - **Related files:** InlineLyricsContent.kt, FadingEdge.kt.
   - **Notes:** Saturation clamped 0.15-0.45, lightness 0.18-0.28 for dark glow.
 
 
@@ -4175,15 +4317,15 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Surface surfaceContainer, RoundedCornerShape(4dp); arrow rotates when expanded.
 
 
-- `ui/component/compose/lyrics/LyricsView.kt` - Full Compose lyrics view: LazyColumn with synced scrolling, active line highlight, blur/shadow effects, RTL, line selection and long-press A-B callback.
+- `ui/component/compose/lyrics/LyricsView.kt` - Full Compose lyrics view: LazyColumn with synced scrolling, active line highlight, blur/shadow effects, RTL, and line selection with the rounded accent-aware highlight and a long-press selection callback.
   - **Purpose:** Render synced lyrics with playback-driven effects.
-  - **Responsibilities:** Auto-scroll/center active line, line scale/alpha, blur & shadow, karaoke/syllable selection, translations/transliterations, actor alignment, provider footer, BubblesLine; consume `inactiveTextAlpha` for inactive lines, the progressive-gradient brush and the provider credit.
-  - **Inputs:** LyricsViewState, LyricsViewSettings, contentPadding, fadingEdges, contentColor, isPowerSaveMode, hasBackgroundEffects, inactiveTextAlpha (default `.4f`; Aurora passes `.92f`), onSeekTo.
+  - **Responsibilities:** Auto-scroll/center active line, line scale/alpha, blur & shadow, karaoke/syllable selection, translations/transliterations, actor alignment, provider footer, BubblesLine; consume `inactiveTextAlpha` for inactive lines, the progressive-gradient brush and the provider credit; the active synced line is semi-bold. Run 8 adds `manualTranslations`: a nonblank manual/cache translation is drawn under the original line smaller/dimmer and suppresses the embedded translation for that line; the embedded translation is only the fallback where no manual line exists, so the two are never drawn together. Karaoke highlighting stays on the original content.
+  - **Inputs:** LyricsViewState, LyricsViewSettings, contentPadding, fadingEdges, contentColor, isPowerSaveMode, inactiveTextAlpha (default `.4f`; Aurora inline passes `.62f`), `manualTranslations` aligned by line index, onSeekTo.
   - **Outputs:** Composable LazyColumn.
   - **Dependencies:** LyricsViewState/Settings, SyncedLyrics, KaraokeLineView, SpannedWordText, fadingEdges, BlurEffect.
-  - **Consumed by:** LyricsScreen.
-  - **Related files:** KaraokeStyleText.kt, SpannedWordText.kt, FadingEdge.kt.
-  - **Notes:** BubblesLine from Lotus player; power-save disables advanced effects. The inactive alpha participates in the gradient brush `remember` keys, and the provider credit floors at `.5f` (legacy-neutral).
+  - **Consumed by:** `InlineLyricsContent`.
+  - **Related files:** KaraokeStyleText.kt, SpannedWordText.kt, FadingEdge.kt, `ui/screen/lyrics/InlineLyricsContent.kt`.
+  - **Notes:** BubblesLine from Lotus player; power-save disables advanced effects, which no longer require a background-effect setting. The inactive alpha participates in the gradient brush `remember` keys, and the provider credit floors at `.5f` (legacy-neutral).
 
 
 - `ui/component/compose/lyrics/KaraokeStyleText.kt` — Karaoke-style line rendering measuring syllables and animating text fill by playback time.
@@ -4214,7 +4356,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** Color, Bitmap, fallbackColorArgb.
   - **Outputs:** Color, List<Color>.
   - **Dependencies:** m3color Hct/Score, androidx Palette, onSurfaceLight/Dark.
-  - **Consumed by:** PlayerColorScheme (onThis), FullWidget (isDark), LyricsScreen (extractGradientColors).
+  - **Consumed by:** PlayerColorScheme (onThis), FullWidget (isDark).
   - **Related files:** Monet.kt, Theme.kt.
   - **Notes:** Gradient colors darkened to tone 20.
 
@@ -4251,6 +4393,46 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Related files:** IconifiedSlider.kt, player style screens.
   - **Notes:** Drag expands thumb/track sizes; amplitude 0 when paused.
 
+
+- `ui/component/compose/library/LibraryPlayAllHeader.kt` — Shared H3 library play-all header.
+  - **Purpose:** One Compose row for every library source: count/source on the left, play-order circle and filled Play circle on the right.
+  - **Responsibilities:** Render `<N> songs` + source subtitle (folders add `· incl. subfolders`), the 56 dp `AuroraDesign.floatingCircleSize` glass mode circle with the Off/Shuffle/Randomize glyph, the filled primary Play circle, and content descriptions for both actions.
+  - **Inputs:** `LibraryPlayAllHeaderSpec` (count, source, mode, includeSubfolders, callbacks).
+  - **Outputs:** Compose row; taps forwarded to the owner.
+  - **Dependencies:** Compose Material3, `AuroraDesign`, `Preferences.isAuroraAppearance`, `x_songs`, `play_all_mode_label`, `play_all_subtitle_with_subfolders`.
+  - **Consumed by:** `PlayAllHeaderAdapter`, album/artist/playlist/genre/year/folder fragments, `FoldersListFragment`.
+  - **Related files:** `PlayAllHeaderAdapter.kt`, `PlayAllHeaderBinding.kt`, `PlayAllMode.kt`.
+  - **Notes:** The mode circle only saves the mode; Play starts the source through `PlayAllPlayback`.
+
+- `ui/component/compose/library/PlayAllHeaderBinding.kt` — Binds a detail-header `ComposeView` to a fragment-owned `LibraryPlayAllHeaderSpec` snapshot.
+  - **Purpose:** Keep the header composition stable while count/mode updates recompose in place.
+  - **Responsibilities:** `DisposeOnViewTreeLifecycleDestroyed`, `SsilencceTheme` wrapper.
+  - **Inputs:** `State<LibraryPlayAllHeaderSpec?>`, optional Modifier.
+  - **Outputs:** Configured ComposeView.
+  - **Dependencies:** ComposeView, Compose runtime.
+  - **Consumed by:** album/artist/playlist/genre/year/folder detail fragments.
+  - **Related files:** `LibraryPlayAllHeader.kt`.
+  - **Notes:** Used by `res/layout*/item_detail_header.xml` and `fragment_detail_list.xml` `playAllHeader` rows.
+
+- `ui/component/compose/playagain/ScheduledRepeatIndicators.kt` — Compose indicators/actions for scheduled repeats.
+  - **Purpose:** Show a queue row's pending repeats and offer removal from Now Playing.
+  - **Responsibilities:** `ScheduledRepeatBadge` (numeric glass circle on a queue row thumbnail, plural accessibility description) and `ScheduledRepeatChip` (glass "Plays N more times" pill with a dropdown offering remove one/all).
+  - **Inputs:** Count; remove callbacks.
+  - **Outputs:** Compose UI.
+  - **Dependencies:** Compose Material 3, `AuroraDesign`, `R.string`/`R.plurals` play-again keys.
+  - **Consumed by:** `QueueScreen`, `AuroraPlayerScreen`.
+  - **Related files:** `QueueScreen.kt`, `AuroraPlayerScreen.kt`.
+  - **Notes:** The badge is shown in both Aurora and classic queue rows; the chip is Aurora/Compose-only.
+
+- `ui/component/compose/profile/ProfileAvatar.kt` — Circular profile avatar.
+  - **Purpose:** Show the internal avatar or the username monogram/person fallback.
+  - **Responsibilities:** Coil load from `avatarPath` with revision cache keys, circular clip and border, fallback monogram with theme colors, fallback person glyph.
+  - **Inputs:** `UserProfile`, size.
+  - **Outputs:** Avatar composable.
+  - **Dependencies:** Coil 3, `AuroraDesign`, Material theme.
+  - **Consumed by:** `ProfileScreen`, `ProfileEditSheet`, `SetupWizardScreen`.
+  - **Related files:** `data/model/UserProfile.kt`.
+  - **Notes:** No network request; the file is internal.
 
 - `ui/dialogs/WebSearchDialog.kt` — Dialog offering web search engines for a song, opening the browser.
   - **Purpose:** Pick search engine for a song.
@@ -4329,15 +4511,37 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Compose-only; no XML layout. Keep both remains the default; Replace is never preselected.
 
 
-- `ui/dialogs/playlists/EditPlaylistDialog.kt` — Edits an existing playlist (name, description, image with Photo Picker).
+- `ui/dialogs/playlists/EditPlaylistDialog.kt` — Edits an existing playlist (name, description, cover).
   - **Purpose:** Edit playlist metadata.
-  - **Responsibilities:** Pre-fill name/description/custom cover; PickVisualMedia image selection with Coil load; save via updatePlaylist + forceReload.
+  - **Responsibilities:** Pre-fill name/description/custom cover; the cover button opens the shared `PlaylistCoverMenu` (Choose image / Use album cover / Remove cover), Choose image picks through `PickVisualMedia` then `ImageCropContract` (`ImageCropPresets.PlaylistCover`, 1:1/1024), accepts the `AlbumCoverPickerDialog` result, previews the built-in Favorites cover when applicable, and saves via updatePlaylist + forceReload.
   - **Inputs:** PlaylistEntity via EXTRA_PLAYLIST.
   - **Outputs:** LibraryViewModel.updatePlaylist(ReloadType.Playlists).
-  - **Dependencies:** ActivityResultContracts.PickVisualMedia, coil3.load, DialogCreatePlaylistBinding, LibraryViewModel.
+  - **Dependencies:** ActivityResultContracts.PickVisualMedia, `ImageCropContract`/`ImageCropPresets` (`ui/screen/imagecrop`), coil3.load, DialogCreatePlaylistBinding, LibraryViewModel, PlaylistCoverMenu, AlbumCoverPickerDialog.
   - **Consumed by:** MenuItemClickExt.
-  - **Related files:** CreatePlaylistDialog.kt, MenuItemClickExt.kt.
-  - **Notes:** Favorites playlist name field disabled; validates non-empty name.
+  - **Related files:** CreatePlaylistDialog.kt, PlaylistCoverMenu.kt, AlbumCoverPickerDialog.kt, MenuItemClickExt.kt.
+  - **Notes:** Favorites playlist name field disabled; validates non-empty name. Removing the custom cover restores the built-in Favorites cover or the auto-generated mosaic.
+
+
+- `ui/dialogs/playlists/AlbumCoverPickerDialog.kt` — Compose album grid for the playlist "Use album cover" action.
+  - **Purpose:** Pick one album's cover as a playlist cover.
+  - **Responsibilities:** Bottom-sheet grid of albums with artwork, selection through the existing custom-cover pipeline, fragment-result cover URI.
+  - **Inputs:** LibraryViewModel albums, current playlist context.
+  - **Outputs:** `EXTRA_COVER_URI` fragment result.
+  - **Dependencies:** LibraryViewModel, MediaImage/Coil, Material3 ModalBottomSheet.
+  - **Consumed by:** CreatePlaylistDialog, EditPlaylistDialog.
+  - **Related files:** PlaylistCoverMenu.kt, CreatePlaylistDialog.kt, EditPlaylistDialog.kt, coil/CoverProvider.kt.
+  - **Notes:** Returns a `CoverProvider` cover URI; the caller stores a copy, so the chosen art survives source deletion.
+
+
+- `ui/dialogs/playlists/PlaylistCoverMenu.kt` — Shared cover-actions popup for the create/edit playlist dialogs.
+  - **Purpose:** Offer Choose image / Use album cover / Remove cover consistently.
+  - **Responsibilities:** Build the popup; show Remove cover only when a custom image exists; dispatch the selected callback.
+  - **Inputs:** Anchor view, hasCustomImage flag, three callbacks.
+  - **Outputs:** Callback invocation; no storage access.
+  - **Dependencies:** AppCompat PopupMenu, string resources.
+  - **Consumed by:** CreatePlaylistDialog, EditPlaylistDialog.
+  - **Related files:** AlbumCoverPickerDialog.kt, CreatePlaylistDialog.kt, EditPlaylistDialog.kt.
+  - **Notes:** Album cover picking reuses the existing custom-cover pipeline; no Room column is added.
 
 
 - `ui/dialogs/playlists/DeletePlaylistDialog.kt` - Confirmation dialog to delete one or more playlists and remove their dynamic shortcuts.
@@ -4353,13 +4557,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/dialogs/playlists/CreatePlaylistDialog.kt` — Creates a new playlist with name, description, cover and optional initial songs.
   - **Purpose:** Create custom playlists.
-  - **Responsibilities:** Name/description fields, PickVisualMedia cover, createCustomPlaylist observation, PlaylistCreatedCallback.
+  - **Responsibilities:** Name/description fields, shared `PlaylistCoverMenu` (Choose image / Use album cover / Remove cover), Choose image picks through `PickVisualMedia` then `ImageCropContract` (`ImageCropPresets.PlaylistCover`, 1:1/1024), `AlbumCoverPickerDialog` result, built-in Favorites cover preview, createCustomPlaylist observation, PlaylistCreatedCallback.
   - **Inputs:** List<Song> via EXTRA_SONGS (optional), callback.
   - **Outputs:** LibraryViewModel.createCustomPlaylist result, toasts.
-  - **Dependencies:** ActivityResultContracts.PickVisualMedia, coil3.load, DialogCreatePlaylistBinding, LibraryViewModel.
+  - **Dependencies:** ActivityResultContracts.PickVisualMedia, `ImageCropContract`/`ImageCropPresets` (`ui/screen/imagecrop`), coil3.load, DialogCreatePlaylistBinding, LibraryViewModel, PlaylistCoverMenu, AlbumCoverPickerDialog.
   - **Consumed by:** AddToPlaylistDialog, MenuItemClickExt, QueueFragment.
-  - **Related files:** AddToPlaylistDialog.kt, EditPlaylistDialog.kt.
-  - **Notes:** Shows inline error for blank name; duplicate playlist toast.
+  - **Related files:** AddToPlaylistDialog.kt, EditPlaylistDialog.kt, PlaylistCoverMenu.kt, AlbumCoverPickerDialog.kt.
+  - **Notes:** Shows inline error for blank name; duplicate playlist toast. The cover is optional and can be removed before creation.
 
 
 - `ui/dialogs/playlists/AddToPlaylistDialog.kt` — Compose bottom sheet with search and multi-select of playlists for adding songs.
@@ -4396,79 +4600,101 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/theme/Theme.kt` — SsilencceTheme (light/dark/black/dynamic schemes) and PlayerTheme (player color scheme).
   - **Purpose:** Root theme composition.
-  - **Responsibilities:** Build colorScheme from dark/black/dynamic preferences; dynamicDark/LightColorScheme on S+; black overrides; conditional Aurora scheme/content color/system typography; PlayerTheme copies player colors.
+  - **Responsibilities:** Build colorScheme from dark/black/dynamic preferences; dynamicDark/LightColorScheme on S+; black overrides; conditional Aurora scheme/content color/system typography; PlayerTheme copies player colors. Run 8 observes the accent/AMOLED/corner-radius/text-scale keys and derives `scaledTypography`/`uiCustomizationShapes` plus the AMOLED Aurora scheme, so the Customize UI values apply without an activity recreate loop. Run 9 resolves a saved accent through `AuroraAccent` and copies only `primary`/`onPrimary`/`secondaryContainer`/`onSecondaryContainer` into the Aurora scheme, leaving every surface role monochrome.
   - **Inputs:** darkTheme, blackTheme, dynamicColor, playerColorScheme, content.
   - **Outputs:** MaterialTheme wrappers.
   - **Dependencies:** Preferences, PlayerColorScheme, dynamicColorScheme APIs, customTypography.
-  - **Consumed by:** App entry screens, AddToPlaylistDialog, LyricsScreen (PlayerTheme).
+  - **Consumed by:** App entry screens, AddToPlaylistDialog, InlineLyrics (PlayerTheme).
   - **Related files:** Color.kt, Type.kt, Monet.kt.
   - **Notes:** Black theme uses surfaceContainerBlack resources. Non-Aurora Compose typography remains unchanged; system typography is selected only for Aurora with the custom-font switch off.
 
 
 - `ui/theme/AuroraDesign.kt` — Monochrome reference tokens and Compose color scheme.
   - **Purpose:** Shared black/white/glass design vocabulary for Aurora.
-  - **Responsibilities:** Define foreground, secondary/muted text, glass/border colors and matching Material 3 roles.
+  - **Responsibilities:** Define foreground, secondary/muted text, glass/border colors, the shared `floatingCircleSize` 56 dp floating-circle token and matching Material 3 roles. Run 8 adds snapshot-state `amoledBackground`/`cornerRadius` tokens through `applyUiCustomization` and a background getter returning pure black for AMOLED.
   - **Inputs:** None.
-  - **Outputs:** Color tokens and darkColorScheme.
-  - **Dependencies:** Compose Color, Material 3.
+  - **Outputs:** Color tokens, the floating-circle `Dp` token and darkColorScheme.
+  - **Dependencies:** Compose Color/Dp, Material 3.
   - **Consumed by:** Theme, Aurora components/player, queue and supporting surfaces.
-  - **Related files:** `res/values/aurora.xml`, `ui/theme/AuroraLegacyStyling.kt`.
+  - **Related files:** `res/values/aurora.xml`, `res/values/dimens.xml`, `ui/theme/AuroraLegacyStyling.kt`.
   - **Notes:** Alternate palettes are retained; no navy brand palette is substituted (ADR-036).
+
+
+- `ui/theme/AuroraMotion.kt` — Shared Aurora navigation and content-swap motion constants.
+  - **Purpose:** One source of truth for the 260 ms FastOutSlowIn shell motion and the short fade that replaces a screen's content set.
+  - **Responsibilities:** `AURORA_NAVIGATION_ANIMATION_MS` (260), `AURORA_CONTENT_SWAP_ANIMATION_MS` (140, fade-only content set replacement), `AuroraNavigationEasing` (CubicBezier .4,0,.2,1), `auroraNavigationTween(delayMillis)` and `auroraContentSwapTween()`.
+  - **Inputs:** Optional delay.
+  - **Outputs:** Compose `TweenSpec`.
+  - **Dependencies:** Compose animation core.
+  - **Consumed by:** `AuroraNavigation.kt`.
+  - **Related files:** `extensions/resources/ViewExt.kt`, `ui/screen/library/LibraryViewModel.kt` (same constants/spec).
+  - **Notes:** Do not change one call site without the others; the View animators use the equivalent `PathInterpolator` (ADR-073).
 
 
 - `ui/theme/AuroraLegacyStyling.kt` — Conditional reference styling for retained View-based screens and rows.
   - **Purpose:** Keep existing adapters/actions while sharing Aurora's visual vocabulary.
-  - **Responsibilities:** Transparent toolbars, glass cards/search field, row typography/image corners/menu targets, reusable glass drawable, and delegation of the reference header scroll treatment to `AuroraHeaderScroll`.
+  - **Responsibilities:** Transparent toolbars, glass cards, the main Search screen search row (48 dp glass pill with a 20 dp leading search glyph, 14 sp text, muted hint and 20 dp mic/clear icons), row typography/image corners/menu targets, reusable glass drawable, delegation of the reference header scroll treatment to `AuroraHeaderScroll`, and delegation of app-bar flattening (lift-on-scroll, background/elevation and collapsing scrims) to `AuroraHeaderScroll.styleAuroraAppBar`.
   - **Inputs:** Existing View hierarchy or media row; selected appearance.
   - **Outputs:** In-place styling without replacing data, menus or selection listeners.
-  - **Dependencies:** Material View components, Preferences.
+  - **Dependencies:** Material View components, `AuroraHeaderScroll`, Preferences.
   - **Consumed by:** AbsMainActivityFragment, MediaEntryViewHolder, preferences, MiniPlayerFragment.
   - **Related files:** `ui/theme/AuroraDesign.kt`, `ui/theme/AuroraHeaderScroll.kt`, `res/values/aurora.xml`.
-  - **Notes:** Returns immediately outside Aurora; per-row padding reserves 48 dp for menu controls.
+  - **Notes:** Returns immediately outside Aurora; per-row padding reserves 48 dp for menu controls; app bars keep no solid surface, elevation, collapsing scrim or status-bar scrim behind the floating actions. The `search_view` row is styled as one pill (the EditText plus its mic/clear siblings); the app bar/toolbar portion is owned by `AuroraHeaderScroll`. Run 9 adds `applyAuroraAccentTint`: checked switch thumb/track, checkable compound buttons, checkable chips, checkable toggle-group buttons, seek/progress bars and Material sliders are tinted from `AuroraAccent.palette(Preferences.accentColor)`. A `WeakHashMap`-guarded `RecyclerView.OnChildAttachStateChangeListener` tints preference/list rows created lazily after the first hierarchy pass; accent `0` returns before any tinting.
 
 
 - `ui/theme/AuroraHeaderScroll.kt` — Reference scroll treatment for the Aurora toolbar.
   - **Purpose:** Keep the hamburger/search/overflow actions visible and readable while the page scrolls, matching the golden header behaviour.
-  - **Responsibilities:** Pin simple app bars, fade/translate/blur the title with progress `(scrollTop - 6dp) / 28dp`, switch the action icons to floating glass pills (rounded, `#C716161A` with a `#17FFFFFF` stroke plus ripple and a soft elevation), collapse the simple header space through the scrolling-view overlay, and snap states when system animations are disabled. Collapsing-header screens (`R.id.app_bar` with `CollapsingToolbarLayout`) keep their scroll flags and pinned toolbar and receive the same pill treatment.
-  - **Inputs:** Fragment root view containing `R.id.appBarLayout` and `R.id.recyclerView` or `R.id.container`.
+  - **Responsibilities:** Pin simple app bars, fade/translate/blur the title with progress `(scrollTop - 6dp) / 28dp`, switch the action icons to floating glass circles (56 dp from `AuroraDesign.floatingCircleSize`, `#C716161A` with a `#17FFFFFF` stroke plus ripple and a soft elevation; action views are 8 dp wider than the painted circle to keep the gap), snap states when system animations are disabled, and re-read `R.id.aurora_keep_title_visible` on every apply pass (not once at style time), so a screen that sets the tag after the activity-wide styling still gets the non-fading fixed title. Simple pinned headers drop the zero-ratio `AppBarLayout.ScrollingViewBehavior`, fill the screen, reserve the measured app-bar height as scrolling-view top padding (kept in sync on layout/padding changes) and keep the bar on top with `translationZ = 1f`, so at rest the title is visible and while scrolling rows, circles and covers pass under the pills. Collapsing-header screens (`R.id.app_bar` with `CollapsingToolbarLayout`) keep their scroll flags and pinned toolbar. `styleAuroraAppBar` clears the AppBarLayout background, status-bar foreground, state-list elevation animator and elevation, and makes the `CollapsingToolbarLayout` background plus `contentScrim`/`statusBarScrim` transparent — Option H1, no band or strip.
+  - **Inputs:** Fragment root view containing `R.id.appBarLayout` and `R.id.recyclerView`, `R.id.recycler_view`, `R.id.container` or `R.id.scrollView`.
   - **Outputs:** In-place header/action styling driven by the scroll position; no data or menu changes.
-  - **Dependencies:** `TopAppBarLayout`, `AppBarLayout.ScrollingViewBehavior`, Preferences, RenderEffect (API 31+).
+  - **Dependencies:** `TopAppBarLayout`, `AppBarLayout.ScrollingViewBehavior` (detected and removed for pinned overlay), `CollapsingToolbarLayout`, Preferences, RenderEffect (API 31+).
   - **Consumed by:** Aurora library screens through `styleAuroraHierarchy`.
   - **Related files:** `ui/theme/AuroraLegacyStyling.kt`, `ui/component/views/TopAppBarLayout.kt`.
-  - **Notes:** Reduced motion replaces interpolation with a binary snap (observed once and on change, not per scroll event); blur is skipped below API 31 and throttled to 0.5 px changes; styling is idempotent per scroll view through the `aurora_header_scroll_styled` tag; collapsing-header screens keep their own collapse behaviour and are covered by the pill-only path; the floating pill uses a static translucent fill because View content has no backdrop blur. Target semantics and 48 dp touch targets are preserved.
+  - **Notes:** Reduced motion replaces interpolation with a binary snap (observed once and on change, not per scroll event); blur is skipped below API 31 and throttled to 0.5 px changes; styling is idempotent per scroll view through the `aurora_header_scroll_styled` tag; collapsing-header screens keep their own collapse behaviour and are covered by the pill-only path; the floating pill uses a static translucent fill because View content has no backdrop blur. No status-bar gradient or scrim is drawn. The pinned top padding is reapplied after fragment grid/list padding resets or app-bar height changes, and the light status-bar icons stay correct because Aurora forces the night appearance. Play-info is covered through `R.id.scrollView`. Action views are sized from the token (`64 x 56 dp`), keep at least a 56 dp touch target and preserve target semantics. The keep-title tag is checked on each pass so Folders and the Aurora flat folder detail can pin the folder name even when the tag is applied after the shared styling. Run 13 (es-qa-fix-r13): `applyPinnedHeaderSpace()` returns whether it changed the pinned top padding while the scrolling `RecyclerView` was at the top; in that case `apply()` snaps the list to position 0 (`scrollToPosition(0)`) and posts one re-apply so a padding change that arrives after the first layout does not leave content anchored behind the header (fixes the Playlists shortcut header overlap).
 
 
 - `ui/component/compose/aurora/AuroraRibbon.kt` — Faithful native reproduction of the reference aurora background and the shared Aurora motion gates.
   - **Purpose:** Reproduce the reference's layered white S, veil/glow field and dark overlay without runtime foreground blur.
-  - **Responsibilities:** Pre-render two per-layer rasters on Default from the reference stroke profiles (main five strokes w 240/180/96/32/3.2, SD 118/88/64/36/18; back three strokes w 190/110/28, SD 110/76/40 with .32 layer opacity) using the CTM-aware BlurMaskFilter conversion; cache paints, elliptical glow gradients (static veil, horizon, top), the eight-stop scrim and the mesh vertex buffer; warp each layer through its own overscan mapping (-8%/-16% main, -10%/-20% back) with the traveling wave (A=40, K=.0105, .55 rad/s, back phase pi) plus the approximated CSS wiggle; observe lifecycle, animation scale, battery saver and the motion preference.
+  - **Responsibilities:** Pre-render two per-layer rasters on Default from the reference stroke profiles (main five strokes w 240/180/96/32/3.2, SD 118/88/64/36/18; back three strokes w 190/110/28, SD 110/76/40 with .32 layer opacity) using the CTM-aware BlurMaskFilter conversion; cache paints, elliptical glow gradients (static veil, horizon, top), the eight-stop scrim and the mesh vertex buffer; warp each layer through its own overscan mapping (-8%/-16% main, -10%/-20% back) with the traveling wave (A=40, K=.0105, .55 rad/s, back phase pi) plus the approximated CSS wiggle; observe lifecycle, animation scale, battery saver and the motion preference. Run 8 applies the Customize UI two/three color stops, intensity and AMOLED base color, re-rendering only when one of those values changes.
   - **Inputs:** Visibility, modifier, motion preference and platform signals.
   - **Outputs:** Static reduced-motion shape or approximately 30 Hz warped ribbon; motion scale for native player animations.
   - **Dependencies:** Canvas, Android bitmap/blur mask/mesh/radial gradients, coroutines, Lifecycle, ContentObserver, PowerManager, SharedPreferences.
-  - **Consumed by:** AbsSlidingMusicPanelActivity, AbsTagEditorActivity, AuroraPlayerScreen, QueueScreen, LyricsScreen.
+  - **Consumed by:** AbsSlidingMusicPanelActivity, AbsTagEditorActivity.
   - **Related files:** `util/AuroraPreferences.kt`, `ui/theme/AuroraDesign.kt`, reference `ssilencce-auroras.html`.
   - **Notes:** Two ~0.77 MB bounded rasters replace the previous single shared bitmap; paints, gradients and vertices are created off-frame and no per-frame allocations occur. Updates stop when obscured, paused, disabled or power-saving; animation scale zero paints the reference's un-waved shape. Glow blurs are approximated by the gradients' soft ramps and the wiggle phase origin differs cosmetically from the CSS keyframes; emulator frame timing is not evidence of physical-device performance.
 
 
-- `ui/component/compose/aurora/AuroraNavigation.kt` — Six-destination shell, grouped library drawer and unavailable rows.
+- `ui/component/compose/aurora/AuroraNavigation.kt` — Six-destination ribbon, animated secondary row, sliding grouped library drawer with inline editing, and unavailable rows.
   - **Purpose:** Native reference navigation using actual Navigation destinations.
-  - **Responsibilities:** Primary/More navigation, accessible selected/disabled states, scrim-dismissable library drawer with the reference groups (Library / Discover / Sound & system), the app-mark header, real category/queue/search/EQ/settings destinations, most-played and recently-added entries, and capability reservations.
-  - **Inputs:** Destination, player/More availability, CategoryInfo list and navigation/search/top-tracks/last-added callbacks.
-  - **Outputs:** Real destination/search callbacks or explicitly unavailable explanatory rows.
-  - **Dependencies:** Compose Foundation/Material 3, CategoryInfo, AuroraDesign, main string/icon resources.
+  - **Responsibilities:** Accessible selected/disabled states, six-entry ribbon with the trailing More entry, the expanded secondary row built from the Aurora More catalog, the More cell's active state while expanded, scrim-dismissable library drawer with the reference groups (Library / Discover / Sound & system), real category/queue/search/EQ/settings destinations, most-played and recently-added entries, and capability reservations; the secondary row keeps the entry order/visibility chosen in the editor (search, artists, playlists, settings; no lyrics), both rows give one to six entries equal full-width slots with centered icons (only more than six entries scroll), queue entries use `ic_queue_24dp` while playlist entries keep the music-list glyph, and left-edge drawer access is owned by the activity. The More row is an `AnimatedVisibility` expand/shrink + fade using 260 ms FastOutSlowIn. The drawer slides in from the left with a fading scrim, keeps the user order/default order (Songs, Albums, Artists, Album artists, Folders, Playlists, Genres, Years, Composers, Queue, Home; Discover: Search, Most played, Recently added; Sound & system: Equalizer, Settings), draws the logo directly and has no subtitle, duplicate unavailable Composers row or lyrics entry. Run 7 inline edit mode: long-press any row or the header enters editing, every row shows a red circular remove button and a drag handle, the header shows Done, and a `+ Add section` row opens a grouped restore dialog; rows reorder by drag within their category with animated displacement, changes persist immediately through `onCustomizationChange`, back/scrim exits edit mode before dismissing, and a category whose entries are all hidden disappears with its header (a fully empty drawer shows only the header plus `+ Add section` while editing). Selection animates its indicator/background/tint.
+  - **Inputs:** Destination/player availability, More expansion/toggle, drawer visibility, More state, category list and navigation/search/top-tracks/last-added callbacks, customization-change callback.
+  - **Outputs:** Real destination/search callbacks or explicitly unavailable explanatory rows; persisted drawer customization states.
+  - **Dependencies:** Compose Foundation/Material 3, CategoryInfo, AuroraDesign, `NavigationCustomization`, main string/icon resources.
   - **Consumed by:** AbsSlidingMusicPanelActivity, AbsMainActivityFragment, queue/sound/timer screens.
-  - **Related files:** `ui/screen/MainActivity.kt`, `ui/theme/AuroraDesign.kt`, `res/drawable/app_logo_splash.xml`.
-  - **Notes:** The drawer header draws the app mark with the existing vector `app_logo_splash` in a 46 dp rounded black box (no raster/mipmap). The former category strip is retired app-wide per ADR-037; its contrast token `AuroraInactiveTabColor` is kept unused with an explanatory comment and `AuroraDesign.muted` is unchanged.
+  - **Related files:** `ui/screen/MainActivity.kt`, `ui/theme/AuroraDesign.kt`, `ui/theme/AuroraMotion.kt`, `core/model/navigation/NavigationCustomization.kt`, `res/drawable/app_logo_mark.xml`, `res/drawable/ic_drawer_drag_handle_24dp.xml`.
+  - **Notes:** The drawer header draws `R.drawable.app_logo_mark` directly at 40 dp tinted `AuroraDesign.foreground`; the dialog scrim fades while the panel translates in from the left. The former category strip is retired app-wide per ADR-037; its contrast token `AuroraInactiveTabColor` is kept unused with an explanatory comment and `AuroraDesign.muted` is unchanged. Both navigation rows divide the available width by the actual enabled entry count: one to six entries get equal full-width slots with centered icons (the default four-entry More row fills the width under the six-entry ribbon), and only a row with more than six entries scrolls horizontally with six visible slots. An empty row is skipped without dividing by zero, and the fixed one-to-six mode has no 48 dp floor; that floor remains only for the scrolling case. Vertical scroll is disabled while a row drag is active. Shell motion and bottom-search placement follow ADR-073. The selected top-bar indicator, selected icon and drawer selected-row icon use `MaterialTheme.colorScheme.primary`, so a saved accent colours navigation while the selection backgrounds stay neutral.
+
+
+- `ui/component/compose/aurora/AuroraMoreMenu.kt` — Aurora More overlay and floating glass menu.
+  - **Purpose:** Show the Musicolet-style overflow menu above the expanded secondary row.
+  - **Responsibilities:** Full-screen scrim with a Close action; 238 dp glass surface with 16 dp corners, hairline border, shadow and icon+label rows for Equalizer, Sleep timer, Scan, Settings, Help and info and the red Close app; fade/translate/scale enter and exit; exposes `AuroraMoreAction` values.
+  - **Inputs:** Visibility, dismiss and action callbacks.
+  - **Outputs:** `AuroraMoreAction` callbacks.
+  - **Dependencies:** Compose Foundation/Material 3, AuroraDesign, `ic_power_settings_new_24dp`.
+  - **Consumed by:** `AbsSlidingMusicPanelActivity`.
+  - **Related files:** `AuroraNavigation.kt`, `sliding_music_panel_layout.xml` (both orientations).
+  - **Notes:** The scrim closes on tap and the menu itself swallows taps; the overlay is hosted in a dedicated `auroraMoreOverlay` ComposeView above the ribbon so a second More tap can still dismiss it.
 
 
 - `ui/component/compose/aurora/AuroraHomeActions.kt` — Reference home action rows with real callbacks and library count.
   - **Purpose:** Native 2x2 compact action rows entering existing library actions.
-  - **Responsibilities:** Render top-tracks, last-added, history and shuffle rows with glass styling, 38 dp icon boxes, an optional song-count subtitle, a 66 dp minimum height and per-row equal heights so the subtitle tile matches its peer.
+  - **Responsibilities:** Render top-tracks, last-added, history and shuffle rows with glass styling, compact tile metrics (8 dp horizontal padding/gap, 32 dp icon box, 13 sp label), an optional song-count subtitle, a 66 dp minimum height and per-row equal heights so the subtitle tile matches its peer.
   - **Inputs:** Real song-count text and four callbacks.
   - **Outputs:** Existing HomeFragment actions.
   - **Dependencies:** Compose Foundation/Material 3, AuroraDesign, main string/icon resources.
   - **Consumed by:** HomeFragment.
   - **Related files:** `ui/adapters/HomeAdapter.kt`, `ui/screen/library/home/HomeFragment.kt`.
-  - **Notes:** No prototype song counts or library fixtures are used at runtime; the shuffle subtitle shows the real library count. Each row stretches to its intrinsic height (`IntrinsicSize.Min` + `fillMaxHeight`) like the reference's CSS grid, so no tile grows beyond its peer.
+  - **Notes:** No prototype song counts or library fixtures are used at runtime; the shuffle subtitle shows the real library count. Each row stretches to its intrinsic height (`IntrinsicSize.Min` + `fillMaxHeight`) like the reference's CSS grid, so no tile grows beyond its peer. The shuffle tile uses `shuffle_all_action` ("Shuffle all") while the shared `shuffle_action` key remains for other surfaces. Run 13 (es-qa-fix-r13): the compact tile metrics let long labels such as `Más reproducidas` wrap at word boundaries at large font scales.
 
 
 - `ui/theme/Color.kt` — Static Material 3 color palettes (lightScheme/darkScheme) for the default theme.
@@ -4528,13 +4754,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/component/views/AlbumCoverViewPager.java` — (NEW) ViewPager gating swiping on the album cover by the swipe-on-cover preference.
   - **Purpose:** Allow/disallow horizontal swiping of the now-playing cover pager.
-  - **Responsibilities:** Read Preferences.getSwipeOnCover, setAllowSwiping, consume touch events when disabled.
+  - **Responsibilities:** Read Preferences.getSwipeOnCover, setAllowSwiping, consume touch events when disabled; ignore a restored adapter/page state because cover pages are rebuilt from the live queue.
   - **Inputs:** AttributeSet; Preferences swipe-on-cover setting.
   - **Outputs:** Blocked or forwarded touch events.
   - **Dependencies:** androidx.viewpager.widget.ViewPager, Preferences.
   - **Consumed by:** fragment_player_album_cover layout inside CoverPagerFragment.
   - **Related files:** `res/layout/fragment_player_album_cover.xml`, `ui/screen/player/cover/CoverPagerFragment.kt`.
-  - **Notes:** Returns true for all touches when swiping disabled.
+  - **Notes:** Returns true for all touches when swiping disabled; `onRestoreInstanceState` passes only the empty base state so a previous session's adapter state cannot resurrect stale pages.
 
 
 - `ui/component/views/BaselineGridTextView.java` — (NEW) MaterialTextView aligning text baselines and heights to the 4dp grid with optional maxLinesByHeight.
@@ -4572,15 +4798,15 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 ### ui/screen/
 
-- `ui/screen/MainActivity.kt` — Main activity extending AbsSlidingMusicPanelActivity; NavHost, playback intents, MediaController commands, dynamic/entity shortcuts, audio-focus ask dialog, update search.
+- `ui/screen/MainActivity.kt` — Main activity extending AbsSlidingMusicPanelActivity; NavHost, playback intents, MediaController commands, dynamic/entity shortcuts, audio-focus ask dialog, playback-death battery prompt, update search.
   - **Purpose:** App entry activity hosting navigation, playback intents, MediaController custom events.
-  - **Responsibilities:** NavHost graph setup, last-page start destination, custom command handling, playback shortcuts, entity-shortcut intent resolution/queue opening, audio-focus ask dialog, bottom-nav visibility, update search, scan dialog.
+  - **Responsibilities:** NavHost graph setup, last-page start destination, custom command handling, playback shortcuts, entity-shortcut intent resolution/queue opening, audio-focus ask dialog, bottom-nav visibility, update search, scan dialog; `ACTION_OPEN_REPEAT_OPTIONS` opens `RepeatOptionsDialog` (tag-guarded, state-saved fallback), and `PlayerViewModel.appMessage` is toasted globally (max-queues eviction). `nav_profile` hides the player bottom sheet (and bottom navigation in the legacy shell); queue labels use `queue_label`. Registers the `PlaybackDeathBatteryDialog.RESULT_KEY` listener, calls `maybeShowPlaybackDeathBatteryPrompt()` from `onCreate`/`onResume` (consumes `PlaybackDiagnostics.consumeBackgroundPlaybackDeath()`, checks `Preferences.playbackDeathBatteryPromptShown` and `PowerManagementGuide.isPlaybackBatteryRestricted`, marks the pref and shows the dialog once), and `openBatteryGuideFromSettings()` navigates to `nav_settings` with `SettingsFragment.ARG_OPEN_BATTERY_GUIDE`.
   - **Inputs:** Intents/actions (shortcuts, media URIs), MediaController custom commands, Preferences.
   - **Outputs:** PlayerViewModel commands (playMediaId, openQueue, restorePlayback, confirm/cancel audio focus), UpdateDialog, toasts.
   - **Dependencies:** AbsSlidingMusicPanelActivity, PlayerViewModel, LibraryViewModel, UpdateViewModel, MediaController.Listener, Playback, MediaIDs, ShortcutHelper.
   - **Consumed by:** Launcher activity (AndroidManifest); AbsRecyclerViewFragment calls scanAllPaths().
-  - **Related files:** navigation/graph_main.xml, UpdateDialog, IScrollHelper, util/ShortcutHelper.kt.
-  - **Notes:** Aurora start/last-page resolution uses `AuroraStartDestinationPolicy` to exclude `nav_queues`; classic keeps the Queues category and its restore behavior. Custom commands relay MediaEvent to PlayerViewModel; implements MediaController.Listener. `com.ssilencce.shortcut.ENTITY` resolves album/artist/folder/playlist targets and reports unavailable ones; a newer entity shortcut cancels the previous lookup job so only the last intent can publish. Focus-state queries on connection/resume reconcile a stable-tag AudioFocusAskDialog; stale query responses cannot replace a newer focus event (ADR-042, ADR-044, ADR-045). Bottom-nav visibility recognizes the AlbumArtists/Composers destinations; the nav graph adds their list fragments and composer detail argument.
+  - **Related files:** navigation/graph_main.xml, UpdateDialog, RepeatOptionsDialog.kt, IScrollHelper, util/ShortcutHelper.kt.
+  - **Notes:** Aurora start/last-page resolution uses `AuroraStartDestinationPolicy` to exclude `nav_queues`; classic keeps the Queues category and its restore behavior. Custom commands relay MediaEvent to PlayerViewModel; implements MediaController.Listener. `com.ssilencce.shortcut.ENTITY` resolves album/artist/folder/playlist targets and reports unavailable ones; a newer entity shortcut cancels the previous lookup job so only the last intent can publish. Focus-state queries on connection/resume reconcile a stable-tag AudioFocusAskDialog; stale query responses cannot replace a newer focus event (ADR-042, ADR-044, ADR-045). Bottom-nav visibility recognizes the AlbumArtists/Composers destinations; the nav graph adds their list fragments and composer detail argument. The Scan media dialog moved to the shared `AbsSlidingMusicPanelActivity.scanAllPaths()` so the library menu and the Aurora More menu use the same flow; `MainActivity` inherits it unchanged for existing callers. Run 7b routes queue labels through the active queue name or `queue_label` and treats `nav_profile` as a content destination without the player sheet. Run-12 fw12e adds the one-time playback-death battery prompt and the navigation to Settings > Battery & background (ADR-089).
 
 
 - `ui/screen/about/AboutFragment.kt` — Fragment inflating a ComposeView with AboutScreen, handling back and transitions.
@@ -4596,7 +4822,7 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/about/AboutScreen.kt` — Compose "About" screen: app info, contributors table, licenses with dialog, more contributors.
   - **Purpose:** Display app info, contributors, licenses, support links.
-  - **Responsibilities:** Version from PackageManager, Contributor enum list, translators JSON via Contribution.loadContributions, licenses via produceLibraries/AboutLibraries LibrariesContainer, openUrl actions, share invitation.
+  - **Responsibilities:** Version from PackageManager, Contributor enum list, translators JSON via Contribution.loadContributions, licenses via produceLibraries/AboutLibraries LibrariesContainer, openUrl actions, share invitation; the author-section GitHub/email icon buttons use `R.string.view_profile_on_github` / `R.string.write_an_email` for their accessibility labels (no hardcoded English).
   - **Inputs:** onBackClick callback, BuildConfig, Constants links.
   - **Outputs:** About UI with ModalBottomSheets for translators/licenses.
   - **Dependencies:** AboutLibraries (mikepenz), Coil AsyncImage, MarkdownText, CollapsibleAppBarScaffold, Constants, App.isPlayStoreBuild.
@@ -4704,6 +4930,16 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Landscape forces expanded BottomSheet.
 
 
+- `ui/screen/library/PlayAllPlayback.kt` — Starts a library source in the header's saved order.
+  - **Purpose:** Route Play through queue-unify while applying Off/Shuffle/Randomize.
+  - **Responsibilities:** `PlayerViewModel.playAllFromHeader`; Off/Shuffle/Randomize map to `openQueue(Off/On)` and every mode applies its typed `SET_SHUFFLE_STATE` only from the `openQueue` acceptance callback, after checking the accepted queue id/source key still match the active queue. A refused, stale or cancelled request never touches the previous queue.
+  - **Inputs:** songs, `QueueSource?`, `PlayAllMode`.
+  - **Outputs:** Queue activation and the accepted queue's typed shuffle state.
+  - **Dependencies:** `PlayerViewModel.openQueue`/`setShuffleModeState`, `QueueSource`, `QueueOpenAccepted`.
+  - **Consumed by:** all header-bearing library fragments.
+  - **Related files:** `PlayerViewModel.kt`, `QueueSource.kt`, `QueueOpenAccepted.kt`.
+  - **Notes:** Shuffle explicitly selects standard Shuffle instead of retaining an already-active Randomize order; an empty song list is a no-op.
+
 - `ui/screen/library/LibraryResult.kt` — Library operation results (HandleIntentResult, AddToPlaylistResult, ImportResult, conflict state).
   - **Purpose:** Data classes modeling outcomes of library operations.
   - **Responsibilities:** HandleIntentResult (handled, songs, position, failed), AddToPlaylistResult progress flags, ImportResult localized messages with actual stored name/outcome/song count, PlaylistImportConflictState with existing matches/counts/replace block and inline error enums.
@@ -4717,13 +4953,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/LibraryViewModel.kt` — Central library ViewModel: LiveData of all collections, forced reloads, intents, shuffle, playlist import, loading animations.
   - **Purpose:** Central ViewModel feeding all library screens with collections and operations.
-  - **Responsibilities:** LiveData for songs/albums/artists/album artists/composers/playlists/genres/years/filesystem/suggestions and a reloadable Not Recently Played list, forceReload(ReloadType), intent handling, playlist CRUD/import, blacklist, margin animations, scrobbling login; loads genre and folder Advance Shuffle groups (`getGenreShuffleGroups`, `getFolderShuffleGroups`) on IO.
+  - **Responsibilities:** LiveData for songs/albums/artists/album artists/composers/playlists/genres/years/filesystem/suggestions and a reloadable Not Recently Played list, forceReload(ReloadType), intent handling, playlist CRUD/import, blacklist, 260 ms FastOutSlowIn library-margin animation that interpolates both the mini-player margin and (Aurora only) the navigation margin, cancels the previous animator on rapid changes and feeds FAB/list/search paddings, scrobbling login; loads genre and folder Advance Shuffle groups (`getGenreShuffleGroups`, `getFolderShuffleGroups`) on IO; `navigateToPath` restores the hierarchy root/last remembered path, keeps the current level on reloads and falls back to the root when a remembered path is empty; `forceReload(Folders)`/`reloadAll()` invalidate the folder-tree cache before reloading, and playlist add/remove calls `PlaylistQueueSync`. `updatePlaylist` creates the replacement custom image before deleting the old one and keeps the old cover when creation fails. `songsByFolder(path, includeSubfolders)` is a one-shot suspend lookup for folder "Play all".
   - **Inputs:** Repository, InclExclDao, CustomPlaylistImageManager, intents, Preferences, StorageUtil.
   - **Outputs:** Collection and Not Recently Played LiveData, HandleIntentResult/AddToPlaylistResult/ImportResult, PlaylistImportConflictState flow/LiveData, FileSystemQuery, LibraryMargin.
-  - **Dependencies:** Repository, PlaylistImportNameResolver, InclExclDao, CustomPlaylistImageManager, Preferences, CategoryInfo, MediaScannerConnection, Mutex.
+  - **Dependencies:** Repository, PlaylistImportNameResolver, PlaylistQueueSync, InclExclDao, CustomPlaylistImageManager, Preferences, CategoryInfo, MediaScannerConnection, Mutex, `ui/theme/AuroraMotion.kt`.
   - **Consumed by:** Library fragments, MainActivity, AddToPlaylistDialog, CreatePlaylistDialog, ImportPlaylistDialog, PlaylistImportConflictDialog, ShuffleModeBottomSheet.
-  - **Related files:** HomeResult (SuggestedResult), ReloadType enum, LibraryResult, playlist dialogs.
-  - **Notes:** Init initializes blacklist and deletes missing content; declares ReloadType enum. Pending import state may be lost on process death without DB mutation. Backup restore does not call these methods.
+  - **Related files:** HomeResult (SuggestedResult), ReloadType enum, LibraryResult, playlist dialogs, PlaylistQueueSync.kt.
+  - **Notes:** Init initializes blacklist and deletes missing content; declares ReloadType enum. Pending import state may be lost on process death without DB mutation. Backup restore does not call these methods. Hierarchy navigation persists `Preferences.lastFolderPath`; the folder cache is a per-scan generation and is dropped on Folders reload or external media change. The legacy navigation margin remains instantaneous; the animator no longer uses the generic 350 ms helper (ADR-073).
 
 
 - `ui/screen/library/home/HomeBinding.kt` — Typed wrapper of the home layout views.
@@ -4739,13 +4975,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/home/HomeFragment.kt` — Library home screen: greeting header, last added, top tracks, history, shuffle button and suggestions.
   - **Purpose:** Home tab aggregating suggestions and quick library actions.
-  - **Responsibilities:** HomeAdapter over SuggestedResult, header title, shuffle/last-added/top-tracks/history clicks, suggestion adapters per ContentType, margins, settings-only menu; Aurora replaces the legacy quick-action strip with compact Compose action rows and adds an always-visible search action routed through the shell's real destination.
-  - **Inputs:** LibraryViewModel suggestions/miniPlayerMargin, PlayerViewModel.
-  - **Outputs:** Navigation to detail lists/playlist/album/artist, openAndShuffleQueue, forceReload.
-  - **Dependencies:** AbsMainActivityFragment, HomeAdapter, AlbumAdapter/ArtistAdapter/SongAdapter, NavigationExt args, onSongMenu extensions.
+  - **Responsibilities:** HomeAdapter over SuggestedResult, header title, shuffle/last-added/top-tracks/history clicks, suggestion adapters per ContentType, margins, settings-only menu, and the Home-header avatar action view (avatar/monogram/person) opening `nav_profile` and refreshing on resume. Aurora replaces the legacy quick-action strip with compact Compose action rows and adds an always-visible search action routed through the shell's real destination. The Aurora Home header menu icon opens the drawer and the Aurora artist suggestion adapter uses `item_artist_rail`; legacy keeps the search navigation icon.
+  - **Inputs:** LibraryViewModel suggestions/miniPlayerMargin, PlayerViewModel, `UserProfileStore`.
+  - **Outputs:** Navigation to detail lists/playlist/album/artist/profile, openAndShuffleQueue, forceReload.
+  - **Dependencies:** AbsMainActivityFragment, HomeAdapter, AlbumAdapter/ArtistAdapter/SongAdapter, NavigationExt args, onSongMenu extensions, `UserProfileStore`, `ProfileAvatar`, `res/layout/item_toolbar_profile_avatar.xml`.
   - **Consumed by:** NavHost graph (nav_home) via AbsSlidingMusicPanelActivity.
   - **Related files:** HomeBinding, HomeResult, DetailListFragment, AlbumDetailFragment, ArtistDetailFragment.
-  - **Notes:** Implements IHomeCallback/IScrollHelper; reloads suggestions on media/favorite changes. Aurora keeps Settings in the overflow and the all-songs observer is registered once, backing the shuffle action.
+  - **Notes:** Implements IHomeCallback/IScrollHelper; reloads suggestions on media/favorite changes. Aurora keeps Settings in the overflow and the all-songs observer is registered once, backing the shuffle action. The header avatar shows the local profile identity without starting profile aggregation.
 
 
 - `ui/screen/library/home/HomeResult.kt` — SuggestedResult with Idle/Loading/Ready states for home suggestions.
@@ -4761,21 +4997,21 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/albums/AlbumListFragment.kt` — Album list/grid fragment with shuffle, menus and detail navigation.
   - **Purpose:** Browse albums grid with view-type/grid-size persistence.
-  - **Responsibilities:** Observe getAlbums(), shuffle through `PlayerViewModel.openShuffle(entity = ShuffleGroupEntity.Album)` so the configured album song order applies, AlbumSortMode.AllAlbums menu, detail navigation, SharedPreferences persistence, and an API 30+ composer filter derived from `Album.songs` with `ComposerNamePolicy`.
-  - **Inputs:** LibraryViewModel albums, Preferences, AlbumAdapter, composer names, saved filter state.
-  - **Outputs:** Navigation nav_album_detail, forceReload(ReloadType.Albums), filtered album grid.
-  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, AlbumAdapter, AlbumSortMode, ShuffleGroupEntity.Album, ComposerNamePolicy, ComposeChoiceDialogFragment/showComposeChoice, hasR().
+  - **Responsibilities:** Observe getAlbums(), AlbumSortMode.AllAlbums menu, detail navigation, SharedPreferences persistence, an API 30+ composer filter derived from `Album.songs` with `ComposerNamePolicy`, and the H3 play-all spec over the visible albums' songs (`QueueSource.allSongs`, per-`AlbumsList` mode). The group-shuffle FAB is removed.
+  - **Inputs:** LibraryViewModel albums, Preferences, AlbumAdapter, composer names, saved filter state, `AlbumsList` play-all mode.
+  - **Outputs:** Navigation nav_album_detail, forceReload(ReloadType.Albums), filtered album grid, `playAllFromHeader`.
+  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, AlbumAdapter, AlbumSortMode, ComposerNamePolicy, ComposeChoiceDialogFragment/showComposeChoice, hasR(), `LibraryPlayAllHeader`, `PlayAllPlayback`, `PlayAllMode`.
   - **Consumed by:** NavHost graph (nav_albums).
-  - **Related files:** AlbumDetailFragment, LibraryViewModel, core/model/ComposerNamePolicy.kt, ui/dialogs/ComposeChoiceDialog.kt.
+  - **Related files:** AlbumDetailFragment, LibraryViewModel, core/model/ComposerNamePolicy.kt, ui/dialogs/ComposeChoiceDialog.kt, `LibraryPlayAllHeader.kt`.
   - **Notes:** Reloads on resume and onMediaContentChanged. Filter by composer is hidden below API 30 or when no normalized composer names exist; quick search applies after the composer filter and the selected composer is restored from instance state.
 
 
 - `ui/screen/library/albums/AlbumDetailFragment.kt` — Album detail with cover header, song list, similar albums, Last.fm wiki and container transition.
   - **Purpose:** Album detail screen combining header, songs, similar albums, wiki.
-  - **Responsibilities:** ConcatAdapter assembly, sort popups, play/shuffle, search/play-info navigation, MaterialContainerTransform, compact song view and duration toggles, and in-place QuickSearchHost filtering of the Songs section (title/album/display artist) with a `quick_search_empty` section header and filtered header playback.
-  - **Inputs:** AlbumDetailFragmentArgs (albumId), AlbumDetailViewModel, LastFmAlbum wiki, saved quick-search query.
-  - **Outputs:** Navigation to artist/search/play-info, openQueue/openAndShuffleQueue using the visible songs.
-  - **Dependencies:** HeaderAdapter, SimpleSongAdapter, AlbumAdapter, WikiAdapter, HorizontalListAdapter, QuickSearchHost/Policy, Coil albumImage.
+  - **Responsibilities:** ConcatAdapter assembly, sort popups, the H3 `LibraryPlayAllHeader` replacing the detail play/shuffle/search buttons (search stays in the toolbar), search/play-info navigation, MaterialContainerTransform, compact song view and duration toggles, and in-place QuickSearchHost filtering of the Songs section (title/album/display artist) with a `quick_search_empty` section header and filtered header playback.
+  - **Inputs:** AlbumDetailFragmentArgs (albumId), AlbumDetailViewModel, LastFmAlbum wiki, saved quick-search query, `AlbumDetail` play-all mode.
+  - **Outputs:** Navigation to artist/search/play-info, `playAllFromHeader` using the visible songs and `QueueSource.album`.
+  - **Dependencies:** HeaderAdapter, SimpleSongAdapter, AlbumAdapter, WikiAdapter, HorizontalListAdapter, QuickSearchHost/Policy, Coil albumImage, `LibraryPlayAllHeader`, `PlayAllHeaderBinding`, `PlayAllPlayback`, `PlayAllMode`.
   - **Consumed by:** Navigation nav_album_detail.
   - **Related files:** AlbumDetailViewModel, AlbumListFragment, ArtistDetailFragment, QuickSearchSupport.kt.
   - **Notes:** Navigates up on empty album; retries wiki in default language. Quick search filters songs only; album rails/wiki/header metadata stay full. The song header shows `quick_search_empty` only when the full `allSongs` source is non-empty, the query is non-blank and the visible song list is empty. The full song snapshot survives async reloads and query restoration.
@@ -4794,13 +5030,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/artists/ArtistListFragment.kt` — Shared artist/album-artist/composer list/grid fragment with shuffle, sorting and context menus.
   - **Purpose:** Browse artist-like entries with sorting and optional album-artist toggle.
-  - **Responsibilities:** Observe the LiveData selected by `ArtistListKind`, shuffle through the entity matching `ArtistListKind` (Artist, AlbumArtist, Composer) so each tab uses its own configured song order, ArtistSortMode.AllArtists menu, detail navigation, per-kind view/grid persistence; hide the legacy onlyAlbumArtists toggle when Album artists is visible.
+  - **Responsibilities:** Observe the LiveData selected by `ArtistListKind`, ArtistSortMode.AllArtists menu, detail navigation, per-kind view/grid persistence; hide the legacy onlyAlbumArtists toggle when Album artists is visible. The floating shuffle FAB and its callbacks are removed; these lists do not host the H3 header.
   - **Inputs:** LibraryViewModel artists/album artists/composers, Preferences, ArtistAdapter, CategoryInfo.
   - **Outputs:** Navigation nav_artist_detail, forceReload for the matching ReloadType.
-  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, ArtistAdapter, ArtistSortMode, ShuffleGroupEntity.
+  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, ArtistAdapter, ArtistSortMode.
   - **Consumed by:** NavHost graph (nav_artists, nav_album_artists, nav_composers) and the two thin subclasses.
   - **Related files:** AlbumArtistListFragment.kt, ComposerListFragment.kt, ArtistDetailFragment, LibraryViewModel.
-  - **Notes:** Default view type Circle; Artists keeps its original preference keys, while album artists/composers use separate keys. `ArtistListKind` is defined in this file.
+  - **Notes:** Default view type Circle; Artists keeps its original preference keys, while album artists/composers use separate keys. `ArtistListKind` is defined in this file. The queue label for artist/album-artist/composer sources is `queue_label`; the adapter/detail pass the matching `QueueSource`.
 
 
 - `ui/screen/library/artists/AlbumArtistListFragment.kt` — Album-artist tab using the shared artist list.
@@ -4827,10 +5063,10 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/artists/ArtistDetailFragment.kt` — Artist/album-artist/composer detail: header image, albums/songs, optional similar artists and biography.
   - **Purpose:** Artist-like detail combining albums, songs and optional editorial content.
-  - **Responsibilities:** ConcatAdapter with GridLayoutManager span lookup, sort popups, play/shuffle, preferences (horizontal albums, ignore singles, compact songs), container transition, and songs-only QuickSearchHost filtering (title/album/display artist) with a `quick_search_empty` song header. Composer mode skips biography/similar artists and hides tag-editor/play-info actions.
-  - **Inputs:** ArtistDetailFragmentArgs (artistId, artistName, composerName), ArtistDetailViewModel, LastFmArtist bio, saved quick-search query.
-  - **Outputs:** Navigation to album/artist/search/play-info, openQueue/openAndShuffleQueue using the visible songs.
-  - **Dependencies:** HeaderAdapter, SimpleAlbumAdapter, SimpleSongAdapter, ArtistAdapter, WikiAdapter, QuickSearchHost/Policy, Coil artistImage.
+  - **Responsibilities:** ConcatAdapter with GridLayoutManager span lookup, sort popups, the H3 `LibraryPlayAllHeader` replacing the detail play/shuffle/search buttons (search stays in the toolbar), preferences (horizontal albums, ignore singles, compact songs), container transition, and songs-only QuickSearchHost filtering (title/album/display artist) with a `quick_search_empty` song header. Composer mode skips biography/similar artists and hides tag-editor/play-info actions.
+  - **Inputs:** ArtistDetailFragmentArgs (artistId, artistName, composerName), ArtistDetailViewModel, LastFmArtist bio, saved quick-search query, per-detail play-all mode.
+  - **Outputs:** Navigation to album/artist/search/play-info, `playAllFromHeader` using the visible songs and the matching Artist/AlbumArtist/Composer `QueueSource`.
+  - **Dependencies:** HeaderAdapter, SimpleAlbumAdapter, SimpleSongAdapter, ArtistAdapter, WikiAdapter, QuickSearchHost/Policy, Coil artistImage, `LibraryPlayAllHeader`, `PlayAllHeaderBinding`, `PlayAllPlayback`, `PlayAllMode`.
   - **Consumed by:** Navigation nav_artist_detail.
   - **Related files:** ArtistDetailViewModel, ArtistListFragment, AlbumDetailFragment, QuickSearchSupport.kt.
   - **Notes:** Composer lookup takes precedence over album-artist name/id. Quick search never filters the album grid/rail or similar artists; header playback uses the filtered song list while counts stay full. The song header shows `quick_search_empty` only when the full `allSongs` source is non-empty, the query is non-blank and the visible song list is empty.
@@ -4847,26 +5083,36 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** Composer name wins over artist name/id; returns Artist.empty when all identifiers are invalid. Similar album artists use the `SortField.AlbumArtist` collator.
 
 
-- `ui/screen/library/folders/FoldersListFragment.kt` — Filesystem explorer fragment (FileAdapter, IFileCallback) with recursive navigation.
+- `ui/screen/library/folders/FoldersListFragment.kt` — Filesystem explorer fragment (FileAdapter, IFileCallback) with hierarchical and flat navigation.
   - **Purpose:** Browse folders/files in hierarchy or flat view.
-  - **Responsibilities:** FileAdapter over FileSystemQuery, back navigation via IBackConsumer, song/folder click handling, blacklist/scan/start-directory actions, FileSortMode menu; Advance Shuffle of all library folders (flat `repository.allFolders()` set) through `GroupShuffleMode.ByGroup` and `ShuffleGroupEntity.Folder`.
-  - **Inputs:** LibraryViewModel fileSystem, Preferences (hierarchyFolderView, songClickAction), filesystem items.
-  - **Outputs:** navigateToPath, openSongs, folderDetailArgs navigation, blacklistPath, scanPaths.
-  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, FileAdapter, FileSortMode, GroupShuffleMode, ShuffleGroupEntity, IFileCallback, IBackConsumer.
+  - **Responsibilities:** FileAdapter over FileSystemQuery, Compose breadcrumb bar in the app bar, back navigation via IBackConsumer (parent level, root last), song/folder click handling, per-level scroll restoration, blacklist/scan/start-directory actions, FileSortMode menu. The floating Advance-Shuffle FAB is removed; the file header now hosts `LibraryPlayAllHeader` with the cached recursive count, folder name and `includeSubfolders = true`, saves the `FoldersRoot` mode, and Play fetches the recursive set through `songsByFolder`/`QueueSource.folder`. It pins every app-bar child to `SCROLL_FLAG_NO_SCROLL` and clears any residual offset when the Aurora breadcrumb bar is installed, so the current folder title and ancestor breadcrumbs stay fixed above the scrolling list.
+  - **Inputs:** LibraryViewModel fileSystem, Preferences (hierarchyFolderView, lastFolderPath, songClickAction, play-all mode), filesystem items, quick-search query.
+  - **Outputs:** navigateToPath/openHierarchyPath, openSongs, folderDetailArgs navigation, blacklistPath, scanPaths, recursive folder playback via `playAllFromHeader`.
+  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, FileAdapter, LibraryPlayAllHeader, FolderBreadcrumbBar, FileSortMode, GroupShuffleMode, ShuffleGroupEntity, QueueSource, PlayAllMode, IFileCallback, IBackConsumer, ComposeView.
   - **Consumed by:** NavHost graph (nav_folders).
-  - **Related files:** FolderDetailFragment, LibraryViewModel.
-  - **Notes:** Handles back press to navigate up; grid size persisted. The shuffle FAB uses the library-wide folder set, not only the current directory.
+  - **Related files:** LibraryPlayAllHeader.kt, FolderBreadcrumbBar.kt, FolderDetailFragment, LibraryViewModel.
+  - **Notes:** The breadcrumb replaces the old "..." row; flat mode hides it. Grid size persisted. With selected library roots the hierarchy starts there; a single chosen folder is opened directly and back exits the tab instead of navigating above it. The header is absent in flat view, at multi-volume roots and while a quick search is active; its count is the cached recursive total (no extra MediaStore scan). `FolderPlayAllRow.kt` was deleted.
+
+- `ui/screen/library/folders/FolderBreadcrumbBar.kt` — Compose breadcrumb bar for hierarchical folders.
+  - **Purpose:** Show and navigate the current folder path.
+  - **Responsibilities:** Horizontally scrollable crumb row with separators, clickable ancestors, highlighted current folder and automatic scroll to the end when the path changes.
+  - **Inputs:** `List<FileSystemQuery.Breadcrumb>`, crumb click callback.
+  - **Outputs:** Compose UI.
+  - **Dependencies:** Compose foundation/material3, string/plural resources.
+  - **Consumed by:** FoldersListFragment.
+  - **Related files:** FoldersListFragment.kt, FileSystemQuery.kt.
+  - **Notes:** Empty list renders nothing (root and flat mode have no bar).
 
 
 - `ui/screen/library/folders/FolderDetailFragment.kt` — Folder detail showing the songs of a given path.
   - **Purpose:** List songs of a folder path passed via nav args.
-  - **Responsibilities:** SongAdapter (SongSortMode.FolderSongs), play/shuffle buttons, search navigation, sort menu reload, pop back on a genuinely empty source, and in-place QuickSearchHost filtering including the song file name.
-  - **Inputs:** FolderDetailFragmentArgs (extraFolderPath), FolderDetailViewModel, miniPlayerMargin, saved quick-search query.
-  - **Outputs:** openQueue/openAndShuffleQueue using visible songs, nav_search, loadDetail().
-  - **Dependencies:** AbsMainActivityFragment, SongAdapter, SongSortMode.FolderSongs, QuickSearchHost/Policy.
+  - **Responsibilities:** SongAdapter (SongSortMode.FolderSongs), the H3 `LibraryPlayAllHeader` in the collapsing detail header with the recursive total count and `· incl. subfolders`, search navigation, sort menu reload, pop back on a genuinely empty source, and in-place QuickSearchHost filtering including the song file name. In Aurora the folder name is the fixed `MaterialToolbar` title; the `CollapsingToolbarLayout` title and the large `R.id.title` copy are disabled/hidden so the play-all header can still collapse without leaving a second, scrolling folder title. Legacy appearance keeps the previous collapsing title.
+  - **Inputs:** FolderDetailFragmentArgs (extraFolderPath), FolderDetailViewModel, miniPlayerMargin, saved quick-search query, `FolderDetail` play-all mode.
+  - **Outputs:** `playAllFromHeader` using `songsByFolder(..., includeSubfolders = true)` and `QueueSource.folder`, nav_search, loadDetail().
+  - **Dependencies:** AbsMainActivityFragment, SongAdapter, SongSortMode.FolderSongs, QuickSearchHost/Policy, `LibraryPlayAllHeader`, `PlayAllHeaderBinding`, `PlayAllPlayback`, `PlayAllMode`.
   - **Consumed by:** Navigation nav_folder_detail (from FoldersListFragment).
-  - **Related files:** FolderDetailViewModel, FoldersListFragment, QuickSearchSupport.kt.
-  - **Notes:** Shares fragment_detail_list layout with genre/year/details. An empty loaded source pops the back stack regardless of the query; a non-empty source with no matches shows `quick_search_empty` and never pops. Full duration/count subtitle stays on the full source.
+  - **Related files:** FolderDetailViewModel, FoldersListFragment, QuickSearchSupport.kt, LibraryPlayAllHeader.kt.
+  - **Notes:** Shares fragment_detail_list layout with genre/year/details; the legacy action group stays for DetailListFragment while scoped folder detail hides it and shows `playAllHeader`. An empty loaded source pops the back stack regardless of the query; a non-empty source with no matches shows `quick_search_empty` and never pops. Play and its count cover the folder and every subfolder.
 
 
 - `ui/screen/library/folders/FolderDetailViewModel.kt` — Minimal ViewModel loading a Folder by path.
@@ -4882,23 +5128,23 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/genres/GenresListFragment.kt` — Genre list/grid fragment with sorting and forced reload on resume.
   - **Purpose:** Browse genres grid.
-  - **Responsibilities:** Observe getGenres(), GenreSortMode.AllGenres menu, genre detail navigation, grid/view-type prefs, reload on resume; Advance Shuffle of all visible genres.
+  - **Responsibilities:** Observe getGenres(), GenreSortMode.AllGenres menu, genre detail navigation, grid/view-type prefs, reload on resume. The floating Advance-Shuffle FAB and its callbacks are removed; this list does not host the H3 header.
   - **Inputs:** LibraryViewModel genres, GenreAdapter.
   - **Outputs:** Navigation nav_genre_detail, forceReload(ReloadType.Genres).
-  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, GenreAdapter, GenreSortMode, GroupShuffleMode, ShuffleGroupEntity.
+  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, GenreAdapter, GenreSortMode.
   - **Consumed by:** NavHost graph (nav_genres).
   - **Related files:** GenreDetailFragment, LibraryViewModel.
-  - **Notes:** Shuffle FAB shuffles all visible genres by group (`GroupShuffleMode.ByGroup`, `ShuffleGroupEntity.Genre`), loading each genre's songs on IO; the within-group order comes from the Genre song order setting.
+  - **Notes:** Group shuffle remains available from the genre detail header and the shuffle-mode surfaces.
 
 
 - `ui/screen/library/genres/GenreDetailFragment.kt` — Genre detail with Songs/Albums/Artists subcategories.
   - **Purpose:** Browse a genre's songs, albums or artists.
-  - **Responsibilities:** Compose View dialog with GenreSubcategory choices, adapter switching between SongAdapter/AlbumAdapter/ArtistAdapter, matching GenreSongs/GenreAlbums/GenreArtists sort modes, play/shuffle on visible songs, album/artist detail navigation, search navigation, navigate up on a genuinely empty genre, and in-place QuickSearchHost filtering.
-  - **Inputs:** GenreDetailFragmentArgs (extraGenre), GenreDetailViewModel/GenreContent, miniPlayerMargin, saved quick-search query and saved subcategory.
-  - **Outputs:** openQueue/openAndShuffleQueue using visible songs, nav_album_detail/nav_artist_detail, nav_search, loadGenreContent().
-  - **Dependencies:** AbsMainActivityFragment, SongAdapter, AlbumAdapter, ArtistAdapter, GenreSubcategory, GenreContent, ComposeChoiceDialogFragment/showComposeChoice, QuickSearchHost/Policy.
+  - **Responsibilities:** Compose View dialog with GenreSubcategory choices, adapter switching between SongAdapter/AlbumAdapter/ArtistAdapter, matching GenreSongs/GenreAlbums/GenreArtists sort modes, the H3 `LibraryPlayAllHeader` replacing the detail play/shuffle buttons, album/artist detail navigation, search navigation, navigate up on a genuinely empty genre, and in-place QuickSearchHost filtering.
+  - **Inputs:** GenreDetailFragmentArgs (extraGenre), GenreDetailViewModel/GenreContent, miniPlayerMargin, saved quick-search query and saved subcategory, `GenreDetail` play-all mode.
+  - **Outputs:** `playAllFromHeader` using visible songs and the matching `QueueSource`, nav_album_detail/nav_artist_detail, nav_search, loadGenreContent().
+  - **Dependencies:** AbsMainActivityFragment, SongAdapter, AlbumAdapter, ArtistAdapter, GenreSubcategory, GenreContent, ComposeChoiceDialogFragment/showComposeChoice, QuickSearchHost/Policy, `LibraryPlayAllHeader`, `PlayAllHeaderBinding`, `PlayAllPlayback`, `PlayAllMode`.
   - **Consumed by:** Navigation nav_genre_detail.
-  - **Related files:** GenreDetailViewModel, GenresListFragment, SearchFragment, QuickSearchSupport.kt, data/model/GenreContent.kt.
+  - **Related files:** GenreDetailViewModel, GenresListFragment, SearchFragment, QuickSearchSupport.kt, data/model/GenreContent.kt, `LibraryPlayAllHeader.kt`.
   - **Notes:** Shares fragment_detail_list layout. An empty loaded genre navigates up regardless of the query; a non-empty subcategory with no matches shows `quick_search_empty` and never navigates. Subtitle count/duration stays on the full genre song set. Action modes are finished before switching adapters, and the selected subcategory is restored from instance state. Album-artist and composer subcategories sort with the `SortField.AlbumArtist`/`SortField.Composer` collators.
 
 
@@ -4915,24 +5161,24 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/playlists/PlaylistListFragment.kt` — Playlist list/grid fragment with menus, create/import dialogs and detail navigation.
   - **Purpose:** Browse playlists with creation/import entry points.
-  - **Responsibilities:** Observe getPlaylists(), PlaylistSortMode.AllPlaylists menu, CreatePlaylistDialog/ImportPlaylistDialog, detail navigation, grid size prefs.
+  - **Responsibilities:** Observe getPlaylists(), PlaylistSortMode.AllPlaylists menu, CreatePlaylistDialog/ImportPlaylistDialog, detail navigation, grid size prefs. `applyQuickSearch` also drives the inline empty state; header clicks route All songs to nav_songs and the five content rows through nav_detail_list/detailArgs; New playlist opens CreatePlaylistDialog; the GridLayoutManager span lookup keeps header rows at full span.
   - **Inputs:** LibraryViewModel playlists, PlaylistAdapter.
   - **Outputs:** Navigation nav_playlist_detail, dialog shows, forceReload(ReloadType.Playlists).
   - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, PlaylistAdapter, PlaylistSortMode, playlist dialogs.
   - **Consumed by:** NavHost graph (nav_playlists).
   - **Related files:** PlaylistDetailFragment, CreatePlaylistDialog, ImportPlaylistDialog.
-  - **Notes:** No shuffle; view type always Normal.
+  - **Notes:** No shuffle and no H3 header; view type always Normal.
 
 
 - `ui/screen/library/playlists/PlaylistDetailFragment.kt` — Playlist detail (incl. favorites) with drag & drop reordering, internal search, menus.
   - **Purpose:** Playlist detail with drag/drop reordering and song management.
-  - **Responsibilities:** PlaylistSongAdapter with RecyclerViewDragDropManager, lock toggle, remove-from-playlist dialogs, play/shuffle, header info, exists check, fast scroller, and drag-safe QuickSearchHost filtering.
-  - **Inputs:** PlaylistDetailFragmentArgs (playlistId), PlaylistDetailViewModel, Preferences, LibraryViewModel, saved quick-search query.
-  - **Outputs:** openQueue/openAndShuffleQueue using the visible songs, nav_search, RemoveFromPlaylistDialog, full-order `saveSongs` on pause.
-  - **Dependencies:** AbsMainActivityFragment, PlaylistSongAdapter, advrecyclerview drag/drop, QuickSearchHost/Policy, Coil playlistImage, MaterialContainerTransform.
+  - **Responsibilities:** PlaylistSongAdapter with RecyclerViewDragDropManager, lock toggle, remove-from-playlist dialogs, the H3 `LibraryPlayAllHeader` replacing the detail play/shuffle buttons and kept outside the drag-drop-wrapped RecyclerView, header info, exists check, fast scroller, and drag-safe QuickSearchHost filtering.
+  - **Inputs:** PlaylistDetailFragmentArgs (playlistId), PlaylistDetailViewModel, Preferences, LibraryViewModel, saved quick-search query, `PlaylistDetail` play-all mode.
+  - **Outputs:** `playAllFromHeader` using the visible songs and `QueueSource.playlist`, nav_search, RemoveFromPlaylistDialog, full-order `saveSongs` on pause.
+  - **Dependencies:** AbsMainActivityFragment, PlaylistSongAdapter, advrecyclerview drag/drop, QuickSearchHost/Policy, Coil playlistImage, MaterialContainerTransform, `LibraryPlayAllHeader`, `PlayAllHeaderBinding`, `PlayAllPlayback`, `PlayAllMode`.
   - **Consumed by:** Navigation nav_playlist_detail.
-  - **Related files:** PlaylistDetailViewModel, PlaylistListFragment, RemoveFromPlaylistDialog, QuickSearchSupport.kt.
-  - **Notes:** Delete action hidden for favorites playlist. While a query is non-blank the adapter is filtered and drag is forced off; `onPause` always saves the full `allSongs` order (guarded until the first song emission), never the filtered subset. Clearing restores the full order and `Preferences.lockedPlaylists`.
+  - **Related files:** PlaylistDetailViewModel, PlaylistListFragment, RemoveFromPlaylistDialog, QuickSearchSupport.kt, `LibraryPlayAllHeader.kt`.
+  - **Notes:** Delete action hidden for favorites playlist. While a query is non-blank the adapter is filtered and drag is forced off; `onPause` always saves the full `allSongs` order (guarded until the first song emission), never the filtered subset. Clearing restores the full order and `Preferences.lockedPlaylists`. `GhostMode.filterSongs` returns a new list whenever ghost mode is active, even when it hides nothing, so `applyQuickSearch` keeps the adapter on the same `allSongs` instance unless a song is actually hidden; a drag then mutates the list that `onPause` persists. The drag stays locked whenever ghost mode hides a song, including through the lock action. Reordering is untouched because the header stays outside the drag host.
 
 
 - `ui/screen/library/playlists/PlaylistDetailViewModel.kt` — Exposes playlist songs, existence and PlaylistWithSongs observables.
@@ -4948,13 +5194,13 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/search/SearchFragment.kt` — Search screen with text field, voice input, SearchFilters, grouped results and navigation.
   - **Purpose:** Full-library search UI with filters, modes and voice input.
-  - **Responsibilities:** SearchViewModel wiring, SearchAdapter grouped results, mode toggle group, voice search launcher, keyboard popup, queue emission, detail navigation.
+  - **Responsibilities:** SearchViewModel wiring, SearchAdapter grouped results, mode toggle group, voice search launcher, queue emission, detail navigation.
   - **Inputs:** SearchViewModel flows, optional nav args (FILTER, MODE, QUERY), libraryViewModel playlists.
   - **Outputs:** openSongs via queueFlow, navigation to album/artist/playlist/genre details, refresh().
-  - **Dependencies:** AbsMainActivityFragment, SearchAdapter, SearchFilter, SearchQuery.FilterMode, KeyboardVisibilityEvent.
+  - **Dependencies:** AbsMainActivityFragment, SearchAdapter, SearchFilter, SearchQuery.FilterMode.
   - **Consumed by:** NavHost graph (nav_search), launched from Home and all detail fragments.
   - **Related files:** SearchViewModel, LibraryViewModel, SearchAdapter.
-  - **Notes:** Debounced results; enter key hides keyboard.
+  - **Notes:** Debounced results; the field focuses and opens the IME on entry; enter key hides the keyboard. No separate keyboard action button. The English `keyboard` string key remains unused because existing translations still reference it; `ic_keyboard_24dp` was removed.
 
 
 - `ui/screen/library/search/SearchViewModel.kt` — Combines query+filter with 300 ms debounce, executes repository.search and emits the resulting queue.
@@ -4970,18 +5216,18 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/songs/SongListFragment.kt` — All-songs list/grid fragment with shuffle, sorting and menus.
   - **Purpose:** Browse all songs.
-  - **Responsibilities:** Observe getSongs(), shuffle openAndShuffleQueue, SongSortMode.AllSongs menu, view-type/grid prefs, reload on resume.
-  - **Inputs:** LibraryViewModel songs, SongAdapter.
-  - **Outputs:** openAndShuffleQueue, forceReload(ReloadType.Songs).
-  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, SongAdapter, SongSortMode.
+  - **Responsibilities:** Observe getSongs(), SongSortMode.AllSongs menu, view-type/grid prefs, reload on resume, and the H3 play-all spec for the all-songs source (`QueueSource.allSongs`, per-`SongsList` mode); Play uses the visible songs.
+  - **Inputs:** LibraryViewModel songs, SongAdapter, `SongsList` play-all mode.
+  - **Outputs:** `playAllFromHeader`, forceReload(ReloadType.Songs).
+  - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, SongAdapter, SongSortMode, `LibraryPlayAllHeader`, `PlayAllPlayback`, `PlayAllMode`.
   - **Consumed by:** NavHost graph (nav_songs).
-  - **Related files:** LibraryViewModel, AbsRecyclerViewFragment (shuffle sheet).
-  - **Notes:** —.
+  - **Related files:** LibraryViewModel, AbsRecyclerViewFragment (optional header), `LibraryPlayAllHeader.kt`.
+  - **Notes:** The floating shuffle FAB is gone; the header is the only play-all control.
 
 
 - `ui/screen/library/years/YearsListFragment.kt` — Release-year list/grid fragment with sorting and reload on resume.
   - **Purpose:** Browse release years.
-  - **Responsibilities:** Observe getYears(), YearSortMode.AllYears menu, year detail navigation via YearDetailFragmentArgs, multi-select song menus, prefs persistence.
+  - **Responsibilities:** Observe getYears(), YearSortMode.AllYears menu, year detail navigation via YearDetailFragmentArgs, multi-select song menus, prefs persistence. No floating shuffle FAB or H3 header on this list.
   - **Inputs:** LibraryViewModel years, YearAdapter.
   - **Outputs:** Navigation nav_year_detail, songs menus via libraryViewModel.songs(selection).
   - **Dependencies:** AbsRecyclerViewCustomGridSizeFragment, YearAdapter, YearSortMode.
@@ -4992,12 +5238,12 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/library/years/YearDetailFragment.kt` — Year detail listing its songs.
   - **Purpose:** List songs of a release year.
-  - **Responsibilities:** SongAdapter, play/shuffle buttons, search navigation, SongSortMode.YearSongs menu, navigate up on a genuinely empty source, and in-place QuickSearchHost filtering.
-  - **Inputs:** YearDetailFragmentArgs (extraYear), YearDetailViewModel, miniPlayerMargin, saved quick-search query.
-  - **Outputs:** openQueue/openAndShuffleQueue using visible songs, nav_search, loadDetail().
-  - **Dependencies:** AbsMainActivityFragment, SongAdapter, ReleaseYear model, QuickSearchHost/Policy.
+  - **Responsibilities:** SongAdapter, the H3 `LibraryPlayAllHeader` replacing the detail play/shuffle buttons, search navigation, SongSortMode.YearSongs menu, navigate up on a genuinely empty source, and in-place QuickSearchHost filtering.
+  - **Inputs:** YearDetailFragmentArgs (extraYear), YearDetailViewModel, miniPlayerMargin, saved quick-search query, `YearDetail` play-all mode.
+  - **Outputs:** `playAllFromHeader` using visible songs and `QueueSource.year`, nav_search, loadDetail().
+  - **Dependencies:** AbsMainActivityFragment, SongAdapter, ReleaseYear model, QuickSearchHost/Policy, `LibraryPlayAllHeader`, `PlayAllHeaderBinding`, `PlayAllPlayback`, `PlayAllMode`.
   - **Consumed by:** Navigation nav_year_detail.
-  - **Related files:** YearDetailViewModel, YearsListFragment, QuickSearchSupport.kt.
+  - **Related files:** YearDetailViewModel, YearsListFragment, QuickSearchSupport.kt, `LibraryPlayAllHeader.kt`.
   - **Notes:** Reuses menu_genre_detail resource. An empty loaded source navigates up regardless of the query; a non-empty source with no matches shows `quick_search_empty` and never navigates. Empty subtitle metadata stays on the full source.
 
 
@@ -5012,37 +5258,69 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Notes:** —.
 
 
-- `ui/screen/lyrics/LyricsFragment.kt` — Compose fragment container of LyricsScreen, navigating to the editor.
-  - **Purpose:** Host full-screen lyrics view.
-  - **Responsibilities:** View-lifecycle-owned ComposeView with LyricsScreen, navigate to LyricsEditorFragment, expand panel on exit; report opaque lyrics backgrounds to the Aurora ribbon host.
-  - **Inputs:** PlayerViewModel (activity-scoped).
-  - **Outputs:** LyricsScreen rendering; navigation events.
-  - **Dependencies:** PlayerViewModel, LyricsEditorFragmentArgs, MainActivity.expandPanel.
-  - **Consumed by:** Navigation graph from player cover actions.
-  - **Related files:** LyricsScreen.kt, LyricsEditorFragment.kt.
-  - **Notes:** currentFragment check avoids panel expansion over editor.
+- `ui/screen/lyrics/InlineLyrics.kt` - Inline lyrics layer shared by the player cover overlay and the inline fullscreen surface.
+  - **Purpose:** Draw lyrics over the player's own backdrop with the line-selection sheet and the selection-dependent lyrics actions.
+  - **Responsibilities:** `InlineLyricsLayer` (long-press line selection opening the Aurora `LyricsSelectionSheet` — favorite line, share as card, create edit, copy, share, translate, edit lyrics, sync and the Repeat… page — selection state, A-B range/set/clear, `LyricCardSheet` capture, `LyricsTranslationEditorHost` for the sheet's Translate action, selected-line edit entry), `InlineLyricsLayout` (Inline/Fullscreen) and the compact `CoverLyricsScreen` wrapper. Reacts to `LyricsViewModel.lineSelectionRequests` only when its layout matches the active inline/fullscreen mode. Run-12 fw12f: `InlineLyricsLayer(videoLyrics = true)` renders `VideoOverlayLyrics` instead of `InlineLyricsContent` (forwarding `videoControlsHidden`, `videoApplyWindowInsets`, `videoBottomInset` and `onUserInteraction -> playerViewModel.noteVideoChromeInteraction()`); `CoverLyricsScreen` renders nothing while a Fullscreen background clip is active because `AbsPlayerFragment` hosts the over-video inline lyrics full-screen (Aurora and legacy).
+  - **Inputs:** `LyricsViewModel`, `PlayerViewModel`, layout, `LyricsViewSettings`, content color, power-save/animation flags, inactive alpha, edit/sync callbacks; optional `videoLyrics`/`videoControlsHidden`/`videoApplyWindowInsets`/`videoBottomInset`.
+  - **Outputs:** Rendered lyrics, selection sheet and selection actions.
+  - **Dependencies:** `LyricsViewModel`, `PlayerViewModel`, `InlineLyricsContent`, `VideoOverlayLyrics`, `LyricsSelectionSheet`, `LyricsTopControls`, AuroraDesign, Preferences.
+  - **Consumed by:** `CoverLyricsFragment`, `InlineLyricsFullscreen`, `AbsPlayerFragment` (full-screen over-video inline lyrics).
+  - **Related files:** InlineLyricsContent.kt, InlineLyricsFullscreen.kt, VideoOverlayLyrics.kt, LyricsTopControls.kt, LyricsUiState.kt, ui/component/compose/lyrics/LyricsView.kt.
+  - **Notes:** No backplate or background rectangle: the caller's cover-tinted backdrop stays visible for normal no-video and In-cover lyrics; inactive lines are muted (Aurora .62, legacy .4) while the active line is full white, larger and bolder. Over a Fullscreen background video the shared `VideoOverlayLyrics` one-line/Navigation design applies instead (one always-identical 30 sp ExtraBold line with real active index, blank lines/intro draw nothing, measured free-band/screen-centre placement, tap to Navigation; details in the `VideoOverlayLyrics` entry). The screen-corner row and its source/translation dialogs live in `LyricsTopControls.kt`; 72 dp content top padding keeps the first lyric line clear of it. The compact tint follows the appearance split (Aurora/fullscreen `AuroraDesign.foreground`, legacy `onSurface`), both at 60 % alpha; over-video Navigation (`overVideo`) also uses `AuroraDesign.foreground` in legacy light/dark themes.
+
+- `ui/screen/lyrics/LyricsTopControls.kt` - Screen-corner lyrics top controls.
+  - **Purpose:** Render the overflow/expand-collapse/close ghost row on the screen's top-right corner and own the dialogs it opens.
+  - **Responsibilities:** `LyricsTopControls` (24 dp R2 ghost icons at 60 % alpha, 56 dp `AuroraDesign.floatingCircleSize` targets, 12 dp gaps; overflow menu with lyrics editor, Sync, Translation…, Show/Hide translation, lyrics source and Select lyrics; source picker with SAF LRC/TTML document pick; `LyricsTranslationEditorHost`) and the shared `LyricsTranslationEditorHost` used by the line-selection sheet. Run-12 fw12f adds `iconShadow: Boolean` (`Modifier.songVideoIconShadow()` over fullscreen video) and `onInteraction` (defaults to `playerViewModel.noteVideoChromeInteraction()`) on button/menu interactions so the separate ComposeView controls reset the auto-hide timer. Run-12 fw12g adds the Sync menu entry, `showFullscreenButton: Boolean = true` (false for over-video Navigation, so its top-right row is three dots then close only) and `closeContentDescriptionRes: Int = R.string.action_hide_lyrics` (`lyrics_video_close_navigation` for video Navigation). The fw12g fixer adds `overVideo: Boolean = false` to `LyricsTopControls`/`InlineLyricsControls`; `overVideo` uses `AuroraDesign.foreground` at 60 % alpha with the icon shadow for legacy over-video Navigation, while no-video lyrics keep `onSurface`/Aurora behavior.
+  - **Inputs:** `LyricsViewModel`, `PlayerViewModel`, `InlineLyricsLayout`, edit/sync/fullscreen/close callbacks, placement modifier, optional `iconShadow`, `showFullscreenButton`, `closeContentDescriptionRes`, `onInteraction`.
+  - **Outputs:** Rendered control row plus source/translation dialogs.
+  - **Dependencies:** `LyricsViewModel`, `PlayerViewModel`, `LyricsSourceDialog`, `LyricsTranslationEditorDialog`, AuroraDesign, Preferences, `songVideoIconShadow`.
+  - **Consumed by:** `ui/component/base/AbsPlayerFragment.kt` (inline player-root overlay), `InlineLyricsFullscreen.kt` (non-video fullscreen surface) and `VideoOverlayLyrics.kt` (over-video Navigation).
+  - **Related files:** InlineLyrics.kt, InlineLyricsFullscreen.kt, VideoOverlayLyrics.kt, LyricsViewModel.kt, `res/drawable/ic_lyrics_more_24dp.xml`, `ic_lyrics_expand_24dp.xml`, `ic_lyrics_collapse_24dp.xml`, `ic_lyrics_close_24dp.xml`.
+  - **Notes:** The caller applies `WindowInsets.safeDrawing` (top + horizontal) plus the floating header insets (1 dp top, 4 dp end). The player-root host clears the legacy M3/Expressive top toolbar (57 dp) and the optional legacy top quick-access row (65 dp) so top controls never overlap. The selection action emits `LyricsViewModel.requestLineSelection()` instead of owning the sheet state. While a Fullscreen background clip is active, the player-root top controls are hidden (`videoBackdropActive`); over-video Navigation renders this row at the top-right with `iconShadow = true`, `overVideo = true` (white `AuroraDesign.foreground` in legacy light/dark themes; no-video controls keep the theme color), `showFullscreenButton = false` and close label `lyrics_video_close_navigation` (dialogs/menus hold the auto-hide timer through window focus loss).
 
 
-- `ui/screen/lyrics/LyricsScreen.kt` - Compose lyrics screen: auto-scrolling, blur/background effects, keepScreenOn, auto-advance with playback, line multi-select/copy/share, lyrics-source picker and A-B line sheet.
-  - **Purpose:** Render synced/plain lyrics with playback-synced highlighting.
-  - **Responsibilities:** LyricsUiState sealed class, smooth playback position interpolation, gradient/blur backgrounds, LyricsView rendering, seek callbacks; conditional transparent centered Aurora presentation, motion-gated indicators and background-occlusion reporting; cover-lyrics expand control labelled `action_show_lyrics`; Aurora lyric legibility (fixed `.72` player/background-effects backplate, explicit white Aurora player foreground, `.92` inactive alpha passed to the view).
-  - **Inputs:** LibraryViewModel, LyricsViewModel, PlayerViewModel, Song.
-  - **Outputs:** Lyrics UI states (Loading/Empty/Instrumental/Plain/Synced).
-  - **Dependencies:** LyricsViewModel, PlayerViewModel, LyricsView, AnimatedEqBars, Coil SingletonImageLoader, extractGradientColors.
-  - **Consumed by:** LyricsFragment, CoverLyricsFragment (CoverLyricsScreen).
-  - **Related files:** LyricsViewModel.kt, LyricsFragment.kt, player/cover/CoverLyricsFragment.kt, ui/component/compose/lyrics/LyricsView.kt.
-  - **Notes:** keepScreenOn and power-save mode respected; rememberSmoothPlaybackPosition public helper. With Aurora motion disabled, loading remains an honest static text state rather than a simulated percentage. Aurora player/background-effects lyrics sit on the fixed black backplate with forced white foreground so a media-derived tint cannot produce dark text; the inactive alpha defaults to `.4f` outside Aurora.
+- `ui/screen/lyrics/InlineLyricsContent.kt` - Lyrics state rendering shared by inline and fullscreen.
+  - **Purpose:** Render empty/loading/instrumental/plain/synced lyrics over the caller's backdrop.
+  - **Responsibilities:** State dispatch, synced auto-scroll/seek, plain/synced line selection with the shared selection decoration and repeat-page callbacks, and fading edges. Accepts aligned manual translations and draws them under plain lines; forwards them to `LyricsView`, where the manual-first precedence applies.
+  - **Inputs:** `PlayerViewModel`, `LyricsUiState`, `LyricsViewSettings`, padding/fading edges, colors, alignment, playback/power/animation flags, selection state and callbacks, seek callback.
+  - **Outputs:** Composable lyrics content and line actions.
+  - **Dependencies:** LyricsView, LyricsSelectionDecoration, AnimatedEqBars, fadingEdges, LyricsViewSettings.
+  - **Consumed by:** `InlineLyrics.kt`, `InlineLyricsFullscreen.kt`.
+  - **Related files:** InlineLyrics.kt, InlineLyricsFullscreen.kt, ui/component/compose/lyrics/LyricsView.kt.
+  - **Notes:** Draws no backplate; the caller owns the backdrop.
+
+
+- `ui/screen/lyrics/InlineLyricsFullscreen.kt` - Fullscreen lyrics hosted inside the player fragment (non-video only).
+  - **Purpose:** Cover the cover area and player chrome with the cover-tinted fullscreen lyrics surface while keeping progress/transport reachable.
+  - **Responsibilities:** `PlayerLyricsFullscreenOverlay` entry point, cover-tinted `rememberLyricsBackdrop`; `InlineLyricsLayer` in fullscreen layout; `FullscreenLyricsTransport` (seek slider + previous/play-pause/next 56 dp circles) with `feedbackBottomChromeAnchor()`; shared top-right `LyricsTopControls` (fullscreen layout). Run-12 fw12g removes the fw12f `FullscreenVideoLyricsSurface`/`videoBackdropExclusive` transparent over-video surface and its video controls/transport/hidden-overlay plumbing; a fullscreen background clip has no separate fullscreen lyrics surface (its lyrics live in the inline over-video overlay), and non-video fullscreen lyrics are unchanged.
+  - **Inputs:** `PlayerViewModel`, `LyricsViewModel`, cover palette, navigation height, close/edit/sync callbacks.
+  - **Outputs:** Fullscreen lyrics overlay and transport actions.
+  - **Dependencies:** `InlineLyricsLayer`, `FullscreenLyricsTransport`, `LyricsTopControls`, `rememberLyricsBackdrop`, `feedbackBottomChromeAnchor`, `AuroraDesign`, `rememberAuroraMotionScale`, `PlayerViewModel.lyricsFullscreen`.
+  - **Consumed by:** `AbsPlayerFragment`.
+  - **Related files:** InlineLyrics.kt, InlineLyricsContent.kt, LyricsTopControls.kt, VideoOverlayLyrics.kt, AbsPlayerFragment.kt, ui/screen/player/PlayerViewModel.kt, ADR-074, ADR-087.
+  - **Notes:** Hosted as an overlay child of the player root, not a navigation destination; system back and the collapse button close it (ADR-074). No video transparency, auto-hide or hidden overlay props remain here; over-video lyrics are hosted only by `AbsPlayerFragment`'s full-screen `videoLyricsOverlay` (`InlineLyricsLayer(videoLyrics = true)` -> `VideoOverlayLyrics`), and activating fullscreen video while fullscreen lyrics are open clears fullscreen and shows the inline one-line view. The backdrop luminance cap references `PlayerBackgroundColor.MAX_BACKGROUND_LUMINANCE`.
+
+
+- `ui/screen/lyrics/LyricsUiState.kt` - Lyrics UI state and shared line helpers.
+  - **Purpose:** Keep the lyrics UI state model and selection/position helpers out of the deleted standalone screen.
+  - **Responsibilities:** `LyricsUiState` (Loading/Empty/Instrumental/Plain/Synced), `plainLyricLines`, `SelectableLyricLine.startMs`, `selectableLines()`, `lineStartsOrNull()` (aligned with `selectableLines()` before duplicate removal) and `rememberSmoothPlaybackPosition`.
+  - **Inputs:** Resolved `SyncedLyrics`/plain text, player position, speed and playing flag.
+  - **Outputs:** State instances, selectable lines and a frame-driven position state.
+  - **Dependencies:** `SyncedLyrics`, Compose runtime, `SystemClock`.
+  - **Consumed by:** `LyricsViewModel`, `InlineLyrics`, `InlineLyricsContent`.
+  - **Related files:** LyricsViewModel.kt, InlineLyrics.kt, InlineLyricsContent.kt.
+  - **Notes:** The smooth position snaps when paused and requests no frames.
 
 
 - `ui/screen/lyrics/LyricsViewModel.kt` - Central lyrics ViewModel: loading from repository/network, InstrumentalDetector, view settings, editor state and per-song source selection.
   - **Purpose:** Manage lyrics loading, view settings, editor state.
-  - **Responsibilities:** Best-source lyrics resolution, InstrumentalDetector, LyricsViewSettings from preferences, font import, editor load/save/download, preference listener.
-  - **Inputs:** SharedPreferences, LyricsRepository, Song.
-  - **Outputs:** lyricsUiState, editor state, settings flows, save/download/permission events.
-  - **Dependencies:** LyricsRepository, InstrumentalDetector, LyricsViewSettings, NetworkFeature flags.
-  - **Consumed by:** LyricsScreen, LyricsEditorScreen, PreferencesScreenFragment.
-  - **Related files:** LyricsScreen.kt, LyricsEditorScreen.kt, data/local/repository/LyricsRepository.kt.
-  - **Notes:** Imports TTF/OTF fonts validating magic bytes; LRCLib search URL helper.
+  - **Responsibilities:** Best-source lyrics resolution, InstrumentalDetector, LyricsViewSettings from preferences (no background-effect setting; blur/shadow are independent opt-ins), font import, editor load/save/download, preference listener; full-view font settings feed the fullscreen lyrics surface; `setFavoriteLyricLine` stores the selected line/title/artist through `UserProfileStore` and emits `profileMessage`. Run 8 adds translation state (document, target language/system flag, busy, messages, model-download events), manual save, automatic translation orchestration with explicit model confirmation/Wi-Fi policy, `setShowTranslation`, and translation-document reload on song/language changes.
+  - **Inputs:** SharedPreferences, LyricsRepository, UserProfileStore, `LyricsTranslationStore`, `LyricsTranslationEngine`, Song.
+  - **Outputs:** lyricsUiState, editor state, settings flows, save/download/permission events, favorite-line save result messages, translation documents/messages/events.
+  - **Dependencies:** LyricsRepository, UserProfileStore, LyricsTranslationStore/Engine, LyricsTranslationDocument/Languages, InstrumentalDetector, LyricsViewSettings, NetworkFeature flags.
+  - **Consumed by:** InlineLyrics, InlineLyricsFullscreen, LyricsEditorScreen, PreferencesScreenFragment.
+  - **Related files:** InlineLyricsContent.kt, InlineLyricsFullscreen.kt, LyricsEditorScreen.kt, LyricsTranslationEditorDialog.kt, data/local/repository/LyricsRepository.kt.
+  - **Notes:** Imports TTF/OTF fonts validating magic bytes; LRCLib search URL helper (ADR-074). Manual translations win per line; the embedded translation is only the fallback.
 
 
 - `ui/screen/lyrics/LyricsEditorFragment.kt` — Compose fragment showing LyricsEditorScreen for the song from navigation args.
@@ -5051,20 +5329,20 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Inputs:** LyricsEditorFragmentArgs (extraSong).
   - **Outputs:** LyricsEditorScreen composition.
   - **Dependencies:** LyricsEditorScreen, SsilencceTheme, materialSharedAxis.
-  - **Consumed by:** Navigation from LyricsFragment and SongDetailFragment.
-  - **Related files:** LyricsEditorScreen.kt, LyricsFragment.kt, SongDetailFragment.kt.
+  - **Consumed by:** Navigation from SongDetailFragment, the inline lyrics overflow, and the Now Playing "Lyrics editor" action.
+  - **Related files:** LyricsEditorScreen.kt, InlineLyrics.kt, SongDetailFragment.kt.
   - **Notes:** Minimal passthrough fragment.
 
 
 - `ui/screen/lyrics/LyricsEditorScreen.kt` - Compose lyrics editor: text editing with preview, instrumental detection, online search, saving lyrics/LRC files, Edit/Sync mode and stamped LRC export.
   - **Purpose:** Edit lyrics across Embedded/Downloaded/File sources.
-  - **Responsibilities:** TextFieldState per source, MediaStore write permission requests, download/search dialogs, save via viewModel, clipboard/select-all/undo, landscape layouts.
-  - **Inputs:** Song, LyricsViewModel, onBackClick.
+  - **Responsibilities:** TextFieldState per source, MediaStore write permission requests, download/search dialogs, save via viewModel, clipboard/select-all/undo, landscape layouts, tap-reaction preference hand-off, applying/restoring the transient Sync-mode playback speed (never persisted), Edit/Sync mode and stamped LRC export.
+  - **Inputs:** Song, LyricsViewModel, PlayerViewModel, onBackClick.
   - **Outputs:** LyricsEditorResult events; lyrics saved through LyricsRepository.
-  - **Dependencies:** LyricsViewModel, LyricsSource, LyricsMode, NetworkFeature, MediaStore.createWriteRequest, TopAppBarMenu.
+  - **Dependencies:** LyricsViewModel, PlayerViewModel, Preferences, LyricsSource, LyricsMode, NetworkFeature, MediaStore.createWriteRequest, TopAppBarMenu.
   - **Consumed by:** LyricsEditorFragment.
-  - **Related files:** LyricsEditorFragment.kt, LyricsViewModel.kt, LyricsResult helpers.
-  - **Notes:** File source is read-only; SnapshotMapSaver persists edits across config changes. Aurora uses shell-owned navigation clearance and explanatory disabled manual-sync/QR actions.
+  - **Related files:** LyricsEditorFragment.kt, LyricsViewModel.kt, LyricsSyncEditor.kt, LyricsResult helpers.
+  - **Notes:** File source is read-only; SnapshotMapSaver persists edits across config changes. Aurora uses shell-owned navigation clearance and explanatory disabled manual-sync/QR actions. Leaving Sync (mode switch, source change, back) restores the pre-sync speed; TTML yields no stampable lines.
 
 
 - `ui/screen/widgets/WidgetConfigActivity.kt` - Compose configure/reconfigure activity for each widget instance.
@@ -5094,29 +5372,29 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
   - **Dependencies:** Fragment, SkipButtonTouchHandler, Coil songImage, GestureDetector, ProgressState.
   - **Consumed by:** sliding_music_panel_layout.xml, AbsSlidingMusicPanelActivity (panel expansion, preference callbacks).
   - **Related files:** PlayerViewModel, AbsSlidingMusicPanelActivity.
-  - **Notes:** Setup methods invoked by activity preference listeners. Aurora glass/48 dp play target is applied conditionally; root layout parameters are changed only after attachment.
+  - **Notes:** Setup methods invoked by activity preference listeners. The Aurora glass play/pause uses the 56 dp `AuroraDesign.floatingCircleSize` token (prev/next stay plain ~40 dp icon buttons; 24 dp play icon; 70 dp bar); root layout parameters are changed only after attachment. While Aurora is active the circular progress indicator is tinted with the saved accent through `AuroraAccent.palette`, and a SharedPreferences accent listener restores the monochrome indicator without an activity recreate; no accent leaves the theme default.
 
 
-- `ui/screen/other/ShuffleModeBottomSheet.kt` - Compose bottom sheet choosing special shuffle modes over the full library.
-  - **Purpose:** Compose UI listing available SpecialShuffleMode options.
-  - **Responsibilities:** Observe songs/shuffleOperationState, forceReload Songs when empty, filter composer-dependent modes with ShuffleModeAvailabilityPolicy for the current SDK, equal-height ShuffleModeItem rows, busy/progress states, mode click triggers openSpecialShuffle.
-  - **Inputs:** LibraryViewModel, PlayerViewModel, SpecialShuffleMode entries, current SDK int.
-  - **Outputs:** playerViewModel.openSpecialShuffle(allSongs, selected available mode).
+- `ui/screen/other/ShuffleModeBottomSheet.kt` - Compose bottom sheet choosing special shuffle modes for the active queue.
+  - **Purpose:** Compose UI listing available SpecialShuffleMode options that reorder the current queue in place.
+  - **Responsibilities:** Observe `queueFlow`/`activeNamedQueueIdFlow`/`shuffleOperationState`, filter composer-dependent modes with ShuffleModeAvailabilityPolicy for the current SDK, equal-height ShuffleModeItem rows, busy/progress states, current-queue/empty hints, and mode click triggers `openSpecialShuffle(mode)`; modes stay disabled without an active named queue or with fewer than two queue songs.
+  - **Inputs:** PlayerViewModel, SpecialShuffleMode entries, current SDK int.
+  - **Outputs:** playerViewModel.openSpecialShuffle(selected available mode).
   - **Dependencies:** Compose Material3, BottomSheetDialogSurface, SpecialShuffleMode, ShuffleModeAvailabilityPolicy, ShuffleOperationState, Build.
   - **Consumed by:** ShuffleModeFragment.
-  - **Related files:** ShuffleModeFragment, PlayerViewModel, LibraryViewModel, ShuffleModeAvailabilityPolicy.kt.
-  - **Notes:** Filters MostPlayedComposers below Android 11/API 30 while keeping MostPlayedAlbumArtists available; equalizes row heights via onGloballyPositioned; crossfade spinner while shuffling.
+  - **Related files:** ShuffleModeFragment, PlayerViewModel, ShuffleModeAvailabilityPolicy.kt.
+  - **Notes:** Filters MostPlayedComposers below Android 11/API 30 while keeping MostPlayedAlbumArtists available; equalizes row heights via onGloballyPositioned; crossfade spinner while shuffling. No library replacement is offered.
 
 
-- `ui/screen/other/ShuffleModeFragment.kt` — Compose BottomSheetDialogFragment wrapping ShuffleModeBottomSheet with library/player ViewModels.
+- `ui/screen/other/ShuffleModeFragment.kt` — Compose BottomSheetDialogFragment wrapping ShuffleModeBottomSheet with the player ViewModel.
   - **Purpose:** Dialog wrapper hosting the Compose shuffle-mode sheet.
-  - **Responsibilities:** Obtain activity-scoped LibraryViewModel/PlayerViewModel, inflate ComposeView with SsilencceTheme and ShuffleModeBottomSheet.
-  - **Inputs:** Koin activityViewModel instances.
-  - **Outputs:** Bottom sheet UI shown over library screens.
+  - **Responsibilities:** Obtain the activity-scoped PlayerViewModel, inflate ComposeView with SsilencceTheme and ShuffleModeBottomSheet.
+  - **Inputs:** Koin activityViewModel instance.
+  - **Outputs:** Bottom sheet UI shown over library screens and the Now Playing floating card.
   - **Dependencies:** BottomSheetDialogFragment, ComposeView, SsilencceTheme.
-  - **Consumed by:** AbsRecyclerViewFragment (SHUFFLE_MODE tag).
-  - **Related files:** ShuffleModeBottomSheet, AbsRecyclerViewFragment.
-  - **Notes:** —.
+  - **Consumed by:** AbsRecyclerViewFragment (SHUFFLE_MODE tag), ShuffleModeDialogFragment.
+  - **Related files:** ShuffleModeBottomSheet, AbsRecyclerViewFragment, ShuffleModeDialog.kt.
+  - **Notes:** The library shuffle long-press opens the same in-place sheet.
 
 - `ui/screen/permissions/PermissionsActivity.kt` — Initial permission requests (storage/audio, images, Bluetooth, exact alarms) with PermissionView.
   - **Purpose:** First-run permission onboarding.
@@ -5152,17 +5430,14 @@ All paths are relative to `app/src/main/java/com/ssilencce/` unless stated other
 
 - `ui/screen/player/PlayerViewModel.kt` - Central player ViewModel: MediaController subscription, progress, events, shuffle/queue, named queues, session commands, palette colors. `openShuffle` receives the `ShuffleGroupEntity` and delegates the within-group order to `ShuffleGroupSortPolicy`.
   - **Purpose:** Bind MediaController playback state to UI flows and dispatch session commands.
-  - **Responsibilities:** queue/position/currentSong flows, real queue-ended flow, ProgressObserver polling, Player.Listener events, color scheme generation, queue mutations, dedicated replay/seek restart, timeline-index removal of unavailable MediaItems, single-item removal/insertion for swipe undo, shuffle openers, explicit re-shuffle dispatch with empty/shuffle-off guards and feedback, key-based multi-selection block-move planning through QueuePosition and QueueBatchMovePolicy, named-queue CRUD/switch events with duplicate/limit-aware save/rename feedback, active-only First/Previous/Next named-queue chain via the stable ordered ids, audio-focus confirm/cancel commands.
-  - **Inputs:** MediaController via setMediaController, SharedPreferences, Repository, NamedQueueRepository, MediaEvent.
-  - **Outputs:** StateFlows (queueFlow, currentSongFlow, colorSchemeFlow, namedQueuesFlow, activeNamedQueueIdFlow, isQueueEndedFlow), mediaEvent, stopAfterPosition, `NamedQueueMessage` events carrying actual names/limit errors, `queueMessage` resource events for re-shuffle and block-move failure feedback.
-  - **Dependencies:** MediaController, ProgressObserver, ShuffleManager, Repository, NamedQueueRepository, QueueNamePolicy, QueueEndPolicy, QueueReshufflePolicy, QueueBatchMovePolicy, Preferences, Playback constants.
-  - **Consumed by:** AbsPlayerFragment, AbsPlayerControlsFragment, AbsSlidingMusicPanelActivity, MainActivity, QueueScreen.
-  - **Related files:** PlaybackService, MediaEvent, QueuePosition, QueueSong, NamedQueueRepository.
-  - **Notes:** Koin-injected; debounced queue rebuild (QUEUE_DEBOUNCE=100ms); `openQueue` defers the last request in a single `PendingQueue` slot when the controller is not connected, replays it once from `setMediaController`, and a request sequence guard prevents an older in-flight lookup from overriding a newer request; removes missing MediaItems by `QueueItem.second` timeline indices, grouping consecutive ranges and removing them descending (never by shuffle-list positions). The removal pass captures one `queueTimeline` snapshot before reading the queue, then revalidates timeline identity and `mediaItemCount == windowCount` on Main; a stale pass removes nothing and returns before publishing queue/position flows. Named-queue switching and audio-focus commands are session commands; queue-search actions retain original indices (ADR-041, ADR-042). `restoreRemovedPosition` is used only by the queue swipe Undo and inserts at the current mapping of the original logical index (append if past the end). `isQueueEndedFlow` is true only for `STATE_ENDED` with a non-empty queue and resets on play/seek/timeline/media-item/empty; `replayQueue()` seeks to logical position 0 (first of the current shuffled order) with `seekToDefaultPosition` and starts without changing shuffle/repeat. The named chain requires an active id and non-empty current queue, verifies the active snapshot's media IDs/order/count exactly match the controller timeline, then resolves First/Previous/Next with `NamedQueueChainPolicy` over `orderedQueueIds()` and reuses `switchToNamedQueue` (ADR-046); unrelated/modified/deleted/boundary/empty targets emit messages and no partial switch. `reshuffleQueue()` rejects an empty queue or shuffle off with an explicit message, sends the app-internal re-shuffle command and reports done/invalid/failure; it never enables shuffle. `moveQueueBlock()` rejects fewer than two selected keys and inside-selection drops, resolves every effective position and the target through `QueuePosition.getIndexForPosition`, plans via `QueueBatchMovePolicy`, sends the from/to arrays with `MOVE_QUEUE_BLOCK` and reports failure. Save/Rename emit `NamedQueueMessage` with the actual stored name, limit or name-length error. If Rename replaces the active named queue target, the active named-queue id/marker is cleared after success; renaming the current active queue keeps its id, and the active playback queue is never touched.
-`openSpecialShuffle()` rebuilds the weighted queue and starts playback at item 0/position 0; it
-does not capture or restore the current item, position or play/pause intent. `openShuffle()` now
-receives a `ShuffleGroupEntity` and reads the within-group order from `ShuffleGroupSortPolicy`;
-queue building and playback behavior are unchanged.
+  - **Responsibilities:** queue/position/currentSong flows, real queue-ended flow, ProgressObserver polling, Player.Listener events, color scheme generation, queue mutations, dedicated replay/seek restart, timeline-index removal of unavailable MediaItems, single-item removal/insertion for swipe undo, shuffle openers, explicit re-shuffle dispatch with empty/shuffle-off guards and feedback, in-place special-shuffle reordering of the active queue, key-based multi-selection block-move planning through QueuePosition and QueueBatchMovePolicy, named-queue CRUD/switch events with duplicate/limit-aware save/rename feedback, source-key `openQueue` Replace/Merge with the current-song preserve rule and the optional `onQueueAccepted` callback, `addToActiveQueue` dedup/block insertion for Add/Play next (never creating a queue), source-map maintenance on save/rename/delete, MRU active-queue deletion, active-only First/Previous/Next named-queue chain via the stable ordered ids, scheduled Play again add/remove/prune and `playAgainCountsFlow`, two-axis repeat settings flow and setters, `repeatUiTabFlow`/`setRepeatUiTab`, direct shuffle selection through `setShuffleModeState`, per-song background state (`songBackgroundColor`), live picker preview (`songBackgroundPreview`), DB reads/writes for `song_appearance`, notification refresh and neutral scheme reset, `lyricsFullscreen` flow/setter, audio-focus confirm/cancel commands; `repeatSettingsFlow` refreshes for all five repeat preference keys and `setRepeatPreset` writes both repeat ends atomically via `Preferences.setRepeatEnds` for the Basic preset rows. The lifecycle-bound preference listener also mirrors `ACTIVE_NAMED_QUEUE_ID` writes into `activeNamedQueueIdFlow`, so service-driven queue-end chains and ViewModel actions share one active binding for titles, manager rows and scheduled-repeat counters. Play next (`playItemAfterCurrent`/`playAfterCurrentSong`) decides above/below from displayed positions (`position.current`, `position.getPositionForIndex`) and computes the move target with `position.getIndexForPosition(insertionDisplayPosition)` so the moved row lands directly after current under fixed shuffle, normal and Randomize while every other row keeps its relative shuffled order; timeline fallback is used only when the position mapping is stale.
+  - **Inputs:** MediaController via setMediaController, SharedPreferences, Repository, NamedQueueRepository, QueueSourceStore, PlayAgainStore, SongAppearanceDao, MediaEvent, `QueueSource` from library callers.
+  - **Outputs:** StateFlows (queueFlow, currentSongFlow, colorSchemeFlow, namedQueuesFlow, activeNamedQueueIdFlow, isQueueEndedFlow, repeatSettingsFlow, repeatUiTabFlow, songBackgroundColor, songBackgroundPreview, playAgainCountsFlow), mediaEvent, stopAfterPosition, `NamedQueueMessage` events carrying actual names/limit errors, `queueMessage` resource events for re-shuffle, special-shuffle and block-move feedback, `QueueOpenAccepted` to the accepted-request callback, `removeActiveNamedQueue`.
+  - **Dependencies:** MediaController, ProgressObserver, ShuffleManager, Repository, NamedQueueRepository, QueueSourceStore, PlayAgainStore, QueueNamePolicy, QueueOpenAccepted, QueueSameSourceBehavior, QueueEndPolicy, QueueReshufflePolicy, QueueBatchMovePolicy, RepeatPolicy, RepeatUiTab, Preferences, Playback constants, SongAppearanceDao.
+  - **Consumed by:** AbsPlayerFragment, AbsPlayerControlsFragment, AbsSlidingMusicPanelActivity, MainActivity, QueueScreen, BackgroundColorDialogFragment, `PlayAllPlayback`.
+  - **Related files:** PlaybackService, MediaEvent, QueuePosition, QueueSong, NamedQueueRepository, SongAppearanceEntity/Dao, PlayAgainStore.kt, QueueOpenAccepted.kt.
+  - **Notes:** Koin-injected; debounced queue rebuild (QUEUE_DEBOUNCE=100ms); `openQueue` defers the last request in a single `PendingQueue` slot when the controller is not connected, replays it once from `setMediaController`, and a request sequence guard prevents an older in-flight lookup from overriding a newer request; removes missing MediaItems by `QueueItem.second` timeline indices, grouping consecutive ranges and removing them descending (never by shuffle-list positions). The removal pass captures one `queueTimeline` snapshot before reading the queue, then revalidates timeline identity and `mediaItemCount == windowCount` on Main; a stale pass removes nothing and returns before publishing queue/position flows. Named-queue switching and audio-focus commands are session commands; queue-search actions retain original indices (ADR-041, ADR-042). `restoreRemovedPosition` is used only by the queue swipe Undo and inserts at the current mapping of the original logical index (append if past the end). `isQueueEndedFlow` is true only for `STATE_ENDED` with a non-empty queue and resets on play/seek/timeline/media-item/empty; `replayQueue()` seeks to logical position 0 (first of the current shuffled order) with `seekToDefaultPosition` and starts without changing shuffle/repeat. The named chain requires an active id and non-empty current queue, verifies the active snapshot's media IDs/order/count exactly match the controller timeline, then resolves First/Previous/Next with `NamedQueueChainPolicy` over `orderedQueueIds()` and reuses `switchToNamedQueue` (ADR-046); unrelated/modified/deleted/boundary/empty targets emit messages and no partial switch. `reshuffleQueue()` rejects an empty queue or shuffle off with an explicit message, sends the app-internal re-shuffle command and reports done/invalid/failure; it never enables shuffle. `moveQueueBlock()` rejects fewer than two selected keys and inside-selection drops, resolves every effective position and the target through `QueuePosition.getIndexForPosition`, plans via `QueueBatchMovePolicy`, sends the from/to arrays with `MOVE_QUEUE_BLOCK` and reports failure. Save/Rename emit `NamedQueueMessage` with the actual stored name, limit or name-length error. If Rename replaces the active named queue target, the active named-queue id/marker is cleared after success; renaming the current active queue keeps its id, and the active named queue is never touched. Run 7's `onGenerateQueue` keeps the published queue index-aligned with the MediaItem timeline by inserting a `Song.emptySong` placeholder for MediaItems with no library row (stale extra-format entries, deleted files, tagged/external ids); `QueuePosition.current` therefore always indexes the published list, and the media-content removal pass still removes those items from the timeline. `setSongBackgroundColor(songId, color)` updates the visible state first, then upserts/deletes in Room, bumps `songAppearanceRevision` and asks the service for `REFRESH_NOTIFICATION`; `previewSongBackgroundColor` is never persisted; `resetPlayerScheme` publishes `PlayerColorScheme.loadingColorScheme` while the next cover palette loads. Run-12 fw12d review closure: `settleQueueBindingToLiveTimeline(player, queueId)` records whether the binding or pending state changed, immediately publishes `queueTimelineQueueId` and clears `pendingQueueBinding`, then runs one `onGenerateQueue` pass from the same live controller timeline; it is called after `saveCurrentQueueAs` binds the new/replaced queue and after `renameNamedQueueInternal` replaces and removes the active queue (binding `null`). `openShuffle` creates its shuffle queue through `createSessionQueueForShuffle` without touching `ACTIVE_NAMED_QUEUE_ID`/`_activeNamedQueueId`, enables shuffle and binds the preference only after `SET_UNSHUFFLED_ORDER` succeeds (true asynchronous switches still gate on the accepted timeline event); on failure it restores the previous `shuffleModeEnabled`, deletes the new queue on IO and emits `false`. Playback order, shuffle construction and active-selection semantics are unchanged.
+`openQueue` with a `QueueSource` resolves the source-keyed named queue (active binding first, then `sourceQueueId`). Replace (the default) always rebuilds the target from the source's current media ids/order, including when that source is active; Merge keeps the existing order and appends only missing source songs. The currently playing media id, not the tapped song, decides preserve vs. start: when it survives in the resulting queue its identity/playhead/playWhenReady are kept and the active timeline is edited in place (`removeMediaItem`/`moveMediaItem`/`addMediaItem`), otherwise the target index is the tapped song. Another queue is activated through `SWITCH_NAMED_QUEUE` with the resolved index/position and `startPlaying`. A null source creates a generic `Queue N`; a refused creation surfaces `named_queue_limit_reached` and leaves the previous queue/timeline/playback untouched. `onQueueAccepted(QueueOpenAccepted)` fires only after this request actually applied the queue and is still the newest request; it is also carried by the deferred `PendingQueue`. `addToActiveQueue` deduplicates requested songs into one request-order block, removes existing requested copies from their old positions while reusing their MediaItems, keeps every unrequested song (including the current item) once, appends for Add or inserts after the current item for Play next (moving the current occurrence when it is itself requested), and applies the same contract to the saved-only queue when the timeline is empty. Source-map entries are pruned on save/rename/delete/remove-others and automatic LRU eviction. Deleting the active named queue loads the most recently used remaining queue paused (or clears the timeline/notification when none remains). `openSpecialShuffle(mode)` reorders only the active named queue in place: it maps the live timeline to songs, ranks the remaining indices with the selected mode, keeps the playing item first, turns shuffle/randomize off so the criterion is the play order, sends `MOVE_QUEUE_BLOCK`, and persists the active named queue; it never creates or switches a queue. Scheduled Play again is exposed through `playAgainCountsFlow`, `schedulePlayAgain`/`schedulePlayAgainForCurrentSong` and `removeScheduledRepeats`, and counters are pruned on row removal, clear, queue delete/evict/rename-replace, source replace, missing-file removal and Save-as copy. `openShuffle()` receives a `ShuffleGroupEntity` and reads the within-group order from `ShuffleGroupSortPolicy`; queue building and playback behavior are unchanged.
 
 
 - `ui/screen/player/QueueEndPolicy.kt` - Pure end-of-queue decisions.
@@ -5175,38 +5450,87 @@ queue building and playback behavior are unchanged.
   - **Related files:** PlayerViewModel.kt, QueueScreen.kt.
   - **Notes:** No Android/Media3 dependency; shuffle/repeat are not modified by replay.
 
+- `ui/screen/player/RepeatOptionsSheet.kt` - Compose repeat modal and R2 state-icon mapping.
+  - **Purpose:** Tabbed Basic/Advanced repeat modal plus the per-axis state artwork.
+  - **Responsibilities:** `RepeatOptionsSheet` (Aurora player/queue `ModalBottomSheet` with fully expanded state), `RepeatOptionsBottomSheet` (notification dialog-fragment content), segmented **Basic**/**Advanced** selector, **Basic** rows (Repeat song, Repeat queue, Don't repeat) mapping onto the two axes, **Advanced** song-end and queue-end radio rows plus the three queue-transition switches, `RepeatModeIcon`, `RepeatPolicy.State.repeatIconRes()` (Basic preset icon, otherwise song-end icon) and the per-axis `repeatLabelRes()`/`repeatIconRes()` mappings.
+  - **Inputs:** `RepeatPolicy.State`, `RepeatUiTab`, preset/song-end/queue-end/switch change callbacks, tab-change callback.
+  - **Outputs:** Repeat state and tab changes; one R2 icon resource per state.
+  - **Dependencies:** Compose Material3, `RepeatPolicy`, `RepeatUiTab`, `Preferences.isAuroraAppearance`, `AuroraDesign`.
+  - **Consumed by:** `AuroraPlayerScreen`, `QueueScreen`, `RepeatOptionsDialog`.
+  - **Related files:** `PlayerViewModel.kt`, `playback/RepeatPolicy.kt`, `playback/RepeatUiTab.kt`, `strings.xml`, R2 repeat/next/stop drawables.
+  - **Notes:** The modal is a Material 3 bottom sheet with Basic/Advanced tabs. The board order for Advanced is Stop after this song, Play next song, Repeat this song, Load next and pause; queue end is Stop, Jump to next queue, Repeat queue. The old combined-icon mapping and the four-preset `RepeatPreset` enum were removed. The lock-screen activity opens `RepeatOptionsDialog`, which hosts this sheet.
 
-- `ui/screen/player/cover/CoverPagerFragment.kt` - ViewPager of covers (carousel effect) with player gestures and palette color capture.
+- `ui/screen/player/RepeatOptionsDialog.kt` - Shared repeat modal host.
+  - **Purpose:** BottomSheetDialogFragment hosting `RepeatOptionsBottomSheet`; opened by every player style, the lock-screen player and the notification repeat action.
+  - **Responsibilities:** Activity-scoped `PlayerViewModel`, expanded bottom sheet, stable `TAG`, duplicate-guarded `show(FragmentManager)` helper that handles saved state.
+  - **Inputs:** `MainActivity.ACTION_OPEN_REPEAT_OPTIONS`, player-style and lock-screen repeat buttons.
+  - **Consumed by:** `MainActivity`, `AbsPlayerControlsFragment`, `ExpressivePlayerFragment`, `LockScreenPlayerActivity`.
+  - **Dependencies:** ComposeView, `RepeatOptionsBottomSheet`, BottomSheetDialogFragment.
+  - **Related files:** `RepeatOptionsSheet.kt`, `AbsPlayerControlsFragment.kt`, `MainActivity.kt`, `playback/notification/*MediaNotificationProvider.kt`.
+  - **Notes:** Needed because Android 12+ blocks notification trampolines; notification actions target the activity directly. Run 7 changed the lock-screen repeat button to open this host instead of cycling the song-end mode.
+
+- `ui/screen/player/ShuffleModeDialog.kt` - Shared floating shuffle chooser.
+  - **Purpose:** One centered, dimmed card for the three direct shuffle states plus a link to the existing special-shuffle UI.
+  - **Responsibilities:** `ShuffleModeDialogFragment` (full-screen transparent `DialogFragment` on `Theme.Ssilencce.Dialog.Fullscreen`), centered Compose card with 18 dp corners, 24 dp screen margin, max 420 dp width, Off/Shuffle/Randomize radio rows and a "More shuffle modes" row that closes the card and opens `ShuffleModeFragment`; direct selection sends `Playback.SET_SHUFFLE_STATE`.
+  - **Inputs:** `PlayerViewModel.shuffleModeFlow`/`shuffleStateFlow`, Preferences.
+  - **Outputs:** Session custom command, special-shuffle UI.
+  - **Dependencies:** Compose M3, `AuroraDesign`, Koin `activityViewModel`.
+  - **Consumed by:** Aurora player, all legacy control fragments, Expressive player, the lock screen.
+  - **Related files:** `ShuffleModeFragment.kt`, `Playback.SET_SHUFFLE_STATE`, `RepeatOptionsSheet.kt`.
+  - **Notes:** This is the centered floating modal from the run-7 contract, not a bottom sheet. Selecting a row applies it and closes; the card also closes when the scrim is tapped. The player's shuffle button always opens it (long-press is no longer required).
+
+- `ui/screen/player/BackgroundColorSheet.kt` — Material 3 modal bottom sheet for the per-song Now Playing background.
+  - **Purpose:** Let the user choose a readable backdrop for the current song.
+  - **Responsibilities:** Six suggested cover swatches, the last eight recent colors, an eyedropper with a draggable loupe over the cover, a hue ring, a saturation/brightness field, a `#RRGGBB` field, live preview through `onPreview`, Restore default and Apply; vertically scrollable content, Aurora glass container when Aurora is active, per-song Room persistence through the caller.
+  - **Inputs:** Current `Song`, stored color, preview/apply/restore/dismiss callbacks.
+  - **Outputs:** Live preview color, applied ARGB color, restore-default action.
+  - **Dependencies:** Compose M3, `AuroraDesign`, `PaletteProcessor`, `ArtworkStore`, `Preferences`.
+  - **Consumed by:** `BackgroundColorDialogFragment`.
+  - **Related files:** `BackgroundColorDialogFragment.kt`, `PlayerBackgroundColor.kt`, `PlayerViewModel.kt`.
+  - **Notes:** The np-color brief explicitly requires a bottom sheet; the centered floating-card contract applies only to the shuffle modal, while the repeat modal and this picker use their explicitly required bottom sheets. `rememberBottomSheetState` uses Hidden/Expanded with partial expansion disabled. The sheet owns the scrim and every dismissal gesture.
+
+- `ui/screen/player/BackgroundColorDialogFragment.kt` — Transparent full-screen host for `BackgroundColorSheet`.
+  - **Purpose:** Present the per-song background picker as the required Material 3 modal bottom sheet.
+  - **Responsibilities:** Activity-scoped `PlayerViewModel`, current song and stored-color collection, preview clearing on dismiss/cancel, stable `TAG` and `newInstance()`; deliberately adds no second dim because the sheet owns the scrim.
+  - **Inputs:** Current song, stored appearance, picker callbacks.
+  - **Outputs:** Preview/apply/restore calls into `PlayerViewModel`.
+  - **Dependencies:** `DialogFragment`, ComposeView, `Theme.Ssilencce.Dialog.Fullscreen`, Koin `activityViewModel`.
+  - **Consumed by:** `AbsPlayerFragment` (`action_background_color`) and the Aurora overflow.
+  - **Related files:** `BackgroundColorSheet.kt`, `AbsPlayerFragment.kt`, `PlayerViewModel.kt`.
+  - **Notes:** Uses `Theme.Ssilencce.Dialog.Fullscreen` with `FLAG_DIM_BEHIND` cleared; the Material sheet draws its own scrim. No schema or version change beyond the shared Room v10 table.
+
+
+- `ui/screen/player/cover/CoverPagerFragment.kt` - ViewPager of covers (carousel effect) with player gestures, palette capture and lyrics hand-off.
   - **Purpose:** Host the swipable cover pager and propagate palette colors upward.
-  - **Responsibilities:** AlbumCoverPagerAdapter, page transformers, PlayerGesturesController, queue/position sync, lyrics overlay toggle, keepScreenOn.
-  - **Inputs:** PlayerViewModel flows, Preferences, PaletteColor via ColorReceiver.
-  - **Outputs:** onColorChanged/onLyricsVisibilityChange callbacks, playSongAt on page select.
+  - **Responsibilities:** AlbumCoverPagerAdapter in the fragment's child manager, page transformers, PlayerGesturesController, combined queue/position/current-song pager sync with immediate page binding, adapter reuse by song signature, no seek feedback on programmatic page changes, media-content/policy artwork refresh, lyrics overlay toggle/fullscreen hand-off, keepScreenOn. Run 8 publishes Now Playing visibility, screen-interactive state (receiver only while started), music play state, inline/fullscreen-lyrics suppression and `ImageEditorVisibility` to the cover pages, so only the resumed page plays its clip and everything is released when hidden.
+  - **Inputs:** PlayerViewModel queue/position/currentSong flows, Preferences, PaletteColor via ColorReceiver.
+  - **Outputs:** onColorChanged(position)/onLyricsVisibilityChange callbacks, playSongAt on a real page swipe.
   - **Dependencies:** PlayerViewModel, ImageFragment, CarouselPagerTransformer, CustomFragmentStatePagerAdapter.
   - **Consumed by:** All style player layouts (fragment_default_player, fragment_m3_player, etc.).
   - **Related files:** CoverLyricsFragment, ImageFragment, AbsPlayerFragment, NowPlayingScreen.
-  - **Notes:** Lyrics loading gated by NowPlayingScreen.supportsCoverLyrics. `onSharedPreferenceChanged` and `requestColor` return when `_binding` is null so queued whole-map restore notifications cannot dereference a destroyed view (ADR-047).
+  - **Notes:** Lyrics loading is gated by NowPlayingScreen.supportsCoverLyrics, but availability is exposed through `isLyricsHostAvailable`; `toggleLyrics()` returns whether the inline host handled the action and `AbsPlayerFragment` falls back to the fullscreen overlay otherwise. Pages use the fragment's child manager and restored pages/ViewPager state are discarded, so a restarted session always binds the live queue. A queue publication can be momentarily empty while a timeline is replaced; the playing song is used as a single fallback page instead of blanking the cover. Root cause of the run-7 missing-cover bug: the page index was applied in a one-shot `doOnPreDraw` (dropped when the pager was detached), pages were hosted in the wrong FragmentManager and could be restored from a previous queue, and a successful-but-stale bitmap could stay pinned. Repro: play an album/folder, switch named queues or let the queue-end chain switch while the player is collapsed, then open the player; the cover could show page 0 or a page that never bound and tapping it toggled the lyrics preference instead of opening lyrics. The combined snapshot, child-manager pages and `isSaveEnabled = false` fix this. `onSharedPreferenceChanged` and `requestColor` still return when `_binding` is null (ADR-047).
 
 
 - `ui/screen/player/cover/page/ImageFragment.kt` — Single cover page fragment loading with Coil, applying theme layouts and processing palette colors.
   - **Purpose:** Display one song's cover with per-style styling and color extraction.
-  - **Responsibilities:** Layout selection (carousel/album cover), Coil songImage load, corner radius, PaletteProcessor extraction, ColorReceiver responses.
+  - **Responsibilities:** Layout selection (carousel/album cover), view-sized square Coil decode (`max(view.width, view.height)` capped at the screen side and 2048 px; fw12d uses `crispCoverArtwork()` + `Precision.EXACT`/`Scale.FILL`), artwork-identity memory-cache key (`id`, size, modified time, album id, path and artwork policy; fw12d `nowplaying:song:<side>x<side>:<songArtworkCacheIdentity>`), corner radius, PaletteProcessor extraction, ColorReceiver responses, failed-load retry and cache invalidation on `MediaContentChanged`/policy changes. Run 8 adds the `SongVideoView` overlay, resolves the actual `Shapeable` corner radius for the clip, binds the song clip only while the page is resumed and the host is visible (including `!ImageEditorVisibility.isOpen`), applies the cover shape, and refreshes on `SongVideoStore.revision`/preference changes without recreating a released player behind a hidden host.
   - **Inputs:** Song via EXTRA_SONG argument, Preferences, NowPlayingScreen.
   - **Outputs:** onColorReady PaletteColor, rendered bitmap.
-  - **Dependencies:** Coil songImage, PaletteProcessor, PaletteColor, Preferences.
+  - **Dependencies:** Coil songImage, SingletonImageLoader memory cache, PaletteProcessor, PaletteColor, Preferences.
   - **Consumed by:** AlbumCoverPagerAdapter (CoverPagerFragment).
   - **Related files:** CoverPagerFragment, AudioCoverFetcher, PaletteColor.
-  - **Notes:** memoryCacheKey "nowplaying:song:{id}"; error falls back to errorColor.
+  - **Notes:** Failures clear the memory-cache entry and retry when the page is shown again or a `MediaContentChanged`/artwork-policy change arrives; a larger requested size still never reuses a small cached bitmap and an error palette no longer survives view recreation. The old fixed key `nowplaying:song:{id}:{w}x{h}` could pin a placeholder for artwork that appeared later (folder cover/tag write/extra-format row), which was one of the run-7 missing-cover causes.
 
 
-- `ui/screen/player/cover/CoverLyricsFragment.kt` — Compose fragment showing lyrics over the cover with expand-to-full-lyrics action.
+- `ui/screen/player/cover/CoverLyricsFragment.kt` — Compose fragment showing the inline lyrics over the cover.
   - **Purpose:** Render synced lyrics overlay on the cover pager.
-  - **Responsibilities:** ComposeView with SsilencceTheme + CoverLyricsScreen, expand navigation, lifecycle handling.
+  - **Responsibilities:** ComposeView with SsilencceTheme + CoverLyricsScreen, inline overflow entry to the lyrics editor, expand callback that requests the player's inline fullscreen lyrics, close button callback that hides the cover lyrics (`CoverPagerFragment.hideLyrics(true)`), lifecycle handling.
   - **Inputs:** LyricsViewModel, PlayerViewModel (activity-scoped).
-  - **Outputs:** onExpandClick navigating to nav_lyrics or collapsing panel.
+  - **Outputs:** onExpandClick requests the player's inline fullscreen lyrics; close returns to the cover.
   - **Dependencies:** CoverLyricsScreen, LyricsViewModel, PlayerViewModel, SsilencceTheme, MainActivity.
   - **Consumed by:** CoverPagerFragment (child in fragment_player_album_cover.xml).
-  - **Related files:** LyricsScreen (CoverLyricsScreen), LyricsFragment, CoverPagerFragment.
-  - **Notes:** Compose disposed via DisposeOnViewTreeLifecycleDestroyed.
+  - **Related files:** InlineLyrics.kt, InlineLyricsFullscreen.kt, CoverPagerFragment.
+  - **Notes:** Compose disposed via DisposeOnViewTreeLifecycleDestroyed. There is no separate full lyrics screen or navigation route (ADR-074).
 
 
 - `ui/screen/player/styles/defaultstyle/DefaultPlayerFragment.kt` — Default style player fragment (toolbar, cover, color scheme tinting, panel management).
@@ -5239,7 +5563,7 @@ queue building and playback behavior are unchanged.
   - **Dependencies:** AbsPlayerFragment, ExpressivePlayerControlsFragment, ExtraInfoPreferenceDialog.
   - **Consumed by:** AbsSlidingMusicPanelActivity (NowPlayingScreen.Expressive).
   - **Related files:** fragment_expressive_player.xml, ExpressivePlayerControlsFragment, AbsPlayerFragment.
-  - **Notes:** Menu items hidden in landscape; repeat icon ic_repeat_one.
+  - **Notes:** Menu items hidden in landscape; repeat icon ic_repeat_one. The queue toolbar action uses `ic_queue_24dp` in portrait and landscape. The portrait action group uses `overflowMode="wrap"` so surplus actions move to a second line instead of being clipped on narrow portrait panels. The `layout-land` variant constrains `insetsConsumer` to the parent and drops `overflowMode="wrap"` from the landscape `actionGroup` (six 48 dp buttons fit the right column; narrower widths fall back to the default overflow menu), avoiding the Material 1.14 `MaterialButtonGroup` crash ("wrap overflow mode is not compatible with wrap_content layout width") when rotating to legacy Expressive landscape.
 
 
 - `ui/screen/player/styles/expressivestyle/ExpressivePlayerControlsFragment.kt` — Expressive controls with MorphicIconButton, slider and animations.
@@ -5255,7 +5579,7 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/player/styles/fullcoverstyle/FullCoverPlayerFragment.kt` — FullCover style: full-screen cover as background with dynamic tinting.
   - **Purpose:** Root fragment for the FullCover now-playing style.
-  - **Responsibilities:** Next-song preview, close button, insets, tint targets (masks/labels/close), favorite delegation, DISPLAY_NEXT_SONG listener.
+  - **Responsibilities:** Next-song preview, close button, insets, tint targets (masks/labels/close), favorite delegation, DISPLAY_NEXT_SONG listener; hides `mask`/`top_mask` while a fullscreen background clip is active (`onVideoBackdropChanged`) and re-applies after binding.
   - **Inputs:** PlayerViewModel.nextSongFlow, Preferences, scheme.
   - **Outputs:** onQuickActionEvent OpenPlayQueue, back navigation.
   - **Dependencies:** AbsPlayerFragment, FullCoverPlayerControlsFragment, Coil songImage.
@@ -5277,13 +5601,13 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/player/styles/gradientstyle/GradientPlayerFragment.kt` — Gradient style combining cover and color gradient derived from the scheme.
   - **Purpose:** Root fragment for the Gradient now-playing style.
-  - **Responsibilities:** Bottom action buttons, insets, mask alpha on lyrics visibility, tint targets, favorite delegation.
+  - **Responsibilities:** Bottom action buttons, insets, mask alpha on lyrics visibility or active fullscreen video backdrop (`onVideoBackdropChanged`), tint targets, favorite delegation.
   - **Inputs:** PlayerViewModel scheme, lyrics visibility AnimatorSet.
   - **Outputs:** getTintTargets, onQuickActionEvent.
   - **Dependencies:** AbsPlayerFragment, GradientPlayerControlsFragment, PlayerTintTarget.
   - **Consumed by:** AbsSlidingMusicPanelActivity (NowPlayingScreen.Gradient).
   - **Related files:** fragment_gradient_player.xml, GradientPlayerControlsFragment, AbsPlayerFragment.
-  - **Notes:** Toolbar-less; menu removes queue/lyrics/sound/favorite items.
+  - **Notes:** Toolbar-less; menu removes queue/lyrics/sound/favorite items. The queue action button uses `ic_queue_24dp` in portrait and landscape.
 
 
 - `ui/screen/player/styles/gradientstyle/GradientPlayerControlsFragment.kt` — Gradient controls: slider, repeat/shuffle, actions popup.
@@ -5305,7 +5629,7 @@ queue building and playback behavior are unchanged.
   - **Dependencies:** AbsPlayerFragment, M3PlayerControlsFragment, PlayerTintTarget.
   - **Consumed by:** AbsSlidingMusicPanelActivity (NowPlayingScreen.M3).
   - **Related files:** fragment_m3_player.xml, M3PlayerControlsFragment, AbsPlayerFragment.
-  - **Notes:** Favorite state reflected in popup menu.
+  - **Notes:** Favorite state reflected in popup menu. The queue toolbar action uses `ic_queue_24dp` in portrait and landscape.
 
 
 - `ui/screen/player/styles/m3style/M3PlayerControlsFragment.kt` — M3 controls with play/pause FAB, slider and animations.
@@ -5362,36 +5686,137 @@ queue building and playback behavior are unchanged.
   - **Related files:** PlainPlayerFragment, PlayerAnimator, AbsPlayerControlsFragment.
   - **Notes:** Emphasis color follows VibrantColor scheme mode.
 
+- `ui/screen/profile/ProfileModels.kt` — Profile UI/statistics models.
+  - **Purpose:** Keep the profile screen state and ranked rows explicit.
+  - **Responsibilities:** `ProfileStats`, `ProfileHeaderSummary`, `ProfilePlayedSong` (song + resolved display artist + play count), ranked song/album/artist/genre rows with optional `firstPlayedAt` (`ProfileRankedArtist.artist: Artist?`, `ProfileDiscovery.artist: Artist?`), favorites, top lists, `ProfileHeatmapCell`, `ProfileDiscovery`, `ProfileRecap`, recap hub/reader models and `ProfileUiState` (loading/saving/period, sections/header tint, favorite lyrics, achievements, heatmap, discoveries, recap, `artistImageRevision`).
+  - **Inputs:** Values derived by `ProfileStatistics` and `ProfileViewModel`.
+  - **Outputs:** State rendered by `ProfileScreen`.
+  - **Dependencies:** `Song`, `ListeningPeriod`, `UserProfile`.
+  - **Consumed by:** `ProfileScreen`, `ProfileViewModel`.
+  - **Related files:** `ProfileStatistics.kt`.
+  - **Notes:** No Android/Room imports beyond the shared model types.
+
+- `ui/screen/profile/ProfileStatistics.kt` — Pure profile derivations.
+  - **Purpose:** Keep streak/favorites/top-list rules deterministic and Android-free.
+  - **Responsibilities:** Current-day streak with a yesterday grace day; ranked songs/albums/genres from `ProfilePlayedSong` (resolved display artist), ranked artists from `ProfileArtistAggregate` (resolved current-library artist identity, no cover lookup), and all-time favorites.
+  - **Inputs:** `ProfilePlayedSong`/`ProfileArtistAggregate` lists, `TagSplitSettings` and recorded local day strings.
+  - **Outputs:** Ranked/favorite model rows.
+  - **Dependencies:** Kotlin/Java time only.
+  - **Consumed by:** `ProfileViewModel`.
+  - **Related files:** `ProfileModels.kt`.
+  - **Notes:** Uses the existing 100-row play-statistics window; top lists show the first five.
+
+- `ui/screen/profile/ProfileViewModel.kt` — Profile state and aggregation.
+  - **Purpose:** Load the profile and existing statistics off the main thread, cache period lists and persist edits.
+  - **Responsibilities:** First load (profile, total listening time, streak, library count, all-time favorites, section list, optional clamped top-song header tint), period-specific top lists with a per-period cache, achievements/heatmap/discoveries/recap, favorite-lyric remove/move, recap hub/open/close, `saveProfile`, `clearFavoriteLyric`, one-off message events. `saveProfile` saves identity and photo separately, logs each exception and reports identity-only, photo-only or both-failed text; a failed photo keeps the previous avatar. Run 8 input list adds `ListeningInsightsStore` and the screen reloads on show so returning from customize/edit refreshes preferences and statistics. Run 12 fw12e injects `CustomArtistImageManager`, builds a per-load library snapshot + `ProfileArtistResolver` from `repository.allSongs()`, rebinds played songs to current library songs, aggregates artist plays from per-song DAO rows with current-song attribution (stored strings only for missing songs), passes resolved first plays to insights, and publishes `artistImageRevision` for live refresh after custom artist image changes.
+  - **Inputs:** `Context`, `Repository`, `UserProfileStore`, `ListeningInsightsStore`, `PlayCountDao`, `PlayEventDao`, `CustomArtistImageManager`, picked avatar `Uri`, edit fields.
+  - **Outputs:** `ProfileUiState`, `recapHub`, `activeRecap`, message resource events.
+  - **Dependencies:** Repository play-stat functions, profile/insights stores, Room aggregate DAOs, `ProfileArtistResolver`, `RecapPeriod`/`AchievementCatalog`, `CoverProvider`/`PaletteProcessor` for the optional header tint, `CustomArtistImageManager` revision.
+  - **Consumed by:** `ProfileScreen`.
+  - **Related files:** `ProfileModels.kt`, `ProfileStatistics.kt`, `ProfileCommonUi.kt`, `ProfileInsightsSections.kt`, `ProfileRecapStory.kt`.
+  - **Notes:** Every aggregation runs on `Dispatchers.IO`; no polling/observers and no work after the screen's ViewModel is cleared.
+
+- `ui/screen/profile/ProfileFragment.kt` — Navigation host for the Compose profile.
+  - **Purpose:** Host `ProfileScreen` on the `nav_profile` destination.
+  - **Responsibilities:** Compose view, shared-axis transition, window insets and bottom navigation margin; overrides `onArtistImageChanged()` to reload the profile after custom artist image changes.
+  - **Inputs:** Backpress dispatcher.
+  - **Outputs:** Profile Compose tree.
+  - **Dependencies:** `AbsMainActivityFragment`, `SsilencceTheme`, `ProfileScreen`.
+  - **Consumed by:** `navigation/graph_main.xml`.
+  - **Related files:** `ProfileScreen.kt`.
+  - **Notes:** No menu actions; the Compose top bar owns back/edit.
+
+- `ui/screen/profile/ProfileScreen.kt` — PF1 Compose profile screen.
+  - **Purpose:** Render the Aurora-glass profile header, configurable section list and period-scoped top lists.
+  - **Responsibilities:** Header avatar/username/bio with optional clamped header tint, Aurora floating Back/Edit/overflow header row (`ProfileFloatingHeader`), standard app bar with Edit plus the same overflow when Aurora is off, overflow **Customize profile** and **Share profile card**, configurable order/visibility (Stats, Year in music, Favorite lyric, Favorites, Achievements, Top lists, When you listen), Year in music card/recap hub, rotating favorite-lyric carousel, achievements/heatmap/discoveries, `Since` labels, profile share card, week/month/year/all chips and top-five song/artist/album lists, loading and empty states. Overlays pause lyric rotation. Run 13 (es-qa-fix-r13): `ProfileStatCell` values allow two centered lines with 4 dp cell padding and `FavoriteCard` labels allow two lines.
+  - **Inputs:** `ProfileUiState`, `ProfileViewModel`, edit/customize/share/recap callbacks.
+  - **Outputs:** Profile UI and edit-sheet/customize/share/story invocations.
+  - **Dependencies:** `CollapsibleAppBarScaffold`, `ProfileFloatingHeader`, `ProfileAvatar`, `ProfileCommonUi`, `ProfileInsightsSections`, `ProfileFavoriteLyricCarousel`, `ProfileRecapHubScreen`, `ProfileRecapStory`, `ProfileShareCardSheet`, Coil album covers, `AuroraDesign`, existing `asReadableDuration`, `ListeningPeriod` labels.
+  - **Consumed by:** `ProfileFragment`.
+  - **Related files:** `ProfileFloatingHeader.kt`, `ProfileEditSheet.kt`, `ProfileModels.kt`, `ProfileCustomizeScreen.kt`, `ProfileInsightsSections.kt`, `ProfileRecapStory.kt`, `res/layout/item_toolbar_profile_avatar.xml`.
+  - **Notes:** Legacy edit-hint/avatar-click duplicates are removed; the header Edit circle opens the existing sheet and the shared header overflow holds Customize profile / Share profile card. The Aurora header content reserves the 58 dp Home-style row plus an 8 dp gap. Top-list rows are display-only in this version; no new queue/player actions.
+
+- `ui/screen/profile/ProfileFloatingHeader.kt` — Aurora profile header circles and shared overflow menu.
+  - **Purpose:** Match the Home floating header with 56 dp glass circles instead of the old floating pencil.
+  - **Responsibilities:** Back at the start and Edit/More at the end (`AuroraDesign.floatingCircleSize`, glass fill, hairline border, 2 dp elevation, 8 dp gap, 4 dp side and 1 dp vertical insets inside the safe area), TalkBack labels, and the shared Share profile card / Customize profile dropdown used by the non-Aurora app bar.
+  - **Inputs:** Back, edit, customize and share callbacks plus a modifier.
+  - **Outputs:** Compose header row and overflow-menu callbacks.
+  - **Dependencies:** Compose Foundation/Material 3, `AuroraDesign`, profile strings/icons.
+  - **Consumed by:** `ProfileScreen`.
+  - **Related files:** `ProfileScreen.kt`.
+  - **Notes:** Always visible while the profile scrolls; the first content card starts below the header row.
+
+- `ui/screen/profile/ProfileEditSheet.kt` — Profile edit bottom sheet.
+  - **Purpose:** Edit username, bio and avatar without storage permissions.
+  - **Responsibilities:** Shared crop editor avatar pick via `rememberImageCropPickerLauncher(spec = ImageCropPresets.Avatar)` (1:1, 512 px, under 300 KiB, circular preview), avatar preview/remove, length-capped username/bio fields, save/cancel, local-only note, bottom action row `feedbackBottomChromeAnchor()`.
+  - **Inputs:** Current `UserProfile`, saving flag, callbacks.
+  - **Outputs:** Save request with the picked cropped `Uri`/remove flag.
+  - **Dependencies:** Material 3 `ModalBottomSheet`, `ProfileAvatar`, `UserProfileStore` limits, `rememberImageCropPickerLauncher`/`ImageCropPresets`.
+  - **Consumed by:** `ProfileScreen`.
+  - **Related files:** `ProfileAvatar.kt`, `UserProfileStore.kt`.
+  - **Notes:** The cropped JPEG URI is saved through `UserProfileStore.saveAvatar` when the sheet saves; cancelling the picker or crop editor keeps the previous avatar. No persisted storage grant or permission is requested.
+
 - `ui/screen/queue/QueueFragment.kt` — Retained queue dialog and Aurora full-screen queue host with shared song actions.
   - **Purpose:** Host the same real queue in the appearance-appropriate container.
-  - **Responsibilities:** QueueFragment expands/auto-dismisses its dialog; AuroraQueueFragment remains visible when empty; both render QueueScreen and share playlist/delete/share/details routing.
+  - **Responsibilities:** QueueFragment expands/auto-dismisses its dialog; AuroraQueueFragment remains visible when empty; both render QueueScreen, read the optional `queueId` navigation argument and pass it to `QueueScreen(initialQueueId = …)`, and share playlist/delete/share/details routing. A queue opened for in-place viewing no longer auto-dismisses when the active playback queue is empty.
   - **Inputs:** PlayerViewModel queueFlow.
   - **Outputs:** Queue UI; dialog/navigation intents.
   - **Dependencies:** PlayerViewModel, AddToPlaylistDialog, DeleteSongsDialog, getShareSongIntent, songDetailArgs.
   - **Consumed by:** Main navigation graph and mini-player/player queue actions.
   - **Related files:** QueueScreen.kt, other/MiniPlayerFragment.kt, MainActivity.kt.
-  - **Notes:** MainActivity replaces only Aurora's nav_queue destination with the full-screen Fragment; non-Aurora retains the dialog. The Aurora host renders QueueScreen's header, so the queue selector opens the queues-manager dialog from the same surface.
+  - **Notes:** MainActivity replaces only Aurora's nav_queue destination with the full-screen Fragment; non-Aurora retains the dialog. The Aurora host renders QueueScreen's header, so the queue selector opens the queues-manager dialog from the same surface. `AuroraQueueFragment` implements `IScrollHelper` and forwards Queue-tab re-selection to QueueScreen through a bounded `MutableSharedFlow`; the shared `createQueueView` accepts an optional scroll-request flow. The `ARG_QUEUE_ID` constant is shared with `QueuesFragment`.
 
-
-- `ui/screen/queue/QueuesFragment.kt` — Configurable top-level Queues library category browser outside Aurora.
-  - **Purpose:** Browse the active playing queue and the saved named queues from a library category.
-  - **Responsibilities:** Compose list with a playing-queue row that opens the existing queue dialog, saved-queue summaries with counts and the active marker, save-current-queue dialog, rename dialog, delete confirmation, and direct switch; disables saved rows while an async switch runs and opens `nav_queue` only on success; observes `NamedQueueMessage` for toast feedback; applies status-bar/insets and bottom-navigation margins.
+- `ui/screen/queue/QueuesFragment.kt` — Configurable top-level Queues library category list outside Aurora.
+  - **Purpose:** Browse the named queues from a library category when the active queue is one of them.
+  - **Responsibilities:** Compose list of named-queue summaries with counts, the marked active row and `ic_queue_24dp` (playlist browsing keeps the music-list glyph), no separate playing-queue row, save-current-queue dialog, rename dialog (strict duplicate error), delete confirmation, and a drag-reorderable list committed once on drop. Every saved-queue row navigates to `nav_queue` with `queueId`, so the active queue opens normally and any other queue is shown in the same screen; observes `NamedQueueMessage` for toast feedback; applies status-bar/insets and bottom-navigation margins.
   - **Inputs:** PlayerViewModel `queueFlow`, `namedQueuesFlow`, `activeNamedQueueIdFlow`, `namedQueueMessage`.
-  - **Outputs:** Navigation to `nav_queue`; `saveCurrentQueueAs`, `renameNamedQueue`, `deleteNamedQueue`, `switchToNamedQueueWithResult`.
+  - **Outputs:** Navigation to `nav_queue`; `saveCurrentQueueAs`, `renameNamedQueue`, `deleteNamedQueue`, `reorderNamedQueues`.
   - **Dependencies:** AbsMainActivityFragment, PlayerViewModel, NamedQueueSummary, ObserveAsEvent, SsilencceTheme.
   - **Consumed by:** `graph_main` `nav_queues`, MainActivity top-level routing, CategoryInfo.Queues.
   - **Related files:** QueueScreen.kt, QueueFragment.kt, PlayerViewModel.kt, CategoryInfo.kt, res/navigation/graph_main.xml, AuroraNavigation.kt.
-  - **Notes:** The category is appended last and defaults invisible through the existing Preferences.libraryCategories merge. Duplicate save/rename names use the repository keep-both/suffix policy (`QueueNamePolicy.uniqueName`) and report the final name (`named_queue_saved_as`/`named_queue_renamed_as`); blank/over-long/limit errors surface as toasts. The richer Replace/Rename chooser remains in `QueueScreen`. The fragment is top-level outside Aurora only; `AuroraNavigation` filters Queues because Aurora already has a fixed Queue destination, and `AuroraStartDestinationPolicy` rejects `nav_queues` as an Aurora start/last-page target. No DAO, repository, schema or dependency was added.
+  - **Notes:** The category is appended last and defaults invisible through the existing Preferences.libraryCategories merge. Duplicate save/rename names use the repository keep-both/suffix policy (`QueueNamePolicy.uniqueName`) and report the final name (`named_queue_saved_as`/`named_queue_renamed_as`); blank/over-long/limit errors surface as toasts. The richer Replace/Rename chooser remains in `QueueScreen`. The fragment is top-level outside Aurora only; `AuroraNavigation` filters Queues because Aurora already has a fixed Queue destination, and `AuroraStartDestinationPolicy` rejects `nav_queues` as an Aurora start/last-page target. No DAO, repository, schema or dependency was added. Run 7 uses the dedicated `ic_queue_24dp` stack glyph for the marked active row; playlist rows/dialogs retain `ic_queue_music_24dp`/`icon_playlist`. Run 7b removes the separate playing-queue row; the active queue is the marked named-queue row and row rename uses the strict duplicate-name path. Run 9 removes the old active/browse branch and `switchToNamedQueueWithResult` row flow: the row only opens the shared queue screen with `queueId`.
 
-- `ui/screen/queue/QueueScreen.kt` - Compose real-queue UI with named-queue manager, merge/eviction actions, queue-local search, fourth repeat state and key-based multi-select block drag.
+- `ui/screen/queue/QueueScreen.kt` - Compose real-queue UI with named-queue manager, merge/eviction actions, queue-local search, repeat options, stable left drag-handle reordering, multi-select block drag, bidirectional swipe removal and the standard bottom search pill.
   - **Purpose:** Interactive queue list with playback control, persistent named queues and filtering.
-  - **Responsibilities:** Reorderable drag list, shuffle/repeat/lock toggles, up-next summary, locate-current button, per-item menu, stop-after events, auto-scroll to current; guarded right-swipe removal with Snackbar Undo; ended-queue footer with Replay and explicit full Clear; overflow-menu re-shuffle item hidden for an empty queue and disabled while shuffle is off; key-based multi-select mode with long-press/tap, count/select-all/cancel, selected-row handles and effective target highlighting; Aurora header with queue selector, play/pause state, in-queue badge, save control, named-queue rename/delete/remove-others; stable-order named-queue manager with direct switch plus First/Previous/Next controls when an active queue exists; named-queue duplicate choice (Keep both/Replace/Rename) and name-length/count feedback; queue-local search filtering by title/artist/album; one scrolling Aurora surface for header, songs, empty state and footer.
-  - **Inputs:** PlayerViewModel flows (queue, named queues, active id, isQueueEndedFlow, `NamedQueueMessage`), SharedPreferences LOCKED_QUEUE, queue query.
-  - **Outputs:** PlayerViewModel commands (playSongAt, moveSong, moveQueueBlock, removePosition/restoreRemovedPosition, replayQueue, reshuffleQueue, stopAt, clearQueue with optional behavior, saveCurrentQueueAs with optional replace id, switchToNamedQueue, first/previous/next named queue, rename/delete named queues with optional replace id).
-  - **Dependencies:** PlayerViewModel, NamedQueueSummary, QueueNamePolicy, QueueReshufflePolicy, QueueBatchMovePolicy, QueueClearingBehavior, reorderable (sh.calvin), LazyColumnScrollbar, AnimatedEqBars, MediaImage.
+  - **Responsibilities:** Reorderable drag list with a 36 dp left handle (immediate individual drag and the multi-select block handle), shuffle/repeat/lock toggles, up-next summary, compact Aurora locate pill, per-item menu (Play again first), scheduled-repeat numeric badge, stop-after events, auto-scroll to current, `IScrollHelper` request collection that animates to the current song on Queue-tab re-tap; per-row-guarded bidirectional swipe removal with Snackbar Undo, item-animation collapse and a key-set pending gate; ended-queue footer with Replay and explicit full Clear; overflow-menu re-shuffle item hidden for an empty queue and disabled while shuffle is off; key-based multi-select mode with long-press/tap, count/select-all/cancel, selected-row block drag and effective target highlighting; Aurora header titled with the shown queue name (active when the live view is shown), queue selector, 56 dp `AuroraDesign.floatingCircleSize` close circle, play/pause and position/total counter, remove-active-queue confirmation, save control, named-queue rename (strict duplicate error)/delete/remove-others; stable-order named-queue selector (shown queue in place plus First/Previous/Next controls when an active queue exists); named-queue duplicate choice (Keep both/Replace/Rename) and name-length/count feedback; queue-local search filtering by title/artist/album through the shared QuickSearchBar pill pinned at `max(navigationHeightWithInsets, IME) + 8 dp` with the frame-synchronised `Modifier.searchPillChromeOffset()` read in the layout phase (the navigation/More row part keeps the 260 ms shell tween); the title dropdown selects the shown queue in place (`viewedQueueId`, `viewingActiveQueue`, `displayQueue`), loads a non-active queue off the main thread through `loadNamedQueueBrowser` (masked by `activeTimelinePending`/loading/bridge per fw12d), shows a "Not playing"/song-count/duration header with a Resume selected queue action and a playing indicator in the selector, and routes row tap to `playNamedQueueSong`; a shown-queue change (`shownQueueIdentity`) triggers exactly one 140 ms list fade driven in `graphicsLayer` (no per-frame recomposition) — including the first real saved-queue selection from a null (no active queue) identity, tracked by `hasSeenShownQueueIdentity` — resets the list to the top without an animated scroll via a guarded pre-layout `requestScrollToItem(0)` in `SideEffect` (before the new queue's first measure, so no beyond-the-end scroll-back delta reaches the overscroll effect), passes the platform overscroll effect through `withoutVisualEffect()` while `queueSwapAnimating` (covering browsed-queue activation whose identity does not change), and suppresses the one auto-locate pass that would otherwise follow the previous timeline; every switch/activation bumps an epoch that restarts its own bounded 1.2 s guard. `animateItem` placement is enabled only while an in-queue edit is active (`reorderInfo`, `reorderingQueue`, block drag, swipe removal) or during a bounded 500 ms post-drop hold, is synchronously disabled on the first composition of a new shown queue (derived identity change, before the swap effect runs), and the stale edit hold is cleared when the shown queue changes; the per-row colour/corner 400 ms tweens and the dim spring snap during the fade; search, single-row drag, swipe/Undo, row removal and the header add-to-playlist/clear/rename actions edit the shown saved queue through `moveNamedQueueItem`/`removeNamedQueueItem`/`insertNamedQueueItem`/`clearNamedQueueItems`, while multi-select block drag stays limited to the active playback queue; one scrolling Aurora surface for header, songs, empty state and footer. The Aurora loading item centers the bounded `AuroraLoadingIndicator` in its full-width container. Run 7 uses `rememberReorderableLazyListState` for single-row drag and commits one `moveSong(from, finalVisualIndex)` on drop. `playNextQueueSong(songKey)` resolves active display index via `queueIndexByKey` and shown non-active stored index strictly via `viewedQueueRows.indexByKey[songKey]`; non-active row tap (`playNamedQueueSong`), menu Remove from queue and swipe remove/undo resolve stored index from the same key map; menu item index and `queueRowCurrentIndex` stay in one index domain (effective/display for active, stored `NamedQueueBrowserEntry.queueIndex`/stored resume index for shown saved queue).
+  - **Inputs:** PlayerViewModel flows (queue, named queues, active id, isQueueEndedFlow, repeatSettingsFlow, repeatUiTabFlow, `NamedQueueMessage`), optional `initialQueueId`, `followShellChrome` (default true; `QueueFragment` passes false for its own dialog window), SharedPreferences LOCKED_QUEUE, queue query.
+  - **Outputs:** PlayerViewModel commands (playSongAt, moveSong, moveQueueBlock, removePosition/restoreRemovedPosition, replayQueue, reshuffleQueue, stopAt, clearQueue with optional behavior, saveCurrentQueueAs with optional replace id, switchToNamedQueue, removeActiveNamedQueue, first/previous/next named queue, rename/delete named queues with optional replace id, loadNamedQueueBrowser, playNamedQueueSong, move/remove/insert/clear named-queue items).
+  - **Dependencies:** PlayerViewModel, NamedQueueSummary, QueueNamePolicy, QueueReshufflePolicy, QueueBatchMovePolicy, QueueClearingBehavior, PlayAgainStore counts, `ScheduledRepeatIndicators`, reorderable (sh.calvin), LazyColumnScrollbar, AnimatedEqBars, MediaImage, `ic_my_location_24dp`, `ic_queue_24dp`, `QueueSwipeRow`, `QuickSearchBar`, `AbsSlidingMusicPanelActivity`.
   - **Consumed by:** QueueFragment, AuroraQueueFragment.
   - **Related files:** QueueFragment.kt, PlayerViewModel.kt, NamedQueueRepository.kt, QueueNamePolicy.kt.
-  - **Notes:** QUEUE_DEBOUNCE delays reorder commits; stop-after toasts observed. Aurora translates list indices past the header and rejects header/footer reorder targets. Queue-local search filters indexed `(originalIndex, song)` pairs, so play/remove/stop/move actions keep the original queue index. Swipe is enabled only when unlocked, query blank and no reorder is active; it removes by original index, only one removal is pending until the Undo Snackbar resolves, and Undo inserts through `restoreRemovedPosition`. Duplicate Save/Rename never touches the active playback queue; Save Replace overwrites a named snapshot only; Rename Replace deletes the selected duplicate and renames the current queue. The manager list and First/Previous/Next chain share the stable createdAt/id order; chain controls appear only with an active queue, the action verifies exact active-snapshot identity, and direct row switching remains. The re-shuffle item appears in both overflow menus only, is hidden for an empty real queue, disabled while shuffle is off, and reports through `queueMessage`; it is absent from the end footer and multi-drag work. Multi-select is keyed by `QueueSong.key`; long-press enters, tap toggles, one row is an intermediate state and drag requires two. Selected effective positions and the drop target are mapped through `QueuePosition`; the selection bar is a LazyColumn item included in `queueContentOffset`, selected rows alone get enabled handles, drop-down inserts after/drop-up before the target, and drops inside the selected effective range are no-ops. Search/lock clear selection; swipe and single drag remain outside selection. Named-queue save/binding ordering is coordinated by PlayerViewModel and PlaybackService (ADR-041).
+  - **Notes:** QUEUE_DEBOUNCE delays reorder commits; stop-after toasts observed. Aurora translates list indices past the header and rejects header/footer reorder targets. Queue-local search filters indexed `(originalIndex, song)` pairs, so play/remove/stop/move actions keep the original queue index. Swipe is enabled only when unlocked, query blank, no selection and no drag; both directions are accepted, only the removed row's key is gated until its own Undo Snackbar resolves, and removal uses the row's live original index. Duplicate Save/Rename never touches the active named queue; Save Replace overwrites a named snapshot only; Rename Replace deletes the selected duplicate and renames the current queue. The header rename uses the strict path and reports `named_queue_name_duplicate` instead of suffixing. The manager list and First/Previous/Next chain share the persisted manual saved-queue order; chain controls appear only with an active queue, and the action verifies exact active-snapshot identity. Manager row selection shows that queue in place without switching playback; only a song tap or Resume switches. The re-shuffle item appears in both overflow menus only, is hidden for an empty real queue, disabled while shuffle is off, and reports through `queueMessage`; it is absent from the end footer and multi-drag work. Multi-select is keyed by `QueueSong.key`; long-press enters, tap toggles, one row is an intermediate state and drag requires two. Selected effective positions and the drop target are mapped through `QueuePosition`; the selection bar is a LazyColumn item included in `queueContentOffset`, selected rows alone accept the multi-row block drag, drop-down inserts after/drop-up before the target, and drops inside the selected effective range are no-ops. Search/lock clear selection; swipe and handle drag remain outside selection. Long-press enters selection again; the whole-row long-press drag and `LongPressRowDragDetector` were removed. Aurora rows use the left handle for immediate drag and the same handle for the multi-row block drag. The bottom search pill reads the snapshot-backed `navigationHeightWithInsets` and the shell's frame-synchronised `imeChromeBottomInset` in the layout phase, so a keyboard animation moves only the pill; a navigation/More row change keeps the 260 ms tween. `followShellChrome = false` (`QueueFragment`) keeps the dialog-hosted queue on its own window inset handling because the shell chrome is behind the scrim. The snackbar and locate pill sit above the mini player. The X deletes the active named queue through `PlayerViewModel.removeActiveNamedQueue` and loads the most recently used remaining queue paused, or clears playback/notification when none remains; it falls back to closing the screen when no named queue is active. Named-queue save/binding ordering is coordinated by PlayerViewModel and PlaybackService (ADR-041, ADR-071, ADR-076). Queue rows show the scheduled-repeat badge from `PlayAgainStore` and the row overflow starts with Play again. A shown saved queue is not the live timeline: row tap switches at that saved row, edits write the saved queue through `NamedQueueRepository`, and selecting the active queue returns to the live view. The Aurora list bottom padding is `bottomPadding - 8 dp` (+ the animated locate-pill lift), and `queueEdgeBottomInset` follows that content edge. The queue search query routes through `updateQueueQuery()`: it captures the first visible `LazyListState` index/offset before the first filtered rows replace the full list, keeps it as a pending restore when Back #2 or the clear action empties the query, and applies `scrollToItem` only once the unfiltered item count is laid out, so a short filtered list cannot clamp the restore back to the top. The Back handler stays enabled while the shown queue has rows (`displayQueue`, not only the active `playQueue`), so a saved non-active queue can still be searched and cleared; the saved origin and any pending restore are cleared when the shown queue identity changes, because that selector path already scrolls the new queue to the top. The browse load waits for `displayedQueueLoading` to become false before the fade so the rows — not the loading spinner — are what fades in. Activating a browsed queue fades the header rebuild without resetting the list position; selecting the already-shown active queue no longer issues the old manager `scrollToItem(0)` and does not reset. Under standard shuffle, that kept offset can point at different rows after activation, so the screen does not auto-scroll to the tapped/current row and the Locate pill is the recovery.
+  Run 7 root cause: the old `onMove` callback resolved `from`/`to` against the pre-swap player queue while mutating a separate visual list, so after the first swap the two indices drifted; a one-shot `doOnPreDraw` also depended on a draw pass. Repro: drag a row slowly from index 2 to between rows 5 and 6—the list jumped/flickered and the row snapped around. The fix resolves both ends by `QueueSong.key` against `reorderingQueue` (the list actually rendered) and commits the dragged row's final visual slot once on drop, not the last crossed target. The current-song highlight, played/unplayed dimming, row menus and swipe removal use `queueIndexByKey` (player-queue index by key), never the temporary visual index. A 2 s fallback releases the visual order if the player never publishes the moved queue. Run 13 block drag: the multi-select block drag is detected by a stable `pointerInput(Unit)` on the `LazyColumn`, hit-testing pointer-down against the window-coordinate drag-handle bounds registry (`blockDragHandleBounds`, updated by `onGloballyPositioned` on each handle and cleaned up by `DisposableEffect(song.key)`); callbacks are supplied through `rememberUpdatedState(QueueBlockDragHost(...))`. Selected rows stay in layout as invisible compact placeholders (`graphicsLayer { alpha = 0f }`) while `QueueBlockDragOverlay` draws the dragged block above the list clipped to the viewport (no semantics/pointer input); release updates `blockDragPointerY` from the release event position before `updateBlockDropTarget`/`moveQueueBlock`, so the block drops where the finger is. Removed the per-row `blockDragPointer` and `blockDragLayoutCompensationPx` fallback; single-row reorderable drag, compaction anchor scroll, drop-target geometry and post-drop reveal are unchanged.
+  Run 7 A2 correction: the reorderable `scrollThresholdPadding` and the block-drag frame loop both use the same stable `queueEdgeBottomInset` (`bottomPadding - 8 dp` plus the animated locate-pill lift in Aurora, `72 dp` otherwise) instead of the raw `LazyListState` viewport. The inset stops at the unobstructed content bottom above the floating mini player, queue search pill and navigation bar, so holding the 36 dp handle in the bottom edge scrolls smoothly and the release slot is the committed move; the upward edge keeps the library's raw top threshold. The value deliberately excludes the animated locate-pill padding so the reorderable state is not recreated mid-drag. The queue header, named-queue manager entry and its dialog use `ic_queue_24dp`; playlist rows/actions keep `ic_queue_music_24dp`. The active-queue title and manager active row derive from the observed `activeNamedQueueIdFlow`, so a service-driven chain rebinds the title, rename/remove targets and scheduled-repeat badges without leaving or recreating the screen.
+  Run 9 fix wave 2 drag: single-row drops resolve the final slot from the release pointer over the stationary layout rows and commit by stable `QueueSong.key` against a pre-drag order; drop values are read through `rememberUpdatedState`, so a later reorder cannot commit stale indices, the current preview index is used when the finger is over the dragged row, and a drop behind the floating chrome clamps to the last visible row above it. Content bottom padding, the locate-pill lift and the reorderable scroll padding are frozen from the first touch until the gesture ends, the current-track highlight is frozen for the drag, and dragging no longer changes the item inset; a handle press suppresses the row long-press and row swipe before movement; the in-progress order is a `ReorderPreview` with identity equality (`reorderingQueue` also keeps `neverEqualPolicy` so a same-instance re-assignment invalidates), so a swap of adjacent identical songs always produces a new preview revision even though `Song.equals` would keep the old rows; the preview is used only while it belongs to the shown queue and is cleared by the shown-queue identity effect; after a drop, row taps, the index-based row-menu actions (Pause after this song, Play next, Load next and pause, Remove from queue) and new handle/block drags or selection long-presses stay gated until the published rows carry the preview's song sequence (one-shot acknowledgement effect, existing 2 s fallback), while song-keyed actions remain available; the auto-locate guard reset clears the flag only for the epoch it captured; the current-track auto-locate skips while a drag or the post-switch guard is active. `QueueReorderDrag.kt` owns the pure drag geometry.
+
+
+- `ui/screen/queue/QueueReorderDrag.kt` — Pure queue drag geometry for single-row and block drops.
+  - **Purpose:** Resolve the final row index from the release pointer over the stationary layout instead of the last mirrored swap.
+  - **Responsibilities:** `QueueDragRow` viewport row bounds, `findBlockDropTarget` for the selected-row block, and `resolveQueueDropIndex`, which takes the layout row under the release pointer and its index in the pre-drag order as the final position (current preview index when the finger is over the dragged row; first/last visible row when the release is above/below the rows); `blockDragAnchorVisualTopPx`, `blockDragPreviewOffsetPx` and `blockDragPreviewRowDistance` pure helpers for the floating block preview (anchor top, compact-pitch relative offsets, bounded row distance).
+  - **Inputs:** Pre-drag and preview key orders, dragged key, visible row bounds and release pointer Y.
+  - **Outputs:** Final row index for the one-shot commit, or the current preview index when the pointer is unusable.
+  - **Dependencies:** `QueueSong`, `QueueBatchMovePolicy`; pure Kotlin.
+  - **Consumed by:** `QueueScreen`.
+  - **Related files:** `QueueScreen.kt`, `QueueSwipeRow.kt`, `QueueBlockDragOverlay.kt`.
+  - **Notes:** The caller clamps a release behind the floating chrome to the last visible row and aborts when the live queue order no longer matches the captured pre-drag media ids. No Android state or persistence.
+
+- `ui/screen/queue/QueueBlockDragOverlay.kt` - Floating multi-select block-drag preview.
+  - **Purpose:** Keep the dragged selected queue block visible under the finger while the lazy list scrolls/disposes the rows' layout slots during long edge auto-scroll.
+  - **Responsibilities:** `QueueBlockDragOverlayRow(key, song, offsetFromAnchorPx, isCurrentSong, alpha)`, `QueueBlockDragOverlay(rows, anchorTopPx, aurora, modifier)` drawing compact Aurora/classic selected-row surfaces (lifted colour, shadow, primary border, handle and title, dim alpha) at viewport offsets read in `Modifier.offset { }` placement; clears semantics and takes no pointer input; composed only for rows bounded by the preview row distance.
+  - **Inputs:** Overlay rows from `QueueScreen`, anchor visual top lambda reading drag state.
+  - **Dependencies:** `AuroraDesign`, `QueueSong`, display-title extensions, Compose foundation/M3.
+  - **Consumed by:** `QueueScreen.kt` while `blockDragActive`.
+  - **Related files:** `QueueScreen.kt`, `QueueReorderDrag.kt`.
+
+- `ui/screen/queue/QueueSwipeRow.kt` - Bidirectional swipe-to-remove wrapper for a queue row.
+  - **Purpose:** Let a queue row be dismissed from either side with a progress-revealed remove affordance.
+  - **Responsibilities:** Anchored horizontal drag with a 40 % positional and 1200 dp/s velocity threshold, an error-tinted reveal strip sized to the drag with a fading remove icon, removal reported only after the settle animation, snap-back to settled so a recycled row is never stuck, and anchors updated when eligibility or row width changes.
+  - **Inputs:** Row key, eligibility flag, corner radius, onRemove callback, row content.
+  - **Outputs:** onRemove(direction) once per completed dismissal; settled state kept for reuse.
+  - **Dependencies:** Compose foundation `AnchoredDraggableState`, Material3 colors/Icon, R.drawable ic_remove_from_queue_24dp.
+  - **Consumed by:** `ui/screen/queue/QueueScreen.kt`.
+  - **Related files:** QueueScreen.kt, QueueFragment.kt.
+  - **Notes:** `confirmValueChange` also fires while dragging past half an anchor, so the removal is observed from `settledValue` instead. The caller gates lock/search/selection/active-drag and the per-key pending-removal set.
 
 
 - `ui/screen/scrobbling/ScrobblingServiceLoginFragment.kt` — Compose bottom sheet for scrobbling login (Last.fm/Libre.fm): user/token or API key form.
@@ -5407,13 +5832,13 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/settings/SettingsFragment.kt` - Settings container with nested NavHostFragment, toolbar, destination listener and settings search entry point.
   - **Purpose:** Host settings categories in nested navigation.
-  - **Responsibilities:** Toolbar title per destination, back-press handling (dismiss Aurora overlays, collapse panel, pop child stack), child NavController listener, inflate `menu_settings` search action, open the Compose settings-search sheet, navigate to the selected SettingsScreen and pop to root when needed.
+  - **Responsibilities:** Toolbar title per destination, back-press handling (dismiss Aurora overlays, collapse panel, pop child stack), child NavController listener, inflate `menu_settings` search action, open the Compose settings-search sheet, navigate to the selected SettingsScreen and pop to root when needed; consumes `ARG_OPEN_BATTERY_GUIDE` and posts child navigation to `action_to_batteryPreferences`.
   - **Inputs:** Layout fragment_settings, child NavHostFragment.
   - **Outputs:** Title updates, navigation pops, SettingsSearchDialog launch/navigation result.
   - **Dependencies:** AbsMainActivityFragment, NavController.OnDestinationChangedListener, BottomSheetBehavior, SettingsSearchDialog, menu_settings.
   - **Consumed by:** Main navigation graph.
   - **Related files:** SettingsScreen.kt, PreferencesScreenFragment.kt, SettingsSearchDialog.kt, SettingsSearchIndex.kt.
-  - **Notes:** onBackPressedCallback removed when child stack empty; search scroll target is passed to PreferencesScreenFragment (ADR-044).
+  - **Notes:** onBackPressedCallback removed when child stack empty; search scroll target is passed to PreferencesScreenFragment (ADR-044). `ARG_OPEN_BATTERY_GUIDE` (`open_battery_guide`) is consumed once on first creation and cleared, opening the existing Battery & background guide from the playback-death prompt (ADR-089).
 
 
 - `ui/screen/settings/SettingsScreen.kt` - Enum mapping each settings category to its XML preference layout, navigation action and display title.
@@ -5429,13 +5854,13 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/settings/PreferencesScreenFragment.kt` - PreferenceFragmentCompat with all preference screens, change handlers, audio-focus mode, scheduled-backup row and search scroll targets.
   - **Purpose:** Render and handle all XML preference screens.
-  - **Responsibilities:** Bind change listeners (theme, language, font, backup/restore, update search, audio-focus mode), custom dialogs via onDisplayPreferenceDialog, cache clearing, summaries; validate the minimum/maximum song-duration pair in LibraryPreferencesFragment and reject values that would make min > max; handle ARG_SCROLL_TO_PREFERENCE; host the ScheduledBackupPreference entry; after a successful manual backup, stage the SAF archive and show the Compose share sheet, falling back to a saved-but-not-shareable toast when staging is unavailable and the success toast when the sheet cannot be shown. Route HEADSET_BUTTON_MAPPING to the Compose mapping dialog and refresh its summary on open/change. Route SORTING_IGNORE_KEYWORDS to the Compose keyword dialog and refresh its count summary. Route SORTING_NATURAL_FIELDS to the Compose natural-sorting dialog, refresh its all/none/selected summary and reload the library on change.
-  - **Inputs:** SharedPreferences, LibraryViewModel, LyricsViewModel, UpdateViewModel, fragment arguments, manual SAF backup Uri.
-  - **Outputs:** Preference changes, BackupHelper create/restore, BackupShareStaging/BackupShareDialogFragment interactions, ScheduledBackupController/Preference interactions, ScrobblingServiceLoginFragment, font import, preference scroll.
-  - **Dependencies:** ThemePreference, ProgressIndicatorPreference, SwitchWithButtonPreference, BackupHelper, BackupCreationResult, BackupShareStaging, BackupShareDialogFragment, CoverProvider, AppCompatDelegate, AudioFocusMode, ScheduledBackup. HeadsetButtonMappingDialog, HeadsetButtonAction.titleRes, IgnoreKeywordsPreferenceDialog, NaturalSortFieldsDialog, SortField.
+  - **Responsibilities:** Bind change listeners (theme, language, font, backup/restore, update search, audio-focus mode), custom dialogs via onDisplayPreferenceDialog, cache clearing, summaries; validate the minimum/maximum song-duration pair in LibraryPreferencesFragment and reject values that would make min > max; handle ARG_SCROLL_TO_PREFERENCE; host the ScheduledBackupPreference entry; after a successful manual backup, stage the SAF archive and show the Compose share sheet, falling back to a saved-but-not-shareable toast when staging is unavailable and the success toast when the sheet cannot be shown. Route HEADSET_BUTTON_MAPPING to the Compose mapping dialog and refresh its summary on open/change. Route SORTING_IGNORE_KEYWORDS to the Compose keyword dialog and refresh its count summary. Route SORTING_NATURAL_FIELDS to the Compose natural-sorting dialog, refresh its all/none/selected summary and reload the library on change. Run 8 adds the Settings-root `ProfileCardPreference` model/callback and refresh-on-resume, `open_edit` profile navigation with no identity, the manual-backup `BackupOptionsDialogFragment` result/selected extras/skipped-media warning, and the Appearance row to `nav_ui_customizer`. Routes the Advanced `playback_diagnostics` preference to `PlaybackDiagnosticsDialog` (guarded by its fragment tag).
+  - **Inputs:** SharedPreferences, LibraryViewModel, LyricsViewModel, UpdateViewModel, ProfileHeaderViewModel, fragment arguments, manual SAF backup Uri, selected `BackupExtra` set.
+  - **Outputs:** Preference changes, BackupHelper create/restore, BackupShareStaging/BackupShareDialogFragment interactions, profile card state, ScheduledBackupController/Preference interactions, ScrobblingServiceLoginFragment, font import, preference scroll.
+  - **Dependencies:** ThemePreference, ProgressIndicatorPreference, SwitchWithButtonPreference, BackupHelper, BackupOptionsDialogFragment, BackupExtras, BackupCreationResult, BackupShareStaging, BackupShareDialogFragment, CoverProvider, AppCompatDelegate, AudioFocusMode, ScheduledBackup. HeadsetButtonMappingDialog, HeadsetButtonAction.titleRes, IgnoreKeywordsPreferenceDialog, NaturalSortFieldsDialog, SortField.
   - **Consumed by:** SettingsFragment nested graph.
-  - **Related files:** SettingsFragment.kt, SettingsScreen.kt, util/BackupHelper.kt, util/backup/BackupShareStaging.kt, ui/screen/settings/backup/BackupShareDialogFragment.kt, ui/screen/settings/backup/, res/xml/provider_paths.xml. HeadsetButtonMappingDialog.kt, res/xml/preferences_screen_playback.xml, IgnoreKeywordsPreferenceDialog.kt, NaturalSortFieldsDialog.kt, core/sort/SortField.kt, res/xml/preferences_screen_library.xml.
-  - **Notes:** Seven subclasses per category screen; DynamicColors applied for Material You. Aurora switches recreate the activity, saved theme selectors are disabled, and list clearance comes from LibraryMargin rather than a fixed navigation height. The audio-focus preference maps to AudioFocusMode and clears the legacy IGNORE_AUDIO_FOCUS flag; scheduled backups are opened from Advanced settings (ADR-042, ADR-043, ADR-044). A settings restore recreates the activity only after the live SharedPreferences commit succeeds; the fragment does not substitute activity recreation for updating the process-wide cache. Its change listener returns early when the fragment is not added or its view is gone, so queued restore notifications cannot call `requireActivity()` after teardown (ADR-047). The manual backup callback calls `createBackupFile`, then `BackupShareStaging.stageFromSaf`; a staging failure is not a backup failure. The share sheet is shown only while the fragment is added, its view exists and the child FragmentManager is not state-saved; otherwise the success toast is shown. The headset summary resolves the four action title resources; settings search indexes the new row automatically.
+  - **Related files:** SettingsFragment.kt, SettingsScreen.kt, util/BackupHelper.kt, util/backup/BackupShareStaging.kt, util/StorageSpaceGuard.kt, ui/screen/settings/backup/BackupShareDialogFragment.kt, ui/screen/settings/backup/BackupOptionsDialogFragment.kt, ui/component/preferences/ProfileCardPreference.kt, ui/screen/profile/ProfileNavigation.kt, res/xml/provider_paths.xml. HeadsetButtonMappingDialog.kt, res/xml/preferences_screen_playback.xml, IgnoreKeywordsPreferenceDialog.kt, NaturalSortFieldsDialog.kt, core/sort/SortField.kt, res/xml/preferences_screen_library.xml.
+  - **Notes:** Seven subclasses per category screen; DynamicColors applied for Material You. Aurora switches recreate the activity, saved theme selectors are disabled, and list clearance comes from LibraryMargin rather than a fixed navigation height. The audio-focus preference maps to AudioFocusMode and clears the legacy IGNORE_AUDIO_FOCUS flag; scheduled backups are opened from Advanced settings (ADR-042, ADR-043, ADR-044). A settings restore recreates the activity only after the live SharedPreferences commit succeeds; the fragment does not substitute activity recreation for updating the process-wide cache. Its change listener returns early when the fragment is not added or its view is gone, so queued restore notifications cannot call `requireActivity()` after teardown (ADR-047). Run 13: a restore result that requires recreation stores its `messageRes` in a process-level pending feedback holder, recreates the activity, and the recreated screen consumes the pending message once on `onResume` (posted to the main looper so `AuroraFeedback` attaches to the resumed activity); a result that needs no recreate shows its message immediately. Failure, partial, nothing-restored and no-space feedback therefore stays visible after the recreate and does not repeat on later rotations; the success message survives the recreate too. The manual backup callback calls `createBackupFile`, then `BackupShareStaging.stageFromSaf`; a staging failure is not a backup failure. The share sheet is shown only while the fragment is added, its view exists and the child FragmentManager is not state-saved; otherwise the success toast is shown. The headset summary resolves the four action title resources; settings search indexes the new row automatically. The removed lyrics background-effect preference is no longer plumbed; blur/shadow remain independent lyrics text effects (ADR-074). Run 8 keeps the selected backup extras across recreation, passes them to `createBackupFile`, and shows the skipped-media warning in the success message; the profile card and Customize UI row are the first Appearance/root entries. `AdvancedPreferencesFragment` wires `playback_diagnostics` to the diagnostics modal (ADR-089). Run 13: manual backup `StageResult.TooLarge` shows `backup_saved_too_large_to_share`, `Failed` keeps `backup_saved_share_unavailable`, and `InsufficientFreeSpaceException` from `createBackupFile` shows `backup_failed_no_space` instead of `backup_failed`.
 
 
 - `ui/screen/sleeptimer/SleepTimerFragment.kt` — Expanded BottomSheetDialogFragment showing SleepTimerBottomSheet with SleepTimerViewModel.
@@ -5451,7 +5876,7 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/sleeptimer/SleepTimerScreen.kt` - Compose sleep timer bottom sheet: duration/end-at modes, options, countdown, start/stop.
   - **Purpose:** Configure and control countdown or exact end-time sleep timers.
-  - **Responsibilities:** Duration/End at mode chips, 24-hour Compose TimeInput dialog, persisted/default time display, duration slider/presets, finish-music/fade-out switches, animated start/cancel button, disabled controls and `Ends at` countdown while running.
+  - **Responsibilities:** Duration/End at mode chips, 24-hour Compose TimeInput dialog, persisted/default time display, duration slider/presets, finish-music/fade-out switches, animated start/cancel button, disabled controls and `Ends at` countdown while running; the duration quick-preset chips use a `FlowRow` of content-sized `OutlinedButton`s (no single-line ellipsis) and `SwitchButton` titles wrap up to three lines.
   - **Inputs:** SleepTimerViewModel uiState/events.
   - **Outputs:** setTimerState, startTimer(mode, hour, minute), cancelTimer calls.
   - **Dependencies:** SleepTimerViewModel, SleepTimerMode, SleepTimerEndTime, Material3 TimeInput/FilterChip, haptic feedback.
@@ -5537,10 +5962,10 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/tageditor/ArtistTagEditorActivity.kt` — Artist tag editor with artist image (Coil), common-value aggregation, Varies hints and dirty-only writes.
   - **Purpose:** Edit artist-level tags without treating the first song as the source of truth, plus the app-local artist image.
-  - **Responsibilities:** LegacyTagAggregator aggregation, Varies hints, artist image picker/search/reset via CustomArtistImageManager, Coil loading with disabled cache, dirty propertyMap, destructive DISC_TOTAL confirmation, no conditional ARTIST clear.
+  - **Responsibilities:** LegacyTagAggregator aggregation, Varies hints, artist image picker/search/reset via CustomArtistImageManager (`imageCropSpec` overridden to `ImageCropPresets.ArtistImage`, 1:1/2048, before the picked image reaches `CustomArtistImageManager`), Coil loading with disabled cache, dirty propertyMap, destructive DISC_TOTAL confirmation, no conditional ARTIST clear.
   - **Inputs:** EditTarget extra, TagEditorViewModel.
   - **Outputs:** Aggregated field values; artist image updates; save via a dirty-only propertyMap.
-  - **Dependencies:** AbsTagEditorActivity, TagEditorViewModel, LegacyTagAggregator, TagEditField, SingletonImageLoader, CustomArtistImageManager.
+  - **Dependencies:** AbsTagEditorActivity, TagEditorViewModel, LegacyTagAggregator, TagEditField, SingletonImageLoader, CustomArtistImageManager, `ImageCropPresets`.
   - **Consumed by:** MenuItemClickExt (artist edit).
   - **Related files:** LegacyTagAggregator.kt, TagEditorViewModel.kt, AbsTagEditorActivity.kt.
   - **Notes:** Still entity-wide (one dirty map broadcast); routing and per-file values remain open.
@@ -5569,7 +5994,7 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/tageditor/TagEditorViewModel.kt` — Reads/writes metadata with MetadataWriter (TagLib), handles covers, saves via MediaStoreWriter/repository.
   - **Purpose:** Orchestrate metadata read/write and cover handling.
-  - **Responsibilities:** loadContent/loadArtwork via MetadataReader, write via MetadataWriter, artist image set/reset, Deezer album/track, MusicBrainz tag mapping.
+  - **Responsibilities:** loadContent/loadArtwork via MetadataReader, write via MetadataWriter, artist image set/reset, Deezer album/track, MusicBrainz tag mapping. After `MetadataWriter.write`, invalidate/refresh `ExtraTagsIndex` for `writeResult.touched` song ids regardless of `isSuccess` (a failed custom-tag read-back may still have changed bytes).
   - **Inputs:** Repository, CustomArtistImageManager, EditTarget.
   - **Outputs:** LiveData TagEditorResult/artwork/SaveTagsResult.
   - **Dependencies:** MetadataWriter, MetadataReader, CustomArtistImageManager, Repository (deezer/musicbrainz).
@@ -5580,20 +6005,20 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/tageditor/BatchTagEditorActivity.kt` — Compose host for the multi-song batch tag editor.
   - **Purpose:** Launch the batch editor from selected song IDs and gate writes behind read/write permissions.
-  - **Responsibilities:** Resolve `EXTRA_SONG_IDS`; request read permissions; request `MediaStore.createWriteRequest` on R+ only on save; cancel preparation on back; block back while writing; reset the permission flag; host `BatchTagEditorScreen` with per-file/edit/stop callbacks.
+  - **Responsibilities:** Resolve `EXTRA_SONG_IDS`; request read permissions; cover picker via PickVisualMedia then `ImageCropContract` with `ImageCropPresets.TagCover` (1:1/1200, run-12 fw12e); request `MediaStore.createWriteRequest` on R+ only on save; cancel preparation on back; block back while writing; reset the permission flag; host `BatchTagEditorScreen` with per-file/edit/stop callbacks.
   - **Inputs:** Intent with distinct song IDs, Koin BatchTagEditorViewModel.
   - **Outputs:** Compose UI and write-request results.
-  - **Dependencies:** AbsBaseActivity, SsilencceTheme, BatchTagEditorViewModel/Screen, MediaStore.
+  - **Dependencies:** AbsBaseActivity, SsilencceTheme, BatchTagEditorViewModel/Screen, MediaStore, `ImageCropContract`/`ImageCropPresets`.
   - **Consumed by:** MenuItemClickExt (`List<Song>.onSongsMenu`).
   - **Related files:** BatchTagEditorViewModel.kt, BatchTagEditorScreen.kt, MainModule.kt, AndroidManifest.xml.
   - **Notes:** No new permission; stop takes effect at the next file boundary; back is blocked while writing; process death remains a residual.
 
 - `ui/screen/tageditor/BatchTagEditorViewModel.kt` — State holder for multi-song tag aggregation and batch writes.
   - **Purpose:** Read every selected file, aggregate Common/Varies/Absent, hold Keep/Set/Clear intent, and publish progress/report.
-  - **Responsibilities:** Resolve IDs through Repository.songById; enforce MAX_BATCH_SONGS; read all readable files with MetadataReader; report missing/unreadable songs; build BatchTagEditPlan with sparse per-song overrides; run prepare/write jobs; expose cancelPrepare/stopWriting; call MetadataWriter.writeBatch with cooperative stop; append skipped/cancelled reports.
-  - **Inputs:** Repository, selected song IDs.
+  - **Responsibilities:** Resolve IDs through Repository.songById; enforce MAX_BATCH_SONGS; read all readable files with MetadataReader; report missing/unreadable songs; build BatchTagEditPlan with sparse per-song overrides; run prepare/write jobs; expose cancelPrepare/stopWriting; call MetadataWriter.writeBatch with cooperative stop; append skipped/cancelled reports. After `writeBatch`, invalidate/refresh `ExtraTagsIndex` for every report with `holdsChanges || bytesChanged`; on cancellation/unexpected error invalidate the readable selection ids before publishing error/rethrow.
+  - **Inputs:** Repository, ExtraTagsIndex, selected song IDs.
   - **Outputs:** StateFlow<BatchTagEditorUiState> (Loading/Ready/Writing/Result/Error/Empty).
-  - **Dependencies:** Repository, MetadataReader, MetadataWriter, TagEditPlan/TagEditReport, coroutines.
+  - **Dependencies:** Repository, ExtraTagsIndex, MetadataReader, MetadataWriter, TagEditPlan/TagEditReport, coroutines.
   - **Consumed by:** BatchTagEditorActivity/Screen.
   - **Related files:** BatchTagEditorScreen.kt, BatchTagEditorActivity.kt, TagEditField.kt, TagEditPlan.kt.
   - **Notes:** Never reads only the first file; each field uses the same MetadataReader.merge value shown in the UI. Limit 500 songs. Per-song Keep overrides a common Set; stop takes effect at the next file boundary and remaining files are reported cancelled.
@@ -5642,64 +6067,84 @@ queue building and playback behavior are unchanged.
   - **Notes:** Registered in MainModule with GitHubService.
 
 
+- `ui/screen/player/aurora/AuroraPlayerBackdrop.kt` — Cover-palette now-playing backdrop.
+  - **Purpose:** Paint a dark, readable backdrop derived from the current cover or the per-song manual color.
+  - **Responsibilities:** Clamp the base color's relative luminance through `PlayerBackgroundColor.MAX_BACKGROUND_LUMINANCE` (0.08), build a top-to-bottom vertical gradient, cross-fade the base color over 650 ms when the effective color changes.
+  - **Inputs:** `PaletteColor?` from the cover pager/effective-color resolution.
+  - **Outputs:** Compose `Brush` consumed by `AuroraPlayerScreen`.
+  - **Dependencies:** Compose animation/graphics, PaletteColor, `PlayerBackgroundColor`.
+  - **Consumed by:** `AuroraPlayerScreen`.
+  - **Related files:** `ui/screen/player/aurora/AuroraPlayerScreen.kt`, `ui/screen/player/aurora/AuroraPlayerFragment.kt`, `core/palette/PlayerBackgroundColor.kt`.
+  - **Notes:** The backdrop is independent of the selected player color scheme; manual per-song colors are display-clamped by the same policy.
+
 - `ui/screen/player/aurora/AuroraPlayerFragment.kt` — Optional Compose chrome host using inherited player behavior.
   - **Purpose:** Adapt the saved native player style without replacing playback/cover/action logic.
-  - **Responsibilities:** Attach the existing CoverPagerFragment through AndroidView, view-owned composition, favorite/lyrics/panel state, inherited menus/dialogs, style-aware root sizing, and the `onOverflowItem(id)` callback: the action-row More surfaces are routed by inflating `menu_now_playing` in a non-shown `PopupMenu` container and dispatching through the inherited `onMenuItemClick` (same action set including screencast, no popup window).
-  - **Inputs:** Saved NowPlayingScreen, PlayerViewModel and inherited cover/favorite callbacks.
-  - **Outputs:** AuroraPlayerScreen composition; existing navigation/playback actions.
-  - **Dependencies:** AbsPlayerFragment, FragmentRibbonPlayerBinding, SsilencceTheme, MainActivity.
+  - **Responsibilities:** Attach the existing CoverPagerFragment through AndroidView, view-owned composition, favorite/lyrics/panel state, effective cover palette state (`onCoverColorChanged` → `coverColor`) feeding the Compose backdrop, inherited menus/dialogs, style-aware root sizing, and the `onOverflowItem(id)` callback: the action-row More surfaces are routed by inflating `menu_now_playing` in a non-shown `PopupMenu` container and dispatching through the inherited `onMenuItemClick` (same action set including screencast, background color and the R2 modals, no popup window). It hosts `ShuffleModeDialogFragment` and the shared repeat dialog/sheet. No top-bar/cast/collapse callbacks are passed to the screen.
+  - **Inputs:** Saved NowPlayingScreen, PlayerViewModel and inherited cover/favorite callbacks; effective `PaletteColor?` from `onCoverColorChanged`.
+  - **Outputs:** AuroraPlayerScreen composition; existing navigation/playback actions; shared repeat/shuffle modal hosts.
+  - **Dependencies:** AbsPlayerFragment, FragmentRibbonPlayerBinding, SsilencceTheme, MainActivity, `ShuffleModeDialogFragment`.
   - **Consumed by:** AbsSlidingMusicPanelActivity when Aurora is selected.
-  - **Related files:** `ui/screen/player/aurora/AuroraPlayerScreen.kt`, `ui/screen/player/cover/CoverPagerFragment.kt`.
-  - **Notes:** White accents do not erase alternative player-color preferences; Peek remains wrap-content.
+  - **Related files:** `ui/screen/player/aurora/AuroraPlayerScreen.kt`, `ui/screen/player/aurora/AuroraPlayerBackdrop.kt`, `ui/screen/player/ShuffleModeDialog.kt`, `ui/screen/player/cover/CoverPagerFragment.kt`.
+  - **Notes:** White accents do not erase alternative player-color preferences; Peek remains wrap-content. The overflow's background-color action reaches the inherited `action_background_color` branch and the shuffle action always opens the floating modal.
 
 
 - `ui/screen/player/aurora/AuroraPlayerScreen.kt` — Style-aware Compose metadata, actions, progress and transport.
-  - **Purpose:** Reference-based chrome for all seven saved player variants.
-  - **Responsibilities:** Native cover interoperability, full-cover/gradient/plain/M3/expressive/compact-Peek anatomy, lifecycle-collected playback state, seeking/remaining time, hold-to-seek, configured flings, reactive extra-info/album settings, gated marquee and accessible controls; a square cover centered in its stage (bounded by the available space, 360 dp normally and 280 dp compact) with a smooth pre-blurred cached bitmap halo (bounded raster cache, one drawImage per frame, no per-frame blur) matching the reference cover shadows, FullCover keeping its glass controls and reference backdrop behind header, cover and controls; the action-row More opens an anchored Material3 `DropdownMenu` whose items route by id through `onOverflowItem` (same action set, including `action_screencast` after the optional Cast item).
-  - **Inputs:** PlayerViewModel, cover View, favorite/lyrics/visibility state, shell navigation height and inherited action callbacks.
+  - **Purpose:** Musicolet-like cover-first chrome for all seven saved player variants.
+  - **Responsibilities:** Native cover interoperability without a frame border or halo; cover-palette gradient backdrop; centered title/artist/album; a single width-aware `FlowRow` action row (favorite, details, add to playlist, overflow, the Basic repeat button or the Advanced song-end/queue-end pair, and shuffle) whose 48 dp actions share the width and wrap 4 + 3 when a narrow landscape column cannot hold seven in one line; anchored Material3 overflow (cast/screencast/share/lyrics/lyrics editor/background color/sleep timer/the active queue name/seek/song notes/pause-and-load-next/A-B repeat/sound/go-to/tag editor/web search/share-now-playing/delete) deduplicated against the row and without the equalizer or bookmark; one Basic repeat button or two Advanced song-end/queue-end buttons from `repeatUiTabFlow`; elapsed/total seek bar with remaining-time toggle; plain-icon transport (volume, previous, play/pause, next, equalizer) with 56 dp `AuroraDesign.floatingCircleSize` circles; a `ScheduledRepeatChip` under the artist when the current row has pending repeats; compact Peek and landscape layouts; configured flings; reactive extra-info/album/quick-access settings; gated marquee and accessible controls. The old top bar, next-song/list-end line and cover halo are removed. The Lyrics entry opens the inline overlay/fullscreen, never a standalone lyrics route (ADR-074).
+  - **Inputs:** PlayerViewModel (including `repeatUiTabFlow`), cover View, favorite/lyrics/visibility state, effective cover PaletteColor, shell navigation height and inherited action callbacks.
   - **Outputs:** Real playback commands, cover gestures and action/dialog callbacks.
-  - **Dependencies:** Compose Foundation/Material 3, AndroidView, MusicSlider, MorphicIconButton, shared motion gates, Preferences.
+  - **Dependencies:** Compose Foundation/Material 3, AndroidView, MusicSlider, shared motion gates, Preferences, `AuroraPlayerBackdrop`, `ScheduledRepeatIndicators`.
   - **Consumed by:** AuroraPlayerFragment.
-  - **Related files:** `ui/component/compose/aurora/AuroraRibbon.kt`, `ui/screen/player/PlayerViewModel.kt`.
-  - **Notes:** Progress collection is isolated and stops while collapsed; expressive rotation, squiggly and marquee motion honor lifecycle/system/power/user gates. Expressive has a Compose-owned accessible play action and switches to correct static play/pause icons when motion is disallowed; transport-edge sound/EQ actions reuse native routing. Platform safe-drawing insets protect landscape controls. Time and long-press controls expose remaining/total state and long-press labels. The default Aurora overflow exposes Screencast to display through the shared menu branch; no screencast logic is duplicated in the Aurora screen.
+  - **Related files:** `ui/screen/player/aurora/AuroraPlayerFragment.kt`, `AuroraPlayerBackdrop.kt`, `ui/screen/player/PlayerViewModel.kt`.
+  - **Notes:** Progress collection is isolated and stops while collapsed; squiggly and marquee motion honor lifecycle/system/power/user gates. Platform safe-drawing insets protect landscape controls; the backdrop is drawn before inset padding so it also covers the status-bar area. Time labels expose remaining/total state. The equalizer quick-access chip is filtered out because the transport already owns it. The overflow queue action uses `ic_queue_24dp` and the active queue name (or `queue_label`); the overflow also offers Play again. The metadata shows the "Plays N more times" chip when the current row has scheduled repeats; tapping it removes one or all. Peek and landscape content uses 8 dp side padding so seven 48 dp actions fit a 360 dp portrait screen; the legacy player rows use spread `ConstraintLayout` chains of 48 dp action buttons and the landscape side panels reserve enough width for six 48 dp actions.
 
 
 ### res/ (resources)
 
-- `res/drawable/` — ~180 XML drawables: Material icons (ic_*), logos, selectors, shadows, animated vector drawables (play/pause/favorite), squiggly thumb, Cast/screencast/crossfade/randomize/repeat-pause/bookmark/copy/pin/battery icons.
+- `res/drawable/` — ~180 XML drawables: Material icons (ic_*), logos, selectors, shadows, animated vector drawables (play/pause/favorite), squiggly thumb, Cast/screencast/crossfade/randomize/repeat-pause/bookmark/copy/pin/battery icons; `ic_randomize_24dp` is the standalone R2 rounded-square five-pip die, `bg_profile_monogram` backs the avatar fallback, and `ic_keyboard_24dp` was removed.
   - **Purpose:** Static and animated vector drawable assets for the whole UI.
-  - **Responsibilities:** Material icons, player AVDs (play/pause/favorite), selectors, shadows, squiggly seekbar thumb.
+  - **Responsibilities:** Material icons, player AVDs (play/pause/favorite), selectors, shadows, squiggly seekbar thumb; the rounded-square five-pip randomize die, the profile monogram background and the inline-lyrics ghost controls.
   - **Inputs:** Referenced from layouts, menus, code via R.drawable.
   - **Outputs:** Rendered icons/animations across app, widgets and notifications.
   - **Dependencies:** AAPT2 vector resources, referenced drawables from code (nowPlayingButtonStyle, MorphicIconButton).
   - **Consumed by:** All layouts/menus, player styles, widget Glance composables, AdapterExt, NowPlayingAction.
   - **Related files:** res/values/, res/layout/, core/model/theme/NowPlayingButtonStyle.kt.
-  - **Notes:** Animated vector drawables named avd_* (avd_play/avd_pause) drive player animations.
+  - **Notes:** Animated vector drawables named avd_* (avd_play/avd_pause) drive player animations. Crossed arrows remain the Shuffle off/on glyphs; the die is used only for Randomize.
 
 
 - `res/layout/` — ~100 layouts: player fragments per style, home, details, item layouts, dialogs, tag editor, widgets, and the two custom notification RemoteViews; with `layout-land/` variants.
   - **Purpose:** XML layouts for the legacy View UI (library, player, dialogs, widgets).
-  - **Responsibilities:** Fragment layouts per player style, item_* adapter rows, detail screens, dialogs, tag editor, permission views.
+  - **Responsibilities:** Fragment layouts per player style, item_* adapter rows, detail screens, dialogs, tag editor, permission views, the Home toolbar profile avatar (`item_toolbar_profile_avatar.xml`, 44 dp touch target, circular image, monogram and person fallback) and the `playAllHeader` ComposeView rows.
   - **Inputs:** ViewBinding-generated classes consumed by fragments/adapters.
   - **Outputs:** Inflated legacy Views bound in Kotlin.
   - **Dependencies:** AndroidX View/ViewBinding, Material Components, custom views (MusicSlider, BaselineGridTextView, WidthFitSquareLayout).
   - **Consumed by:** All legacy fragments/adapters/activities (Abs*Fragment, adapters, dialog bindings).
   - **Related files:** res/values/, ui/component/views/, ui/adapters/.
-  - **Notes:** layout-land/ variants; Compose migration in progress (rule 12: new UI in Compose). `fragment_main_recycler.xml` hosts the optional `QuickSearchBar` ComposeView (`quick_search_bar`) and `fragment_detail_list.xml` keeps the period/statistics description slot.
+  - **Notes:** layout-land/ variants; Compose migration in progress (rule 12: new UI in Compose). `fragment_main_recycler.xml` hosts the optional `QuickSearchBar` ComposeView (`quick_search_bar`) and no shuffle FAB; `item_detail_header.xml`/`fragment_detail_list.xml` host the `playAllHeader` ComposeView; `item_toolbar_profile_avatar.xml` backs the Home header avatar; `layout-land/fragment_expressive_player.xml` constrains `insetsConsumer` to the parent and drops `overflowMode="wrap"` on the landscape `actionGroup` (Expressive landscape crash fix; the padded `insetsConsumer` also hosts the over-video controller/overlays). `preference_general_theme.xml` toggle buttons use 13 sp text and 4 dp horizontal padding so `Automático` fits in all Spanish locales at 1.3.
 
 
 - `res/values/` — Strings (main file plus ~40 locale translations), colors (night/v31), dimens (land/large/sw600dp/xlarge), styles/themes, arrays, attrs, bools, ids, integers.
   - **Purpose:** Localized strings and static resource values.
-  - **Responsibilities:** strings.xml base + ~40 locales, colors (incl. night/v31 black theme), dimens buckets, themes/styles, attributes, booleans, integers.
+  - **Responsibilities:** strings.xml base + ~40 locales, colors (incl. night/v31 black theme), dimens buckets (`aurora_floating_circle_size`), themes/styles, attributes, booleans, integers, `action_profile` id.
   - **Inputs:** Referenced via R.string/R.color/R.dimen/R.style/R.attr everywhere.
   - **Outputs:** Localized UI text and themed resources.
   - **Dependencies:** Android resource system; Material 3 themes.
   - **Consumed by:** Entire app (string/color/dimension resolution in Kotlin and XML).
   - **Related files:** res/layout/, res/xml/, ui/theme/.
-  - **Notes:** Rule 4: only edit values/strings.xml; translations are managed elsewhere.
+  - **Notes:** Rule 4: only edit values/strings.xml (rule 3 now also allows the user-maintained neutral `values-es` fallback layer); translations are managed elsewhere. `dimens.xml` carries `aurora_floating_circle_size` (56 dp); English-only profile/setup/backup/favorite-line/play-all/Play-again keys live in the base strings file. Run-12 fw12e adds English `playback_diagnostics_*` strings (title/summary/empty/copy/copied/share/share title/share unavailable/clear/cleared) and the one-time `playback_death_battery_*` prompt strings (ADR-089). Run 13 adds `backup_song_videos_summary` (50 MiB wording), `backup_song_videos_summary_sized`, `backup_failed_no_space`, `backup_saved_too_large_to_share`, `restore_failed_no_space`, rewords `backup_successful_with_skipped` (no "20 MiB"), and adds 11 accessibility/edge-case keys (`action_toggle_favorite`, `no_browser_installed`, `file_picker_not_found`, `could_not_share_file`, `unknown_album`, `equalizer_profile_edit`, `equalizer_profile_delete`, `tip_icon_content_description`, `scrobbling_user_icon`, `open_in_browser`, `crash_report_description`) used by widgets, toasts, dialogs and content descriptions; `values/arrays.xml` gains `Spanish (Spain)` / `es-ES` for the third Spanish picker entry. fixer-restore-feedback-r13 rewrites `could_not_restore_data` (fixing "Couldn't not restore data"), `restore_failed_no_space`, `restore_nothing_restored` and `restore_partial_success` to state that part of the data may already be restored and the file may be damaged or incomplete; `values-es/strings.xml` has matching neutral Spanish (including `could_not_restore_data`, added there) while `values-es-rES` and `values-es-rUS` stay byte-identical.
+
+- `res/values-es/strings.xml` — merged neutral Spanish translations (2151 resources: 2131 strings, 11 plurals, 9 string-arrays) covering strings missing from the unchanged regional `values-es-rES/strings.xml` and `values-es-rUS/strings.xml`; resources follow `values/strings.xml` order with the 9 arrays (`pref_language_names` and the 8 `battery_guide_steps_*` arrays) from `values/arrays.xml` at the end. Includes the 4 `backup-big-videos-r13` keys and 11 new base keys added for previously hardcoded UI text, plus `could_not_restore_data` added by the restore-feedback fix. `generateLocaleConfig` emits `es` alongside `es-ES`/`es-US`, and the in-app picker lists “Español” (`es`), “Español (Latinoamérica)” (`es-419`) and “Español (España)” (`es-ES`).
+  - **Purpose:** Neutral Spanish fallback resource layer for Spain and Latin America.
+  - **Responsibilities:** Translate every base string/plural/array missing from the regional files (es-MX and other regional locales resolve it directly; es-ES/es-US use their regional file first and fall back here); keep placeholders, escapes, plurals (`one`/`many`/`other`) and fixed glossary terms (cola, lista de reproducción, aleatorio, repetir, letra, portada, etiqueta, carpeta, artista del álbum, ecualizador, copia de seguridad, restaurar, ajustes, Reproducción en curso, temporizador, fundido cruzado, descarga/descargar, minirreproductor, widget, modo fantasma, proyección de pantalla); product/technical names stay untranslated; identical-in-both-languages items are skipped (147 justified skips: 8 `translatable=false` grid sizes, 73 identical/technical/format-only strings, 32 `@string`-only arrays, 33 value arrays, 1 language-code array).
+  - **Inputs:** Base resources in `res/values/strings.xml` and `res/values/arrays.xml`.
+  - **Outputs:** Spanish UI text resolved by Android for `es` and fallback for regional variants.
+  - **Dependencies:** Android resource system; `values/arrays.xml` Spanish picker entries.
+  - **Consumed by:** Android resource resolution across the app.
+  - **Related files:** `res/values/strings.xml`, `res/values/arrays.xml`, `res/values-es-rES/strings.xml`, `res/values-es-rUS/strings.xml`.
+  - **Notes:** Merged from the four temporary `values-es/strings_part*.xml` files by `es-merge-r13` (deleted); regional files stay byte-identical and untouched. Added run 13 by user decision (AGENTS rule 3 exception for `values-es` only). es-qa-fix-r13 rewrites 10 existing neutral Spanish values without adding/renaming keys (`backup_ui_customization_summary`, `backup_lyrics_translations_summary`, `backup_song_videos_summary`, `sleep_timer_stop_only_music_in_foreground_title`, `lock_screen_player_title`, `repeat_play_next_song`, `repeat_stop_after_this_song`, `repeat_mode_load_next_pause`, `profile_card_create_hint`, `edit_template_minimal`); regional files stay byte-identical, and the About accessibility labels reuse existing `view_profile_on_github`/`write_an_email` keys (English + regional Spanish). fixer-review-r13 converts `battery_background_steps` to single-line `\n` escapes and drops the trailing periods from `file_picker_not_found` and `crash_report_description`; fixer-restore-feedback-r13 adds `could_not_restore_data` and rewrites `restore_failed_no_space`, `restore_nothing_restored` and `restore_partial_success` to match the updated English failure/partial texts.
 
 
-- `res/navigation/` — NavGraphs: `graph_main.xml` and `graph_settings.xml`, including notes, ghost search/settings and lock-screen destinations.
+- `res/navigation/` — NavGraphs: `graph_main.xml` and `graph_settings.xml`, including notes, ghost search/settings, lock-screen and `nav_profile` destinations.
   - **Purpose:** Navigation graphs wiring the main and settings destinations.
   - **Responsibilities:** Declare library/player/settings destinations, actions, arguments (SafeArgs).
   - **Inputs:** Referenced by MainActivity NavHost and SettingsFragment child NavHost.
@@ -5729,7 +6174,7 @@ queue building and playback behavior are unchanged.
   - **Dependencies:** AndroidX Preference, App Widget metadata, FileProvider paths.
   - **Consumed by:** PreferencesScreenFragment, manifest components, Glance widget receivers.
   - **Related files:** ui/screen/settings/, app/src/main/AndroidManifest.xml.
-  - **Notes:** Preference keys must match util/Preferences.kt constants. `preferences_screen_library.xml` includes the minimum and maximum song-duration SeekBars (`maximum_song_duration` 0..7200 s, 60 s step, 0 = no limit). `preferences_screen_playback.xml` adds the audio-focus mode and per-track/session-recovery keys; `preferences_screen_advanced.xml` hosts the custom `ScheduledBackupPreference` row and the Statistics category's `StatisticsCsvPreference` row; `provider_paths.xml` adds only the narrow `backup_share/` cache path used by the manual backup share sheet (ADR-042, ADR-043). New integration screens add `preferences_screen_battery.xml`, `preferences_screen_lock_screen.xml` and `preferences_screen_lock_screen_permissions.xml`; `preferences_screen_playback.xml` also hosts crossfade/fade/gapless/transport, notification layout/style, sleep-timer foreground-only and decoder-mode/MediaCodec-asynchronous-queueing keys, and `preferences_screen_library.xml` hosts extra-format indexing, per-tag natural-sorting and folder scope/rescan actions. `preferences_screen_playback.xml` also hosts the six per-entity Advance Shuffle order selectors (`shuffle_*_song_order`). Static shortcuts use `app/src/main/res/xml/shortcuts.xml` (targetPackage `com.ssilencce`) plus the `app/src/debug/res/xml/shortcuts.xml` override (targetPackage `com.ssilencce.debug`); both target the exported `.activities.MainActivity` alias, and the duplicate four entries must stay in sync.
+  - **Notes:** Preference keys must match util/Preferences.kt constants. `preferences_screen_library.xml` includes the minimum and maximum song-duration SeekBars (`maximum_song_duration` 0..7200 s, 60 s step, 0 = no limit). `preferences_screen_playback.xml` adds the audio-focus mode and per-track/session-recovery keys; `preferences_screen_advanced.xml` hosts the custom `ScheduledBackupPreference` row and the Statistics category's `StatisticsCsvPreference` row; `provider_paths.xml` adds only the narrow `backup_share/` cache path used by the manual backup share sheet (ADR-042, ADR-043). New integration screens add `preferences_screen_battery.xml`, `preferences_screen_lock_screen.xml` and `preferences_screen_lock_screen_permissions.xml`; `preferences_screen_playback.xml` also hosts crossfade/fade/gapless/transport, notification layout/style, sleep-timer foreground-only and decoder-mode/MediaCodec-asynchronous-queueing keys, and `preferences_screen_library.xml` hosts extra-format indexing, per-tag natural-sorting and folder scope/rescan actions. `preferences_screen_playback.xml` also hosts the six per-entity Advance Shuffle order selectors (`shuffle_*_song_order`) and the same-source queue behavior row (`queue_same_source_behavior`, Replace default). Static shortcuts use `app/src/main/res/xml/shortcuts.xml` (targetPackage `com.ssilencce`) plus the `app/src/debug/res/xml/shortcuts.xml` override (targetPackage `com.ssilencce.debug`); both target the exported `.activities.MainActivity` alias, and the duplicate four entries must stay in sync. `preferences_screen_advanced.xml` also hosts the non-persisted `playback_diagnostics` preference under System (ADR-089).
 
 
 - `res/font/`, `res/anim/`, `res/raw/` — Google Sans Flex font, fragment/item animations, keep.xml.
@@ -5757,13 +6202,13 @@ queue building and playback behavior are unchanged.
 
 - `data/local/room/PlayEventDao.kt` — DAO for playback events and period/artist aggregates.
   - **Purpose:** Query period statistics from the append-only event log.
-  - **Responsibilities:** Insert events; `recordPlay` transaction; cutoff song counts; recorded-name artist grouping with unbounded period total in the same SQL; start-inclusive/end-exclusive song and artist range queries for automatic CSV; Flow/suspend queries; delete-older/clear; ArtistEventPlayCount/ArtistIdPlayCount DTOs.
+  - **Responsibilities:** Insert events; `recordPlay` transaction; cutoff song counts; `playedDays()` (distinct local calendar days from play events, used by the profile streak); recorded-name artist grouping with unbounded period total in the same SQL; start-inclusive/end-exclusive song and artist range queries for automatic CSV; Flow/suspend queries; delete-older/clear; ArtistEventPlayCount/ArtistIdPlayCount DTOs. Run 8 adds year/month recap and profile-insight queries: `playCountBetween`, `listeningTimeBetween` (events joined with aggregate duration), distinct song/artist counts and ranges, `hourWeekdayPlays`, `recentArtistDiscoveries`, `artistsDiscoveredBetween`, `songFirstPlays`, `artistFirstPlays`, `playedDaysBetween` and `playedMonths`, plus the `HourWeekdayPlayCount`/`ArtistFirstPlay`/`SongFirstPlay`/`PlayedMonth` rows. Run-12 fw12e adds `songArtistPlayCountsSince`/`songArtistPlayCountsBetween`/`artistFirstPlaysBySong` with `ArtistEventSongPlayCount`/`ArtistFirstPlayBySong` rows for current-song attribution (legacy raw-name queries remain unused).
   - **Inputs:** Song/timePlayed, cutoff, start/end millis, limit.
   - **Outputs:** Event rows, SongPlayCount, ArtistEventPlayCount with range-restricted total, shared ArtistIdPlayCount DTO, song/artist Flows.
   - **Dependencies:** Room, Flow, PlayCountDao, PlayCountEntity, Song.
   - **Consumed by:** RealSmartRepository, LibraryViewModel stats flows, DetailListFragment.
   - **Related files:** PlayEventEntity.kt, PlayCountDao.kt, ListeningPeriod.kt, ArtistPlayStat.kt.
-  - **Notes:** Period attribution uses exact event `artist_name`, independent of aggregate rename/deletion. Only outer rows are limited; total and counts share one snapshot and Flow invalidation. All-time aggregate IDs/counts remain in PlayCountDao (ADR-040). `topSongsBetween`/`topArtistsBetween` use `played_at >= start AND played_at < end`; the artist total subquery uses the same range.
+  - **Notes:** Period attribution uses exact event `artist_name`, independent of aggregate rename/deletion. Only outer rows are limited; total and counts share one snapshot and Flow invalidation. All-time aggregate IDs/counts remain in PlayCountDao (ADR-040). `topSongsBetween`/`topArtistsBetween` use `played_at >= start AND played_at < end`; the artist total subquery uses the same range. Insight queries use the device zone (`localtime`) and convert SQLite `%w` (0=Sunday) to ISO weekdays; they never write or migrate data.
 
 
 - `data/local/room/TrackPositionEntity.kt` — Remembered playback position for one media item.
@@ -5799,15 +6244,15 @@ queue building and playback behavior are unchanged.
   - **Notes:** Application-owned serial writer; service callbacks enqueue before destruction so an older in-flight write cannot overtake the final snapshot. Non-blocking by design; pending writes can still be lost if Android kills the whole process. Near-end final snapshots delete instead of persisting (ADR-042).
 
 
-- `playback/PlaybackStateWriter.kt` — Serial application-owned persistence of immutable queue snapshots.
-  - **Purpose:** Preserve queue edits through pause/service destruction and order earlier writes before restoration.
-  - **Responsibilities:** Channel-backed named/global transactional replacements; resume-only updates; awaitable outgoing-queue saves and restoration barriers; contain/log write failures.
-  - **Inputs:** QueueDao, NamedQueueDao, Main-captured QueueStateSnapshot with media ids, binding, index/position and modes.
-  - **Outputs:** Ordered QueueEntity/NamedQueueItemEntity/resume writes; completion barriers.
-  - **Dependencies:** Room DAOs, Channel, CompletableDeferred, SupervisorJob, Dispatchers.IO.
-  - **Consumed by:** PersistentStorage normal/pause/final saves, named-queue switching and restore.
-  - **Related files:** PersistentStorage.kt, QueueDao.kt, NamedQueueDao.kt, PlaybackService.kt.
-  - **Notes:** Never reads or retains a player. FIFO is shared across service instances; queued IO is not a whole-process-kill durability guarantee (ADR-045).
+- `playback/PlaybackStateWriter.kt` - Serial application-owned persistence of immutable queue snapshots, playback preferences and ordered direct queue mutations.
+  - **Purpose:** Preserve queue edits and playback state through pause/service destruction and order earlier writes before restoration.
+  - **Responsibilities:** Channel-backed snapshots: one Room transaction per snapshot for active named-queue rows/resume state (playlist replace or resume-only update) plus the legacy `QueueEntity` mirror; synchronous `SharedPreferences.commit` of playback state (`repeat_mode`, `shuffle_mode`, `shuffle_state`, `shuffle_order`, `last_index`, `position_in_track`, `was_playing`, `queue_id`); awaitable `Deferred` completion; `runOrdered`/`awaitPendingWrites` barriers; contain/log write failures.
+  - **Inputs:** QueueDao, NamedQueueDao, SsilencceDatabase, Main-captured QueueStateSnapshot + PlaybackStatePreferences, SharedPreferences.
+  - **Outputs:** Ordered QueueEntity/NamedQueueItemEntity/resume writes, committed playback preferences and completion barriers.
+  - **Dependencies:** Room (`withTransaction`), DAOs, SharedPreferences, Channel, CompletableDeferred, SupervisorJob, Dispatchers.IO.
+  - **Consumed by:** PersistentStorage normal/pause/final saves, named-queue switching and restore; PlayerViewModel ordered active-queue replaces/updates and outgoing shuffle-queue save.
+  - **Related files:** PersistentStorage.kt, QueueDao.kt, NamedQueueDao.kt, PlaybackService.kt, PlayerViewModel.kt.
+  - **Notes:** Never reads or retains a player. FIFO is shared across service instances; queue rows and the legacy mirror are one transaction, prefs commit follows on IO before completion; missing named queues are ignored on late snapshots so deleted queues are not recreated. Pending IO inside the write itself remains kill-uncertain (ADR-045, ADR-088).
 
 
 - `ui/dialogs/AudioFocusAskDialog.kt` — Restorable Compose focus-consent DialogFragment.
@@ -5876,35 +6321,66 @@ queue building and playback behavior are unchanged.
   - **Notes:** `saveQueue` replaces items inside one transaction; summariesFlow/summaries expose `createdAt` and use `created_at ASC, id ASC` so manager display and the named chain share one deterministic order (ADR-041). No schema migration is needed; `queues()` remains an internal read.
 
 
-- `ui/screen/player/NamedQueueChainPolicy.kt` - Pure named-queue chain resolver.
-  - **Purpose:** Resolve First/Previous/Next against the stable createdAt/id id list.
-  - **Responsibilities:** `matchesTimeline` requires exact active snapshot/timeline media ID list equality (order/count); resolve finds the active id, First = first, Previous = prior, Next = following; return Boundary at first/last and NoActive for null/missing active; never wrap.
+- `playback/NamedQueueChainPolicy.kt` - Pure named-queue chain resolver.
+  - **Purpose:** Resolve First/Previous/Next against the persisted manual saved-queue order.
+  - **Responsibilities:** `matchesTimeline` requires exact active snapshot/timeline media ID list equality (order/count); resolve finds the active id, First = first, Previous = prior, Next = following in the supplied order; return Boundary at first/last and NoActive for null/missing active; never wrap.
   - **Inputs:** Ordered ids, active id, direction, active/timeline media id lists.
   - **Outputs:** Target id, Boundary or NoActive.
   - **Dependencies:** Kotlin stdlib only.
-  - **Consumed by:** PlayerViewModel chain actions, compiled chain probe.
-  - **Related files:** PlayerViewModel.kt, NamedQueueRepository.kt, NamedQueueDao.kt.
-  - **Notes:** No Android/Room dependency; the repository supplies the same stable order used by the manager.
+  - **Consumed by:** PlaybackService (queue-end jump), PlayerViewModel (manual chain), compiled chain probe.
+  - **Related files:** PlayerViewModel.kt, PlaybackService.kt, NamedQueueRepository.kt, NamedQueueDao.kt.
+  - **Notes:** No Android/Room dependency; the repository supplies the persisted manual order used by the manager and the chain. The queue-end jump resolves `Next` and applies the first-queue wrap option; it does not wrap on its own.
 
 - `data/local/repository/NamedQueueRepository.kt` - Single writer for named-queue management.
   - **Purpose:** Create/update/replace/rename/delete named-queue snapshots with explicit naming and limits.
-  - **Responsibilities:** Map NamedQueueSnapshot to entity/items; UUID ids; serialized create/replace/rename under a Mutex; 100-queue cap and 80-character name enforcement; keep-both suffixing through QueueNamePolicy; snapshot-only save replace; rename with optional target deletion + source rename inside one Room `database.withTransaction`; transactional save; delete/delete-others; expose summary and queue reads; expose `orderedQueueIds()` from the same summaries query for the named chain.
+  - **Responsibilities:** Map NamedQueueSnapshot to entity/items; UUID ids; serialized create/replace/rename under a Mutex; 20-queue cap and 80-character name enforcement; keep-both suffixing through QueueNamePolicy; snapshot-only save replace; rename with optional target deletion + source rename inside one Room `database.withTransaction`, including `rename(..., uniqueSuffixOnDuplicate = true)` where false validates and throws `NamedQueueNameException(Duplicate)` instead of suffixing; transactional save; delete/delete-others; `create` as the automatic-start path (the PLAY path no longer replaces a queue by display name), LRU eviction for automatic starts; `updatePlaylistQueues` (append/remove with playing-item protection and resume remap), `resetResume`; expose summary and queue reads; expose `orderedQueueIds()` from the same summaries query for the named chain; `moveItem`, `removeItem`, `insertItem` and `clearItems` rewrite a saved queue's stored item order in one Room transaction, keep the resume item by media id, refresh `updatedAt` and never change the active playback queue.
   - **Inputs:** Requested name, NamedQueueSnapshot, queue id, optional replace queue id.
   - **Outputs:** NamedQueueEntity, actual renamed name, NamedQueueWithItems, summary Flow, ordered ids; NamedQueueLimitException/NamedQueueNameException.
   - **Dependencies:** NamedQueueDao, SsilencceDatabase (Room.withTransaction), QueueNamePolicy, UUID, Mutex.
-  - **Consumed by:** PlayerViewModel (save/switch/rename/delete/replace/chain).
-  - **Related files:** NamedQueueDao.kt, NamedQueueEntity.kt, QueueNamePolicy.kt, NamedQueueChainPolicy.kt, PlayerViewModel.kt.
-  - **Notes:** Active playback state remains in QueueEntity; exact shuffle permutation is not stored, only shuffle-enabled mode (ADR-041). Name uniqueness is serialized in-process but still not DB-constrained; no schema/unique index is added. Rename Replace deletes the selected target and renames the source; normal Rename keeps the source. Both run in one Room transaction. Replace never touches the active playback queue; renaming the active source keeps its ID, while deleting an active target clears the marker. PersistentStorage also updates the active named queue through NamedQueueDao, so the repository is the creation/management writer but not the only runtime writer.
+  - **Consumed by:** PlayerViewModel (save/switch/rename/delete/replace/chain), PlaylistQueueSync (playlist updates).
+  - **Related files:** NamedQueueDao.kt, NamedQueueEntity.kt, QueueNamePolicy.kt, NamedQueueChainPolicy.kt, PlayerViewModel.kt, PlaylistQueueSync.kt, QueueSourceStore.kt.
+  - **Notes:** Active playback state remains in QueueEntity as the live snapshot of the active named queue; there is no separate user-visible playing queue (ADR-076). Exact shuffle permutation is not stored, only shuffle-enabled mode (ADR-041). Automatic starts always evict the least recently used inactive queue when full (the outgoing active queue is protected); manual saves follow the user's auto-delete setting. Playlist reordering is not propagated, and a removal never drops the currently playing media id. `resetResume` lets a finished queue start from its first song on its next visit. Name uniqueness is serialized in-process but still not DB-constrained; no schema/unique index is added. Rename Replace deletes the selected target and renames the source; normal Rename keeps the source. Both run in one Room transaction. Replace never touches the active named queue; renaming the active source keeps its ID, while deleting an active target clears the marker. PersistentStorage also updates the active named queue through NamedQueueDao, so the repository is the creation/management writer but not the only runtime writer.
 
 - `data/local/repository/QueueNamePolicy.kt` - Pure named-queue naming/limit policy.
   - **Purpose:** Keep name validation, keep-both suffixing and count limits deterministic and JVM-probeable.
-  - **Responsibilities:** Trim/default, case-insensitive duplicate validation, 80-character cap, `Name (2)` suffixing with truncation, 100-queue cap.
+  - **Responsibilities:** Trim/default, case-insensitive duplicate validation, 80-character cap, `Name (2)` suffixing with truncation, 20-queue cap.
   - **Inputs:** Requested name, existing names, existing count.
   - **Outputs:** Validation result, unique name or can-create boolean.
   - **Dependencies:** Kotlin stdlib only.
   - **Consumed by:** NamedQueueRepository, QueueScreen name/duplicate dialogs, compiled policy probe.
   - **Related files:** NamedQueueRepository.kt, QueueScreen.kt.
   - **Notes:** UI and repository share the same limits; repository enforcement prevents bypass.
+
+
+- `data/local/repository/QueueSourceStore.kt` — Persists the named-queue-id → `QueueSource` mapping outside Room.
+  - **Purpose:** Keep source metadata without a schema migration.
+  - **Responsibilities:** Read/write one JSON document in the default `SharedPreferences`, decode-on-demand entries under a lock, playlist/favorites lookups, prune on deletion.
+  - **Inputs:** Queue ids and `QueueSource` values.
+  - **Outputs:** Stored sources and matching queue ids.
+  - **Dependencies:** `SharedPreferences`, kotlinx.serialization, `QueueSource`.
+  - **Consumed by:** `PlayerViewModel`, `PlaylistQueueSync`.
+  - **Related files:** `core/model/queue/QueueSource.kt`, ADR-071, ADR-076.
+  - **Notes:** Single process; writes use `apply`; a settings restore that replaces SharedPreferences is reflected because entries are decoded on demand. The source key (type + id/identifier) now drives Replace/Merge and active-queue matching.
+
+- `data/local/repository/PlayAgainStore.kt` — Persist scheduled "Play again" repeat counters per named queue and row.
+  - **Purpose:** Keep queue-local scheduled repeats across restarts without a Room schema change.
+  - **Responsibilities:** JSON document `queue id -> media id -> remaining plays` in the default preferences; reactive `countsFlow`; add/remove-one/remove-all/consume; prune to queue content, delete/evict/clear, copy on Save as and replace on backup restore; max 99 per row.
+  - **Inputs:** Queue id, media id, collection of valid media ids.
+  - **Outputs:** `StateFlow<Map<String, Map<String, Int>>>`, resulting counters, consume boolean.
+  - **Dependencies:** SharedPreferences, kotlinx.serialization.
+  - **Consumed by:** `PlayerViewModel` (queue menus, Now Playing, pruning), `PlaybackService` (consumes at end of item/queue, source replace/eviction), `PlaylistQueueSync`, `BackupHelper`.
+  - **Related files:** `QueueSourceStore.kt`, `NamedQueueRepository.kt`, `BackupEntryModels.kt`.
+  - **Notes:** Counters are queue-local and keyed by `queueId + mediaId`; a duplicate media id in one queue shares its counter. The document is included in the Settings backup and in every named-queue backup entry. Consumption happens only at a real end (auto/repeat transition or queue end); Cast leaves counters untouched.
+
+- `data/local/repository/PlaylistQueueSync.kt` — Propagates playlist content changes to playlist-sourced named queues and optionally to the live timeline.
+  - **Purpose:** Keep playlist queues aligned with their playlist without interrupting playback.
+  - **Responsibilities:** Resolve affected queues, apply add/remove (skip the playing item), update the DB through `NamedQueueRepository`, invoke the attached service handler for the active queue; failures never fail the playlist mutation.
+  - **Inputs:** Playlist id, added/removed song ids, favorites flag.
+  - **Outputs:** Updated queue rows and timeline add/remove callbacks.
+  - **Dependencies:** `NamedQueueRepository`, `QueueSourceStore`, `PlayAgainStore`, `SharedPreferences`, `ACTIVE_NAMED_QUEUE_ID`.
+  - **Consumed by:** `RealPlaylistRepository`, `LibraryViewModel`, `PlaybackService`.
+  - **Related files:** `core/model/queue/QueueSource.kt`, `NamedQueueRepository.kt`, `PlayAgainStore.kt`, ADR-071.
+  - **Notes:** Handler is null outside the playback service (DB-only updates); playlist reordering is not propagated; active media id is protected from removal. Playlist removals also drop the removed rows' scheduled repeat counters.
 
 
 - `data/model/ListeningPeriod.kt` — Periods available for play statistics.
@@ -5942,13 +6418,13 @@ queue building and playback behavior are unchanged.
 
 - `playback/AudioFocusController.kt` — Single owner of audio focus for playback.
   - **Purpose:** Implement Normal/Ignore/Ask/ResumeAfterCall focus behavior outside ExoPlayer.
-  - **Responsibilities:** Request/abandon focus; uniquely identified Ask state; explicit intent gate and token-validated confirm/cancel; transient loss/resume; ducking/volume restore; mode/release cleanup.
-  - **Inputs:** Context/AudioManager, raw ExoPlayer, SharedPreferences, onPendingAskChanged callback.
-  - **Outputs:** Focus requests, player pause/play/volume changes, ask event.
-  - **Dependencies:** AudioManager, AudioFocusRequest, Player, AudioFocusMode, Preferences.
+  - **Responsibilities:** Request/abandon focus; uniquely identified Ask state; explicit intent gate and token-validated confirm/cancel; transient loss/resume (resume intent preserved across repeated transient losses); `isResumeArmedAfterTransientLoss` (`transientLoss && resumeOnGain`); optional `onPlaybackIntentRevoked(cause)` notification for explicit no-op pause while already paused and permanent loss with `playWhenReady=false`; ducking/volume restore (volume-only); mode/release cleanup; `onPauseCause` callback and `PlaybackDiagnostics` AUDIO_FOCUS_* records for gain/permanent loss/transient loss/duck.
+  - **Inputs:** Context/AudioManager, raw ExoPlayer, SharedPreferences, onPendingAskChanged callback, onPauseCause callback, optional `onPlaybackIntentRevoked(cause)` callback.
+  - **Outputs:** Focus requests, player pause/play/volume changes, ask event, pause-cause attributions, no-op pause/permanent-loss revocation signals and focus diagnostics.
+  - **Dependencies:** AudioManager, AudioFocusRequest, Player, AudioFocusMode, Preferences, PlaybackDiagnostics.
   - **Consumed by:** PlaybackService, MainActivity (ask dialog), PlayerViewModel (confirm/cancel commands).
   - **Related files:** AudioFocusMode.kt, PlaybackService.kt, MainActivity.kt.
-  - **Notes:** ExoPlayer's built-in focus handling is disabled. Repeated play preserves a pending Ask; explicit/no-op pause clears it synchronously. Internal focus pauses bypass user-intent interception. A synchronous GRANTED result normalizes stale transient-loss state without waiting for a GAIN callback. Confirm/cancel must match the live request id; no automatic timeout (ADR-042, ADR-045).
+  - **Notes:** ExoPlayer's built-in focus handling is disabled. Repeated play preserves a pending Ask; explicit/no-op pause clears it synchronously. Internal focus pauses bypass user-intent interception. A synchronous GRANTED result normalizes stale transient-loss state without waiting for a GAIN callback. Confirm/cancel must match the live request id; no automatic timeout (ADR-042, ADR-045). Repeated transient losses while already paused keep the earlier `resumeOnGain` intent; only real permanent loss pauses and releases focus; ducking only lowers volume; all four focus changes are recorded (ADR-089). `onUserPause(cause)` notifies `onPlaybackIntentRevoked(cause)` when the player is already paused (`!player.playWhenReady`), and permanent `AUDIOFOCUS_LOSS` does the same when `playWhenReady` was already false, because ExoPlayer emits no second `onPlayWhenReadyChanged` for a no-op pause; genuine transient pause with auto-resume on `AUDIOFOCUS_GAIN` is unchanged, and `isResumeArmedAfterTransientLoss` is true only for that genuine armed resume (`transientLoss && resumeOnGain`).
 
 
 - `playback/PlaybackTileService.kt` — Quick Settings playback tile.
@@ -5975,13 +6451,13 @@ queue building and playback behavior are unchanged.
 
 - `util/RestoreSummary.kt` - Pure restore accounting and honest outcome selection.
   - **Purpose:** Track what a backup restore actually recognized, selected and imported.
-  - **Responsibilities:** Count total/recognized/selected entries; distinguish Settings, Lyrics, ArtistImages, Playlists, Favorites, PlayCounts, Queues, PerFileSettings and Unrecognized entries; record imported items and selected-entry failures; classify playlist creation/song additions; produce RestoreOutcome (NothingSelected/NoRecognizedContent/NothingImported/Partial/Success/SuccessWithCount).
+  - **Responsibilities:** Count total/recognized/selected entries; distinguish Settings, Lyrics, LyricsTranslations, ArtistImages, Playlists, Favorites, PlayCounts, Queues, PerFileSettings, SongPlaybackParams, SongAppearance, Profile, ProfilePhoto, UiCustomization, SongVideos and Unrecognized entries; record imported items and selected-entry failures; classify playlist creation/song additions; produce RestoreOutcome (NothingSelected/NoRecognizedContent/NothingImported/Partial/Success/SuccessWithCount).
   - **Inputs:** RestoreEntryKind, selected flag, import counts.
   - **Outputs:** Counters and RestoreOutcome.
   - **Dependencies:** None (Android-free).
   - **Consumed by:** BackupHelper.restoreBackup.
   - **Related files:** BackupHelper.kt, RestoreOutcome.kt, util/backup/BackupArchivePolicy.kt.
-  - **Notes:** Keeps restore warnings factual without Android dependencies; a created empty playlist still counts as an import (ADR-039 change set). A selected entry that imports nothing and is a real failure is counted separately; any import plus a failure reports `Partial`, while zero imports keeps `NothingImported` and valid-only imports keep `Success`/`SuccessWithCount` (ADR-047). AA-09 adds Favorites/PlayCounts/Queues/PerFileSettings and records malformed selected JSON entries through `recordFailure()`; mixed queue batches can report both an import and a failure (ADR-048).
+  - **Notes:** Keeps restore warnings factual without Android dependencies; a created empty playlist still counts as an import (ADR-039 change set). A selected entry that imports nothing and is a real failure is counted separately; any import plus a failure reports `Partial`, while zero imports keeps `NothingImported` and valid-only imports keep `Success`/`SuccessWithCount` (ADR-047). AA-09 adds Favorites/PlayCounts/Queues/PerFileSettings and records malformed selected JSON entries through `recordFailure()`; mixed queue batches can report both an import and a failure (ADR-048). Run 7 adds SongAppearance (ADR-075); run 7b adds Profile (ADR-077); run 8 adds ProfilePhoto, UiCustomization, LyricsTranslations and SongVideos as independent recognized kinds.
 
 
 - `util/ShortcutHelper.kt` — Dynamic per-entity launcher shortcuts.
@@ -6131,13 +6607,13 @@ queue building and playback behavior are unchanged.
 
 - `ui/component/base/QuickSearchSupport.kt` - Shared detail-screen quick-search host/state.
   - **Purpose:** Host the Compose `QuickSearchBar` in View-based detail screens and own the shared saved-state key.
-  - **Responsibilities:** `QuickSearchHost` sets DisposeOnViewTreeLifecycleDestroyed, hosts the bar in `SsilencceTheme`, uses the mini-player margin for list padding and `max(FAB/navigation margin, navigationHeight)` for the bar's bottom clearance, adds 72 dp list padding, replays a restored query; `QuickSearchState` restores/saves `quick_search_query`.
-  - **Inputs:** Fragment, ComposeView, RecyclerView, mini-player and FAB/navigation margin LiveData, navigation-height provider, optional extra padding, query provider and change callback.
+  - **Responsibilities:** `QuickSearchHost` sets DisposeOnViewTreeLifecycleDestroyed, hosts the bar in `SsilencceTheme`, and hosts the bar with no horizontal or bottom padding in Aurora (the shared `QuickSearchBar` owns the 12 dp horizontal screen margin), pins it with a `navigationHeightWithInsets + 8 dp` bottom margin written from the shared frame-synchronised IME source, updates list padding from the animated mini-player/FAB margins and adds the 56 dp search stack while the queue is empty; legacy retains the `max(FAB/navigation, mini-player, navigationHeight)` margin and 72 dp list padding. `QuickSearchState` restores/saves `quick_search_query`; the host's query entry point captures/restores the padded, margin-aware list anchor through `QuickSearchScrollMemory`, so Back/clear returns to the pre-search position.
+  - **Inputs:** Fragment, ComposeView, RecyclerView, mini-player and FAB/navigation margin LiveData, snapshot-observed navigation height plus the existing LiveData margins, optional extra padding, query provider and change callback.
   - **Outputs:** Visible bottom bar, updated list padding/margin, query callbacks, saved-state writes.
   - **Dependencies:** ComposeView, QuickSearchBar, SsilencceTheme, LibraryMargin.
   - **Consumed by:** DetailListFragment, Album/Artist/Genre/Year/Folder/Playlist detail fragments.
   - **Related files:** QuickSearchPolicy.kt, QuickSearchable.kt, QuickSearchBar.kt.
-  - **Notes:** The fragment remains the durable query owner; the host does not filter or query repositories.
+  - **Notes:** The fragment remains the durable query owner; the host does not filter or query repositories. Repeated margin emissions do not restart the bar tween; for a keyboard-hidden navigation/More row change the bar keeps the shared 260 ms glide, while an IME frame writes the margin directly and cancels that tween. The bar margin is the synchronous target while the list padding follows the animated margins. The scroll origin is captured only on the blank → non-blank transition and restored after the unfiltered rows are published.
 
 - `ui/component/base/DetailQuickSearch.kt` - Model-to-field mapping for detail quick search.
   - **Purpose:** Keep the per-entity match fields in one place.
@@ -6150,15 +6626,15 @@ queue building and playback behavior are unchanged.
   - **Notes:** No matching fields beyond the documented list; percentages are preserved because ArtistPlayStat instances are not rewritten.
 
 
-- `ui/component/compose/QuickSearchBar.kt` - Compose inline quick-search field.
-  - **Purpose:** Reusable pill search field for library lists.
-  - **Responsibilities:** Query field, search icon, clear action, Material3 styling.
-  - **Inputs:** Query and onQueryChange callback.
+- `ui/component/compose/QuickSearchBar.kt` - Shared standard 48 dp search pill used by every Compose search input.
+  - **Purpose:** Reusable 48 dp search field for library lists, detail sections, Ghost search and the queue.
+  - **Responsibilities:** 48 dp/24 dp-radius pill, optional placeholder, 20 dp leading search glyph, 14 sp query text, clear action only while non-empty, Aurora glass/border/muted/foreground tokens when Aurora is on and theme surface/outline colors otherwise, 12 dp horizontal screen margin, no elevation/shadow.
+  - **Inputs:** Query, onQueryChange, optional placeholder (defaults to quick_search_hint), modifier.
   - **Outputs:** Query updates/clear.
-  - **Dependencies:** Compose Material3, R.drawable search/close.
-  - **Consumed by:** AbsRecyclerViewFragment ComposeView, QuickSearchHost in detail/secondary screens.
+  - **Dependencies:** Compose foundation BasicTextField, Material3, AuroraDesign, Preferences, R.drawable search/close.
+  - **Consumed by:** AbsRecyclerViewFragment ComposeView, QuickSearchHost in detail/secondary screens, GhostSearchScreen, QueueScreen.
   - **Related files:** QuickSearchable.kt, AbsRecyclerViewFragment.kt, QuickSearchSupport.kt.
-  - **Notes:** No filtering logic; the fragment/adapter owns data (ADR-044).
+  - **Notes:** No filtering logic; callers own data (ADR-044). The bar owns the 12 dp screen margin, so host layouts do not add horizontal padding.
 
 
 - `ui/screen/settings/SettingsSearchIndex.kt` — Public settings index and filter.
@@ -6185,23 +6661,23 @@ queue building and playback behavior are unchanged.
 
 - `util/backup/BackupArchivePolicy.kt` - Pure archive layout, merge and named-queue planning rules for backup/restore types.
   - **Purpose:** Keep AA-09 classification and merge semantics testable without Android or a device.
-  - **Responsibilities:** Define archive paths for playlists, favorites, settings, lyrics, artist images, play counts, named queues and track positions; classify ZIP entries; preserve legacy `Playlists/` favorites; merge play-count counters monotonically; accept only newer track positions; plan named-queue id/name/cap handling with `QueueNamePolicy`; expose helper checks for custom artist entries.
+  - **Responsibilities:** Define archive paths for playlists, favorites, settings, lyrics, lyrics translations, artist images, play counts, named queues, track positions, per-song playback params, per-song Now Playing appearance, the local profile row/avatar, the UI customization preset and song videos (`CUSTOMIZATION_PATH`/`CUSTOMIZATION_PRESET_FILE`, `LYRICS_TRANSLATIONS_PATH`, `SONG_VIDEOS_PATH`); classify ZIP entries, including `RestoreEntryKind.Profile`/`ProfilePhoto`/`UiCustomization`/`LyricsTranslations`/`SongVideos`; preserve legacy `Playlists/` favorites; merge play-count counters monotonically; accept only newer track positions; plan named-queue id/name/cap handling with `QueueNamePolicy`; expose helper checks for custom artist entries.
   - **Inputs:** ZIP entry name/directory flag, play-count counters, current/incoming position timestamps, queue id/name and existing id-to-name map.
   - **Outputs:** `RestoreEntryKind`, merged `PlayCountCounters`, apply boolean, `NamedQueueRestorePlan` or null.
   - **Dependencies:** `QueueNamePolicy`, `RestoreEntryKind`; Kotlin stdlib only; no Android/AndroidX imports.
   - **Consumed by:** `BackupHelper`, the compiled policy probe.
   - **Related files:** `util/BackupHelper.kt`, `util/RestoreSummary.kt`, `data/local/repository/QueueNamePolicy.kt`, `util/backup/BackupEntryModels.kt`.
-  - **Notes:** Exact JSON paths avoid accepting arbitrary nested files; directories are unrecognized. Unknown fields remain tolerated by the writer's `Json` configuration. See ADR-048.
+  - **Notes:** Exact JSON paths avoid accepting arbitrary nested files; directories are unrecognized. Unknown fields remain tolerated by the writer's `Json` configuration. Run 7 adds `appearance/song_appearance.json`; run 7b adds `profile/user_profile.json` + `profile/avatar.jpg`; run 8 adds exact `customization/ui_theme.json`, `lyrics_translations/` and `songVideos/` classification (checked before `lyrics`). See ADR-048, ADR-075, ADR-077, ADR-079/ADR-080.
 
 - `util/backup/BackupEntryModels.kt` - Serializable DTOs and entity mappings for AA-09 restore types.
   - **Purpose:** Keep the backup JSON schema stable and independent of Room annotations.
-  - **Responsibilities:** `PlayCountBackupEntry` (full song snapshot plus timePlayed/playCount/skipCount), `NamedQueueBackupEntry` (id/name/timestamps/resume/repeat/shuffle/media ids), `TrackPositionBackupEntry` (mediaId/positionMs/updatedAt); entity-to-DTO and DTO-to-entity mappings, including ordered named-queue items.
-  - **Inputs:** `PlayCountEntity`, `NamedQueueWithItems`, `TrackPositionEntity`.
+  - **Responsibilities:** `PlayCountBackupEntry` (full song snapshot plus timePlayed/playCount/skipCount), `NamedQueueBackupEntry` (id/name/timestamps/resume/repeat/shuffle/media ids plus the optional per-row `playAgain` counter map), `TrackPositionBackupEntry` (mediaId/positionMs/updatedAt), `SongPlaybackParamBackupEntry`, `SongAppearanceBackupEntry` (songId/backgroundColor) and `UserProfileBackupEntry` (profile fields plus `favoriteLyrics`, default empty); entity-to-DTO and DTO-to-entity mappings, including ordered named-queue items.
+  - **Inputs:** `PlayCountEntity`, `NamedQueueWithItems`, `TrackPositionEntity`, `SongPlaybackParamEntity`, `SongAppearanceEntity`, `UserProfileEntity`.
   - **Outputs:** DTO lists and entities.
   - **Dependencies:** kotlinx.serialization `@Serializable`, Room entity types.
   - **Consumed by:** `BackupHelper` creation/restore.
-  - **Related files:** `util/BackupHelper.kt`, `util/backup/BackupArchivePolicy.kt`, the three Room entities.
-  - **Notes:** Optional song fields use defaults so future/older JSON remains readable with `ignoreUnknownKeys`; no Room schema change. See ADR-048.
+  - **Related files:** `util/BackupHelper.kt`, `util/backup/BackupArchivePolicy.kt`, the Room entities.
+  - **Notes:** Optional song fields use defaults so future/older JSON remains readable with `ignoreUnknownKeys`; no Room schema change for queues. `NamedQueueBackupEntry.playAgain` defaults to an empty map, so old backups decode unchanged. See ADR-048, ADR-075, ADR-077.
 
 - `util/backup/BackupSharePolicy.kt` - Pure staging rules for the manual backup share copy.
   - **Purpose:** Keep naming, size, containment and stale-entry rules testable without Android.
@@ -6215,12 +6691,12 @@ queue building and playback behavior are unchanged.
 
 - `util/backup/BackupShareStaging.kt` — Copies a successful manual SAF backup into a private cache share slot.
   - **Purpose:** Expose the just-written `.bmgbak` through the existing FileProvider without changing the archive writer or scheduled backups.
-  - **Responsibilities:** `cacheDir/backup_share` directory; SAF display-name resolution; zero/size/free-space preflight; cancellable copy; hidden temp file; atomic replace with non-atomic fallback; single-slot stale cleanup; process-wide staging Mutex; `isShareable`/`isStagedFile` existence, size and canonical containment checks; FileProvider URI creation.
+  - **Responsibilities:** `cacheDir/backup_share` directory; SAF display-name resolution; zero/size/free-space preflight; cancellable copy; hidden temp file; atomic replace with non-atomic fallback; single-slot stale cleanup; process-wide staging Mutex; `isShareable`/`isStagedFile` existence, size and canonical containment checks; FileProvider URI creation; `StageResult` (`Staged`/`TooLarge`/`Failed`), streaming `MAX_SHARE_BYTES` (256 MiB unchanged) enforcement when SAF length is unknown, cache free-space checks via `StorageSpaceGuard`/`InsufficientFreeSpaceException`, and temp cleanup on early return/cancel.
   - **Inputs:** Context, SAF document Uri.
-  - **Outputs:** `StagedBackup(uri, file, displayName)` or null; logs; no toasts.
-  - **Dependencies:** FileProvider, DocumentFile, `fileProviderAuthority`, `getFormattedFileName`, BackupHelper.BACKUP_EXTENSION, BackupSharePolicy, kotlinx coroutines.
+  - **Outputs:** `StageResult` (`Staged(uri, file, displayName)`, `TooLarge`, `Failed`); logs; no toasts.
+  - **Dependencies:** FileProvider, DocumentFile, `fileProviderAuthority`, `getFormattedFileName`, BackupHelper.BACKUP_EXTENSION, BackupSharePolicy, StorageSpaceGuard, kotlinx coroutines.
   - **Consumed by:** PreferencesScreenFragment manual backup callback; BackupShareDialogFragment validation.
-  - **Related files:** BackupSharePolicy.kt, BackupShareDialogFragment.kt, res/xml/provider_paths.xml, util/BackupHelper.kt.
+  - **Related files:** BackupSharePolicy.kt, BackupShareDialogFragment.kt, res/xml/provider_paths.xml, util/BackupHelper.kt, util/StorageSpaceGuard.kt.
   - **Notes:** Never touches the SAF source or archive contents. A failed stage keeps the previous slot intact; a successful stage replaces it and deletes other entries. No scheduled worker calls this object. The staging Mutex does not cover the pre-existing `filesDir/Playlists` archive-creation race.
 
 - `util/backup/ScheduledBackupPreferences.kt` — Scheduled-backup settings model and store.
@@ -6247,13 +6723,13 @@ queue building and playback behavior are unchanged.
 
 - `util/backup/ScheduledBackupWorker.kt` — CoroutineWorker writing one scheduled backup.
   - **Purpose:** Create a timestamped `.bmgbak` in the persisted SAF tree.
-  - **Responsibilities:** Check enabled/window/permission; create DocumentFile; call BackupHelper.createBackupFile; delete partial document on failure/cancel; record success/error; return success to avoid retry storms.
+  - **Responsibilities:** Check enabled/window/permission; create DocumentFile; call BackupHelper.createBackupFile with the default `BackupExtra` set (profile photo/UI customization/lyrics translations on, song videos off); delete partial document on failure/cancel; record success/error and log skipped oversized media; return success to avoid retry storms.
   - **Inputs:** Worker parameters, ScheduledBackupStore, persisted tree Uri.
   - **Outputs:** Backup document, last-run preferences, Result.
   - **Dependencies:** WorkManager, DocumentFile, BackupHelper, ScheduledBackupStore.
   - **Consumed by:** WorkManager.
-  - **Related files:** ScheduledBackupScheduler.kt, ScheduledBackupPreferences.kt, BackupHelper.kt.
-  - **Notes:** One backup per schedule window; no fallback destination; destination-volume free space is not reliably queryable, so write failures are reported (ADR-043).
+  - **Related files:** ScheduledBackupScheduler.kt, ScheduledBackupPreferences.kt, BackupHelper.kt, BackupExtras.kt.
+  - **Notes:** One backup per schedule window; no fallback destination; destination-volume free space is not reliably queryable, so write failures are reported (ADR-043). Scheduled archives remain in the user folder without auto-share; default extras never include song videos, so scheduled contents do not start carrying clips.
 
 
 - `util/backup/ScheduledBackupController.kt` — Settings/WorkManager facade for scheduled backups.
@@ -6322,7 +6798,7 @@ queue building and playback behavior are unchanged.
   - **Related files:** `Song.toMediaItem`.
   - **Notes:** Extras survive queue persistence and upcoming-timeline wrappers.
 
-- `core/model/action/QuickAccessAction.kt` — Configurable Now Playing shortcut enum.
+- `core/model/action/QuickAccessAction.kt` — Configurable Now Playing shortcut enum; the queue shortcut label resolves to `queue_label`/the active queue name.
   - **Purpose:** Model the seven optional quick-access shortcuts.
   - **Responsibilities:** Icon/title resources plus comma-separated preference parsing and serialization.
   - **Inputs:** Stored preference string.
@@ -6330,7 +6806,7 @@ queue building and playback behavior are unchanged.
   - **Dependencies:** `R.string`/`R.drawable`.
   - **Consumed by:** `Preferences`, `AbsPlayerFragment`, `AuroraPlayerScreen`, `QuickAccessPreferenceDialog`.
   - **Related files:** `ui/component/compose/QuickAccessRow.kt`, `NowPlayingAction.kt`.
-  - **Notes:** An empty list renders no row, preserving the default layout.
+  - **Notes:** An empty list renders no row, preserving the default layout. The Queue shortcut uses `ic_queue_24dp`.
 
 - `core/model/equalizer/EqBandFrequencies.kt` — ISO band-center tables.
   - **Purpose:** Supply 3/5/10/15/31 band layouts and the legacy 32-band migration table.
@@ -6404,23 +6880,23 @@ queue building and playback behavior are unchanged.
 
 - `core/model/player/NotificationButton.kt` — Notification button model and layout policy.
   - **Purpose:** Define available notification actions and keep compact/expanded layouts valid.
-  - **Responsibilities:** Stable values, default layout, parse/serialize, slot editing, subset/limit normalization.
+  - **Responsibilities:** Stable values, default layout, System media-card default layout (`SYSTEM_DEFAULT`: favorite, previous, play/pause, next, close), parse/serialize, slot editing, subset/limit normalization.
   - **Inputs:** Preference strings.
   - **Outputs:** `NotificationButtonLayout`.
   - **Dependencies:** Android string resources.
   - **Consumed by:** `SsilencceMediaNotificationProvider`, `NotificationButtonLayoutDialog`, `Preferences`.
   - **Related files:** `NotificationStyle.kt`, `preferences_screen_playback.xml`.
-  - **Notes:** Compact is capped at 3 and must be a subset of expanded (max 5).
+  - **Notes:** Compact is capped at 3 and must be a subset of expanded (max 5). `SYSTEM_DEFAULT` applies only while the user never edited the layout.
 
 - `core/model/player/NotificationStyle.kt` — Notification styles and per-style policy.
-  - **Purpose:** Describe System/Small/BigSimple/BigAdvanced presentations and backgrounds.
+  - **Purpose:** Describe System (default) / Classic / Small / BigSimple / BigAdvanced presentations and backgrounds.
   - **Responsibilities:** Stable style/background values, `isCustom`/`showsSeekBar`/`showsUpcomingSongs`, compact/expanded/big-advanced button selection.
   - **Inputs:** `NotificationButtonLayout`, availability predicate.
   - **Outputs:** Ordered `NotificationButton` lists.
   - **Dependencies:** `NotificationButton`, string resources.
   - **Consumed by:** `Preferences`, `CustomLayoutMediaNotificationProvider`, `NotificationBackgroundColorDialog`.
   - **Related files:** `NotificationButton.kt`.
-  - **Notes:** System is the default; Android 13+ may ignore custom layouts.
+  - **Notes:** System is the default and renders through Media3 `MediaStyle`; Classic is app-rendered and Android 13+ may ignore the Small/Big custom layouts.
 
 - `core/model/shuffle/ShuffleBehavior.kt` — Shuffle order behavior.
   - **Purpose:** Choose between all-songs and below-current shuffle.
@@ -6478,7 +6954,7 @@ queue building and playback behavior are unchanged.
   - **Inputs:** `LyricsSourceChoice`, file URI/name.
   - **Outputs:** Immutable selection.
   - **Dependencies:** Compose `@Immutable`, string resources.
-  - **Consumed by:** `LyricsSourceStore`, `LyricsRepository`, `LyricsViewModel`, `LyricsScreen`, `LyricsSourceDialog`, `LyricsEditorScreen`.
+  - **Consumed by:** `LyricsSourceStore`, `LyricsRepository`, `LyricsViewModel`, `InlineLyrics`, `LyricsSourceDialog`, `LyricsEditorScreen`.
   - **Related files:** `LyricsSource.kt`, `LyricsSourceStore.kt`.
   - **Notes:** Automatic keeps file → embedded → downloaded priority.
 
@@ -6621,15 +7097,15 @@ queue building and playback behavior are unchanged.
   - **Related files:** `LyricsSourceSelection.kt`.
   - **Notes:** Automatic removes the entry; corrupt documents load as empty.
 
-- `data/local/lyrics/lrc/LrcTools.kt` — LRC timestamp helpers.
-  - **Purpose:** Convert plain lines to/from `[mm:ss.xx]` LRC text.
-  - **Responsibilities:** Format/parse 1–3 fraction digits, strip existing timestamps, skip metadata/TTML markup, serialize stamped lines in order.
-  - **Inputs:** Lyric text, stamped lines, playback millis.
-  - **Outputs:** LRC string or stamped-line list.
+- `data/local/lyrics/lrc/LrcTools.kt` - LRC timestamp helpers.
+  - **Purpose:** Convert plain lines to/from `[mm:ss.xx]` LRC text and carry the global `[offset:]` tag.
+  - **Responsibilities:** Format/parse 1-3 fraction digits, strip existing timestamps, skip metadata/TTML markup, read the standard `[offset:]` attribute, serialize stamped lines in order with the offset tag prepended when non-zero.
+  - **Inputs:** Lyric text, stamped lines, playback millis, offset millis.
+  - **Outputs:** LRC string or stamped-line list, parsed offset.
   - **Dependencies:** `java.util.Locale`.
   - **Consumed by:** `LyricsSyncEditor`, `LyricsEditorScreen`.
   - **Related files:** `LrcLyricsParser.kt`.
-  - **Notes:** Sorting on write keeps third-party players compatible.
+  - **Notes:** Sorting on write keeps third-party players compatible; a zero offset omits the tag so resetting it removes a previously saved tag.
 
 - `data/local/notes/SongNotesRepository.kt` — File-backed song notes and bookmarks.
   - **Purpose:** Read/write per-song notes as user-visible text files without a schema change.
@@ -6691,6 +7167,26 @@ queue building and playback behavior are unchanged.
   - **Related files:** `SongPlaybackParamEntity.kt`, `MainModule.kt`.
   - **Notes:** No Flow; callers are lifecycle-owned coroutines.
 
+- `data/local/room/SongAppearanceEntity.kt` — Optional per-song Now Playing backdrop color entity.
+  - **Purpose:** Persist a manual background color for one song.
+  - **Responsibilities:** `song_appearance` table with `song_id` primary key and `background_color` ARGB; absence means follow the cover palette.
+  - **Inputs:** Values from `PlayerViewModel`/restore.
+  - **Outputs:** Rows read on song change and by notification providers.
+  - **Dependencies:** Room.
+  - **Consumed by:** `SongAppearanceDao`, `PlayerViewModel`, `BackupHelper`, the Classic/custom notification providers.
+  - **Related files:** `SsilencceDatabase.kt` (v10, MIGRATION_9_10), `PlayerBackgroundColor.kt`.
+  - **Notes:** Raw user color; display clamps it through `PlayerBackgroundColor` (ADR-075).
+
+- `data/local/room/SongAppearanceDao.kt` — DAO for per-song Now Playing background colors.
+  - **Purpose:** Read and write the optional per-song appearance rows.
+  - **Responsibilities:** Point lookup, full export, single/all upsert, delete one and clear.
+  - **Inputs:** `songId`, entity lists.
+  - **Outputs:** Stored appearances.
+  - **Dependencies:** Room.
+  - **Consumed by:** `PlayerViewModel`, `BackupHelper`, notification providers.
+  - **Related files:** `SongAppearanceEntity.kt`, `SsilencceDatabase.kt`, `MainModule.kt`.
+  - **Notes:** Suspend-only; notification caches are invalidated by `Preferences.songAppearanceRevision`.
+
 #### Playback engine, cast and notification
 
 - `playback/PlaybackDecoderRegistry.kt` — Last decoder/container snapshot.
@@ -6733,15 +7229,25 @@ queue building and playback behavior are unchanged.
   - **Related files:** `ShuffleStateHolder.kt`, `ShuffleBehavior.kt`.
   - **Notes:** No fixed order to persist; queue stays in timeline order.
 
-- `playback/RepeatPolicy.kt` — Pure four-state repeat policy.
-  - **Purpose:** Map Media3 repeat modes plus load-next-and-pause to one state.
-  - **Responsibilities:** Off/All/One/LoadNextAndPause transitions, pause decision on automatic transitions, persistence mapping.
-  - **Inputs:** Media3 repeat mode, active-policy flag, transition reason.
-  - **Outputs:** Next state and pause decision.
+- `playback/RepeatPolicy.kt` - Pure two-axis repeat policy.
+  - **Purpose:** Map the independent song-end and queue-end choices to one Media3 repeat mode and the service's transition rules.
+  - **Responsibilities:** PlayNext/StopAfterSong/RepeatSong/LoadNextAndPause and NextQueue/Stop/RepeatQueue state, `media3RepeatMode` (ONE/ALL/OFF), pause-at-end and pause-after-transition decisions, legacy single-mode migration, external Media3 mode folding, quick song-end cycling.
+  - **Inputs:** Stored song-end/queue-end values, Media3 repeat mode, transition reason.
+  - **Outputs:** Media3 repeat mode, pause decisions, migrated state.
   - **Dependencies:** Media3 `Player`.
-  - **Consumed by:** `PlaybackService`, repeat controls.
-  - **Related files:** `PlaybackService.kt`, `util/Preferences.kt`.
-  - **Notes:** The fourth state is gated by its setting and persisted separately.
+  - **Consumed by:** `PlaybackService`, `PersistentStorage`, `PlayerViewModel`, settings and notification providers.
+  - **Related files:** `util/Preferences.kt`, `PlaybackService.kt`, `RepeatOptionsSheet.kt`.
+  - **Notes:** Stop-after-this-song is consumed once at the automatic item transition; a stored legacy Off maps to Play next song + Stop, while a fresh install uses the new Play next song + Jump to next queue defaults.
+
+- `playback/RepeatUiTab.kt` — Persisted Basic/Advanced repeat editor tab and Basic preset classification.
+  - **Purpose:** Keep the player's one-button (Basic) / two-button (Advanced) repeat layout deterministic.
+  - **Responsibilities:** `RepeatUiTab` (`basic`/`advanced` storage values), `RepeatBasicPreset` (RepeatSong/RepeatQueue/Off) and `RepeatPolicy.State.basicPreset()`; `defaultFor(state)` returns Basic for a preset pair, otherwise Advanced.
+  - **Inputs:** Stored value (optional), `RepeatPolicy.State`.
+  - **Outputs:** Selected tab and preset classification.
+  - **Dependencies:** `RepeatPolicy`.
+  - **Consumed by:** `Preferences`, `PlayerViewModel`, `RepeatOptionsSheet`, player control fragments.
+  - **Related files:** `RepeatPolicy.kt`, `RepeatOptionsSheet.kt`, `util/Preferences.kt`.
+  - **Notes:** A stored tab always wins; the computed default is used until the user confirms a tab. No Room schema change.
 
 - `playback/ResumeAutoplayPolicy.kt` — Connect/resume/autoplay policy.
   - **Purpose:** Remember pause cause and evaluate resume/autoplay guards.
@@ -6795,23 +7301,23 @@ queue building and playback behavior are unchanged.
 
 - `playback/crossfade/CrossfadeController.kt` — Dual-player crossfade state machine.
   - **Purpose:** Overlap the outgoing and incoming tracks with equal-power ramps.
-  - **Responsibilities:** One-shot preload, secondary pre-buffer, ramps, main-player commit, handoff/release, abort on pause/seek/timeline/speed/queue changes, intercept manual next.
+  - **Responsibilities:** One-shot preload, secondary pre-buffer, ramps, main-player commit, handoff/release, abort on pause/seek/timeline/speed/queue changes, intercept manual next; sets the secondary wake mode from `CrossfadePlayer.wakeModeFor(nextItem)` before prepare and records `CROSSFADE_ABORT` in `PlaybackDiagnostics` on abort.
   - **Inputs:** Config, player state, incoming ReplayGain, mirrored processor state.
   - **Outputs:** Main-player seeks, volume multipliers, commit callback.
-  - **Dependencies:** Media3 `ExoPlayer`, `PlaybackVolumeController`, `CrossfadePlayer`, `GaplessAlbumDetector`.
+  - **Dependencies:** Media3 `ExoPlayer`, `PlaybackVolumeController`, `CrossfadePlayer`, `GaplessAlbumDetector`, `PlaybackDiagnostics`.
   - **Consumed by:** `PlaybackService`.
   - **Related files:** `AdvancedForwardingPlayer.kt`, `PlaybackFadeController.kt`.
-  - **Notes:** Main/application looper only; one-shot handler messages, no polling.
+  - **Notes:** Main/application looper only; one-shot handler messages, no polling (ADR-052, ADR-089).
 
 - `playback/crossfade/CrossfadePlayer.kt` — Secondary pre-buffering player.
   - **Purpose:** Play the incoming track during the overlap.
-  - **Responsibilities:** Mirror renderers (balance, mono, ReplayGain, ALAC, FFmpeg, extractors, skip-silence, float), mirror the main player's decoder mode and MediaCodec async-queueing setting through `DecoderRendererConfig.apply(...)`, own an audio-priority thread, share the main audio session id, run `WAKE_MODE_NONE` without focus.
+  - **Responsibilities:** Mirror renderers (balance, mono, ReplayGain, ALAC, FFmpeg, extractors, skip-silence, float), mirror the main player's decoder mode and MediaCodec async-queueing setting through `DecoderRendererConfig.apply(...)`, own an audio-priority thread, share the main audio session id, use `WAKE_MODE_LOCAL` without focus; `wakeModeFor(mediaItem)` returns `WAKE_MODE_NETWORK` for http/https URIs and `WAKE_MODE_LOCAL` otherwise.
   - **Inputs:** Context, audio session id, renderer options, decoder mode/async-queueing flags.
   - **Outputs:** `ExoPlayer` and processors.
   - **Dependencies:** `SsilencceRenderersFactory`, `ExtraExtractorsFactory`, `DecoderRendererConfig`.
-  - **Consumed by:** `CrossfadeController`.
+  - **Consumed by:** `CrossfadeController`, `PlaybackService` (main wake mode).
   - **Related files:** `SsilencceRenderersFactory.kt`, `CrossfadeController.kt`, `DecoderRendererConfig.kt`.
-  - **Notes:** Released only when the playback service is destroyed.
+  - **Notes:** Released only when the playback service is destroyed. Wake mode local/network rule shared by main and crossfade players (ADR-089).
 
 - `playback/crossfade/GaplessAlbumDetector.kt` — Album-continuity detector.
   - **Purpose:** Prevent crossfade from defeating gapless playback.
@@ -6935,13 +7441,13 @@ queue building and playback behavior are unchanged.
 
 - `playback/library/AutoMediaButtons.kt` — Android Auto media buttons.
   - **Purpose:** Build FF/Rewind, favorite and shuffle buttons for Auto.
-  - **Responsibilities:** Stateful favorite heart, shuffle icon, seek buttons omitted below the threshold, custom session commands.
-  - **Inputs:** Context, timeline/seek availability, favorite/shuffle state.
+  - **Responsibilities:** Stateful favorite heart, shuffle icon and state title, randomize custom die icon and title, seek buttons omitted below the threshold, custom session commands.
+  - **Inputs:** Context, timeline/seek availability, favorite/shuffle/randomize state.
   - **Outputs:** Ordered `CommandButton` list.
-  - **Dependencies:** Media3 `CommandButton`/`SessionCommand`, `Playback`, string resources.
+  - **Dependencies:** Media3 `CommandButton`/`SessionCommand`, `Playback`, string resources, `R.drawable.ic_randomize_24dp`.
   - **Consumed by:** `PlaybackService`.
   - **Related files:** `Playback.kt`, `MediaIDs.kt`.
-  - **Notes:** Repeat is appended by the service because it depends on repeat policy.
+  - **Notes:** Repeat is appended by the service because it depends on repeat policy. While Randomize is active the shuffle button uses `CommandButton.ICON_UNDEFINED` plus `setCustomIconResId(R.drawable.ic_randomize_24dp)`. The Classic notification and Quick Settings tile have no shuffle control, so they draw no Randomize state.
 
 - `playback/library/MediaPathCodec.kt` — URL-safe media-id path codec.
   - **Purpose:** Embed arbitrary paths/media ids in one colon-free component.
@@ -6953,15 +7459,25 @@ queue building and playback behavior are unchanged.
   - **Related files:** `MediaIDs.kt`, `LibraryProvider.kt`.
   - **Notes:** Media-id paths are colon-separated, so raw paths need encoding.
 
-- `playback/notification/SsilencceMediaNotificationProvider.kt` — Configurable system notification provider.
-  - **Purpose:** Render the user-selected actions instead of Media3's fixed transport order.
-  - **Responsibilities:** Build built-in/custom command buttons, filter unavailable commands, assign compact indices, add actions; mask ghost-song title/artist.
-  - **Inputs:** `NotificationButtonLayout`, favorite/seek state, `Player.Commands`.
+- `playback/notification/SsilencceMediaNotificationProvider.kt` — Configurable System media-card provider.
+  - **Purpose:** Render the configured System notification actions; the Android 13+ native card uses the session media button preferences built from the same layout.
+  - **Responsibilities:** Delegate the ordered button construction to `SystemMediaButtons` in `getMediaButtons`, preserving unavailable-command filtering, close replacement and compact indices; add actions, mapping the repeat action to a direct `MainActivity` repeat-options `PendingIntent` and every other button to its Media3 session/media action; mask ghost-song title/artist.
+  - **Inputs:** Session, `Player.Commands`, media button preferences, `Preferences.notificationSystemButtonLayout`, favorite/seek state, current process shuffle state (Randomize).
   - **Outputs:** `CommandButton` list/compact indices.
-  - **Dependencies:** Media3 session/notification APIs, `Playback`, `RepeatPolicy`.
+  - **Dependencies:** Media3 session/notification APIs, `SystemMediaButtons`, `Playback`.
   - **Consumed by:** `PlaybackService.setMediaNotificationProvider`.
-  - **Related files:** `NotificationButton.kt`, `PlaybackService.kt`.
-  - **Notes:** Custom buttons send session commands exposed to in-process controllers.
+  - **Related files:** `SystemMediaButtons.kt`, `NotificationButton.kt`, `PlaybackService.kt`.
+  - **Notes:** System is the default style; Custom buttons send session commands exposed to in-process controllers. `SYSTEM_DEFAULT` is used only while the user never edited the layout. Both repeat paths use `Playback.CYCLE_REPEAT` in the shared builder; the provider then substitutes the direct activity `PendingIntent` for its own repeat action. The notification body keeps the regular app launch, and notification actions cannot change the native card's buttons.
+
+- `playback/notification/SystemMediaButtons.kt` — System media-card button builder.
+  - **Purpose:** Build the ordered native media-card buttons from the configured System layout for both the Media3 notification actions and the session media button preferences.
+  - **Responsibilities:** Expand/compact selection, close-to-add-to-playlist replacement, favorite/shuffle/repeat icon and title state (randomize die icon and title for the shuffle button), seek availability, compact-view extras, explicit favorite/close slots for the platform card and the caller-supplied repeat action (quick cycle for both the notification actions and the native session card).
+  - **Inputs:** `Context`, `NotificationButtonLayout`, available `Player.Commands`, show-pause/favorite/seek/shuffle/randomize state, repeat action and compact-index toggle.
+  - **Outputs:** `ImmutableList<CommandButton>`.
+  - **Dependencies:** Media3 `CommandButton`, `Preferences`, `Playback`, `RepeatPolicy`.
+  - **Consumed by:** `SsilencceMediaNotificationProvider`, `PlaybackService`.
+  - **Related files:** `SsilencceMediaNotificationProvider.kt`, `PlaybackService.kt`, `RepeatPolicy.kt`.
+  - **Notes:** Android 13+ SystemUI lays out and presents the native card itself, so these preferences request the configured buttons and state rather than guarantee a final card order or layout across platforms. Favorite requests `SLOT_BACK_SECONDARY` and close requests `SLOT_FORWARD_SECONDARY`, each with `SLOT_OVERFLOW` as fallback because the legacy platform session only exports back/forward/overflow buttons; Media3's default slots still cover previous/play-pause/next. Both repeat paths use `Playback.CYCLE_REPEAT`; the provider substitutes its direct activity intent for the notification's repeat action only, while the notification body keeps the regular app launch.
 
 - `playback/notification/NotificationArtworkPolicy.kt` — Lock-screen artwork toggle.
   - **Purpose:** Omit or restore artwork in session metadata.
@@ -6975,13 +7491,13 @@ queue building and playback behavior are unchanged.
 
 - `playback/notification/CustomLayoutMediaNotificationProvider.kt` — RemoteViews notification provider.
   - **Purpose:** Render the opt-in small/big/advanced notification styles.
-  - **Responsibilities:** Build small/big RemoteViews, player/session actions, honor button preferences, load/cache artwork, cache cover palettes, resolve theme/cover/custom backgrounds and contrasting colors, always-expanded behavior, ghost-song masking.
-  - **Inputs:** Session, action factory, channel info, favorite/seek state, preferences, metadata.
+  - **Responsibilities:** Build small/big RemoteViews, player/session actions, honor button preferences, randomize die icon/title for a configured shuffle button, load/cache artwork, cache cover palettes, resolve theme/cover/custom backgrounds and contrasting colors, always-expanded behavior, ghost-song masking; suspend/resume asynchronous artwork/palette rebuilds while the notification is closed or app content is visible. The repeat action uses a direct `MainActivity` repeat-options PendingIntent. Run 7 adds "Use Now Playing color" support: resolve the cached manual per-song color (invalidated by `song_appearance_revision`) or the cover palette and use the same effective color as Now Playing; Theme/Custom behavior only runs when the setting is off.
+  - **Inputs:** Session, action factory, channel info, favorite/seek state, preferences, metadata, `SongAppearanceDao`.
   - **Outputs:** `MediaNotification` with custom content views.
-  - **Dependencies:** Media3 notification APIs, BitmapLoader, `PaletteProcessor`, `Playback`.
+  - **Dependencies:** Media3 notification APIs, BitmapLoader, `PaletteProcessor`, `PlayerBackgroundColor`, `SongAppearanceDao`, `Playback`, `MainActivity`.
   - **Consumed by:** `PlaybackService` when a custom style is selected.
-  - **Related files:** `SsilencceMediaNotificationProvider.kt`, `NotificationStyle.kt`.
-  - **Notes:** Android 13+ may ignore custom media layouts; progress ticks only while a big style plays.
+  - **Related files:** `SsilencceMediaNotificationProvider.kt`, `ClassicMediaNotificationProvider.kt`, `NotificationStyle.kt`, `core/palette/PlayerBackgroundColor.kt`.
+  - **Notes:** Android 13+ may ignore custom media layouts; progress ticks only while a big style plays. Rebuild suspension prevents a late bitmap callback from recreating the notification. The per-song color lookup is cached and never runs from the seek-bar refresh loop.
 
 - `playback/processor/MonoAudioProcessor.kt` — Runtime stereo→mono downmix.
   - **Purpose:** Toggle mono without reconfiguring the sink.
@@ -7015,25 +7531,25 @@ queue building and playback behavior are unchanged.
   - **Related files:** `QuickAccessPreferenceDialog.kt`.
   - **Notes:** Legacy styles host it as a top overlay; Aurora uses its controls column.
 
-- `ui/component/compose/lyrics/AbRepeatLineSheet.kt` — A-B repeat line menu.
-  - **Purpose:** Offer line/range repeat from a synced lyric line.
-  - **Responsibilities:** Repeat this line / Set A / Set B / Clear; disable Set B until A exists or when the line ends before A; apply the synced offset.
-  - **Inputs:** Line text, active/started flags, callbacks.
-  - **Outputs:** Material bottom sheet.
-  - **Dependencies:** Compose Material3.
-  - **Consumed by:** `LyricsScreen` synced branch (full and cover lyrics).
-  - **Related files:** `LyricsView.kt`, `PlayerViewModel.kt`.
-  - **Notes:** Long-press remains available in normal mode only.
+- `ui/component/compose/lyrics/LyricsSelectionSheet.kt` — Aurora lyric selection bottom sheet.
+  - **Purpose:** Host the multi-select actions and the A-B repeat options while lyric lines are selected.
+  - **Responsibilities:** Shared `AuroraSheet` with the dark glass surface and 24 dp top radius (Material3 sheet state); actions page header ("N lines selected", Select all, close), a 4×2 grid of 56 dp round actions (Favorite line, Share as card, Create edit, Copy, Share, Translate, Edit lyrics, Sync) with disabled states, and a full-width "Repeat…" row with chevron; repeat page with a back arrow and Repeat selected lines / Set A here / Set B here / Clear A-B repeat rows, plus a hint and disabled timestamp rows for plain lyrics.
+  - **Inputs:** Selected count, current page, plain/synced flags, repeat availability and A-B state, hasSong/canTranslate, dismiss/close/select-all/page callbacks and the eight action callbacks.
+  - **Outputs:** Modal bottom sheet UI.
+  - **Dependencies:** `container/AuroraSheet`, `AuroraDesign`, string resources, `ic_sync_24dp`.
+  - **Consumed by:** `ui/screen/lyrics/InlineLyrics.kt`.
+  - **Related files:** `LyricsSelectionDecoration.kt`, `LyricsView.kt`, `InlineLyrics.kt`, `ui/screen/lyrics/card/LyricCardSheet.kt`, `ui/screen/edits/ImageEditorDialogFragment.kt`, `ui/screen/lyrics/LyricsEditorScreen.kt`.
+  - **Notes:** Actions that navigate or open another surface dismiss the selection sheet first; dismissing the sheet itself keeps the selected lines so taps can still toggle lines. The repeat page is a second page inside the same sheet (nested modal sheets are not supported).
 
-- `ui/component/compose/lyrics/LyricsSelectionBar.kt` — Lyric multi-select top bar.
-  - **Purpose:** Host count, select-all, copy, share and close actions.
-  - **Responsibilities:** Render enabled/disabled actions; Select all is enabled whenever the bar is visible.
-  - **Inputs:** Selected count, callbacks.
-  - **Outputs:** Material3 TopAppBar.
-  - **Dependencies:** Material3, string resources.
-  - **Consumed by:** `LyricsScreen`.
-  - **Related files:** `LyricsView.kt`.
-  - **Notes:** Selection can start with zero lines.
+- `ui/component/compose/lyrics/LyricsSelectionDecoration.kt` — Lyric selection highlight.
+  - **Purpose:** Draw the soft rounded selected-line highlight used by synced and plain lyrics.
+  - **Responsibilities:** Resolve the selection color from the accent-derived `MaterialTheme.colorScheme.primary` while Aurora Glass is active, otherwise from the configured accent (white when unset); draw a 14 dp-radius fill (14 % alpha) with a 1 dp inner border (22 % alpha) that fades in/out over 220 ms inside the line bounds without changing the text layout.
+  - **Inputs:** selected flag, highlight color.
+  - **Outputs:** `Modifier` draw decoration.
+  - **Dependencies:** Compose animation/draw, `Preferences.accentColor`.
+  - **Consumed by:** `LyricsView.kt`, `InlineLyricsContent.kt`.
+  - **Related files:** `LyricsSelectionSheet.kt`.
+  - **Notes:** The player theme replaces the Material primary with the cover palette, so the accent is read from preferences outside Aurora.
 
 - `ui/component/compose/player/AbRepeatChip.kt` — A-B repeat cover chip.
   - **Purpose:** Show staged/A-B markers and clear the loop.
@@ -7078,12 +7594,12 @@ queue building and playback behavior are unchanged.
 - `ui/component/preferences/dialog/NotificationButtonLayoutDialog.kt` — Compact/expanded button editor.
   - **Purpose:** Edit notification button slots and reset defaults.
   - **Responsibilities:** Compact/expanded slot selection, availability filtering and subset/limit normalization.
-  - **Inputs:** `NotificationButtonLayout`.
+  - **Inputs:** `NotificationButtonLayout` for the selected style (`notificationButtonLayoutForStyle`).
   - **Outputs:** Persisted layout.
   - **Dependencies:** Compose Material3, `NotificationButton`.
   - **Consumed by:** `PreferencesScreenFragment`.
   - **Related files:** `NotificationButton.kt`, `preferences_screen_playback.xml`.
-  - **Notes:** Compact max 3, expanded max 5.
+  - **Notes:** Compact max 3, expanded max 5; Reset restores the System media-card default for the System style.
 
 - `ui/component/preferences/dialog/QuickAccessPreferenceDialog.kt` — Quick-access checklist/reorder.
   - **Purpose:** Choose and order the Now Playing shortcuts.
@@ -7213,7 +7729,7 @@ queue building and playback behavior are unchanged.
   - **Dependencies:** Compose Material3, `Preferences`.
   - **Consumed by:** `PreferencesScreenFragment`.
   - **Related files:** `ui/theme/Theme.kt`.
-  - **Notes:** Aurora Glass keeps its fixed white accent.
+  - **Notes:** Aurora Glass tints interactive accents while accent `0` keeps the previous monochrome white look; the "Default" swatch is monochrome white under Aurora.
 
 - `ui/screen/settings/BatteryGuideFragment.kt` — OEM battery guide screen.
   - **Purpose:** Render tailored background-playback guidance.
@@ -7227,7 +7743,7 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/settings/LockScreenPreferencesFragment.kt` — Lock-screen settings.
   - **Purpose:** Configure the lock-screen player and permissions guide.
-  - **Responsibilities:** Enable/preview, wallpaper picker, behavior switches and OEM permission guide.
+  - **Responsibilities:** Enable/preview, wallpaper picker through `ImageCropContract` with `ImageCropPresets.LockScreenWallpaper` (Free/2048; cropped JPEG persisted atomically to `files/lock_screen/wallpaper.jpg` via `wallpaper.tmp` with failure feedback, file URI stored in preferences), behavior switches and OEM permission guide.
   - **Inputs:** `Preferences`.
   - **Outputs:** Persisted settings and preview launch.
   - **Dependencies:** PreferenceFragmentCompat, `LockScreenPermissionGuide`.
@@ -7256,8 +7772,8 @@ queue building and playback behavior are unchanged.
   - **Notes:** The toggle defaults to on.
 
 - `ui/screen/setup/SetupWizardActivity.kt` — First-run setup host.
-  - **Purpose:** Host the four-step library setup.
-  - **Responsibilities:** Render the screen, route back/skip, finish into MainActivity on first run and finish when opened from Settings.
+  - **Purpose:** Host the library setup including the optional local-profile step.
+  - **Responsibilities:** Render the screen, route back/skip/per-step Profile skip, finish into MainActivity on first run and finish when opened from Settings.
   - **Inputs:** `EXTRA_FROM_SETTINGS`, ViewModel state.
   - **Outputs:** Persisted choices, MainActivity launch.
   - **Dependencies:** `AbsThemeActivity`, Compose, Koin, `SsilencceTheme`.
@@ -7265,22 +7781,22 @@ queue building and playback behavior are unchanged.
   - **Related files:** `SetupWizardScreen.kt`, `SetupWizardViewModel.kt`.
   - **Notes:** Exported false; gated by `setup_wizard_completed`.
 
-- `ui/screen/setup/SetupWizardScreen.kt` — Four-step setup UI.
-  - **Purpose:** Welcome, folders, scanning and finish steps.
-  - **Responsibilities:** Include/exclude lists, main folder, folder picker, auto-rescan switch, MediaStore limits explanation, rescan result and Back/Next/Finish.
+- `ui/screen/setup/SetupWizardScreen.kt` — Setup UI including the optional Profile step.
+  - **Purpose:** Welcome, folders, scanning, profile and finish steps.
+  - **Responsibilities:** Include/exclude lists, main folder, folder picker, auto-rescan switch, MediaStore limits explanation, rescan result, optional username/bio/photo profile step with per-step Skip, `ProfileAvatar` preview (run-12 fw12e avatar pick through `rememberImageCropPickerLauncher(spec = ImageCropPresets.Avatar)`) and Back/Next/Finish.
   - **Inputs:** UI state and callbacks.
-  - **Outputs:** State changes and picker selections.
-  - **Dependencies:** Compose Material3, `SetupFolderPicker`.
+  - **Outputs:** State changes, picker selections and profile edits.
+  - **Dependencies:** Compose Material3, `SetupFolderPicker`, `ProfileAvatar`, `UserProfileStore`, `rememberImageCropPickerLauncher`/`ImageCropPresets`.
   - **Consumed by:** `SetupWizardActivity`.
-  - **Related files:** `SetupFolderPicker.kt`, `SetupWizardViewModel.kt`.
-  - **Notes:** Explains that MediaStore cannot honor `.nomedia`/hidden-folder toggles.
+  - **Related files:** `SetupFolderPicker.kt`, `SetupWizardViewModel.kt`, `ui/component/compose/profile/ProfileAvatar.kt`.
+  - **Notes:** Explains that MediaStore cannot honor `.nomedia`/hidden-folder toggles. The avatar is saved only when the wizard is finished; Skip leaves the profile empty.
 
 - `ui/screen/setup/SetupWizardViewModel.kt` — Setup wizard state holder.
-  - **Purpose:** Hold and persist setup choices.
-  - **Responsibilities:** Load lists/main folder, seed default blacklist once, add/remove folders, track step/auto-rescan, run rescan, persist and expose progress/failure.
-  - **Inputs:** Application, `Repository`, `InclExclDao`.
-  - **Outputs:** `SetupWizardUiState` and Room/preference writes.
-  - **Dependencies:** `LibraryRescan`, `Preferences`, `FileUtil`, Koin.
+  - **Purpose:** Hold and persist setup choices plus the optional local profile.
+  - **Responsibilities:** Load lists/main folder/profile, seed default blacklist once, add/remove folders, track step/auto-rescan, run rescan, persist and expose progress/failure; persist profile identity/avatar only on finish.
+  - **Inputs:** Application, `Repository`, `InclExclDao`, `UserProfileStore`.
+  - **Outputs:** `SetupWizardUiState` and Room/preference writes; `UserProfile` for the Profile step.
+  - **Dependencies:** `LibraryRescan`, `Preferences`, `FileUtil`, `UserProfileStore`, Koin.
   - **Consumed by:** `SetupWizardActivity`/`SetupWizardScreen`.
   - **Related files:** `LibraryRescan.kt`, `MainModule.kt`.
   - **Notes:** Saving replaces rows and force-enables non-empty lists.
@@ -7359,23 +7875,23 @@ queue building and playback behavior are unchanged.
 
 - `ui/screen/lockscreen/LockScreenPlayerActivity.kt` — Keyguard-overlay player activity.
   - **Purpose:** Show the opt-in full-screen player over the system lock screen.
-  - **Responsibilities:** `showWhenLocked`/`turnScreenOn`, preview intent, MediaController connection, favorite-playlist/genre resolution for shortcuts and USER_PRESENT dismissal.
+  - **Responsibilities:** `showWhenLocked`/`turnScreenOn`, preview intent, MediaController connection, favorite-playlist/genre resolution for shortcuts, USER_PRESENT dismissal, and hosting the shared `RepeatOptionsDialog`/`ShuffleModeDialogFragment` opened by the lock-screen controls.
   - **Inputs:** Preview/enable intents, media session.
-  - **Outputs:** Compose lock-screen UI and playback commands.
-  - **Dependencies:** AppCompat/Activity, MediaController, `LockScreenPlayerScreen`.
+  - **Outputs:** Compose lock-screen UI, playback commands and shared modals.
+  - **Dependencies:** AppCompat/Activity, MediaController, `LockScreenPlayerScreen`, `RepeatOptionsDialog`, `ShuffleModeDialogFragment`, `AppVisibility`.
   - **Consumed by:** `PlaybackService` screen-off trigger and the settings preview.
   - **Related files:** `LockScreenPlayerScreen.kt`, `LockScreenTrigger.kt`.
-  - **Notes:** Excluded from recents; API 26 uses the deprecated window flags.
+  - **Notes:** Excluded from recents; calls `AppVisibility.excludeActivity(this)` so the keyguard overlay does not hide the media notification, and API 26 uses the deprecated window flags.
 
 - `ui/screen/lockscreen/LockScreenPlayerScreen.kt` — Compose lock-screen UI.
   - **Purpose:** Render wallpaper, cover gestures, controls, queue and lyrics on the keyguard.
-  - **Responsibilities:** Seek bar, transport/repeat/shuffle, queue/lyrics panels, wallpaper, entity shortcuts, upward-flick dismissal and optional ghost-search entry.
-  - **Inputs:** Playback/queue/lyrics state and callbacks.
-  - **Outputs:** User intents.
-  - **Dependencies:** Compose Material3, Coil, `PlayerGesturesController`.
+  - **Responsibilities:** Seek bar, transport, R2 repeat/shuffle icons with state descriptions, queue/lyrics panels, wallpaper, entity shortcuts, upward-flick dismissal and optional ghost-search entry; repeat/shuffle taps open the shared modals through callbacks.
+  - **Inputs:** Playback/queue/lyrics state and callbacks, shuffle state (including Randomize).
+  - **Outputs:** User intents and modal requests.
+  - **Dependencies:** Compose Material3, Coil, `PlayerGesturesController`, `RepeatUiTab`/R2 drawables.
   - **Consumed by:** `LockScreenPlayerActivity`.
-  - **Related files:** `LockScreenPlayerActivity.kt`.
-  - **Notes:** Ghost entry delegates to the PIN-gated GhostSearch destination; no ghost songs are listed on the lock screen.
+  - **Related files:** `LockScreenPlayerActivity.kt`, `ui/screen/player/ShuffleModeDialog.kt`, `ui/screen/player/RepeatOptionsDialog.kt`.
+  - **Notes:** Ghost entry delegates to the PIN-gated GhostSearch destination; no ghost songs are listed on the lock screen. Run 7 replaced tap-to-cycle with the shared repeat/shuffle modals and the R2 icons. The queue panel uses `ic_queue_24dp` and its title/button show the active queue name or `queue_label`.
 
 - `ui/screen/lockscreen/LockScreenEntityLauncher.kt` — Lock-screen shortcut intents.
   - **Purpose:** Route artist/folder/genre/playlist requests to MainActivity.
@@ -7393,19 +7909,19 @@ queue building and playback behavior are unchanged.
   - **Inputs:** Current selection, callbacks.
   - **Outputs:** Choice or file-picker request.
   - **Dependencies:** AlertDialog, `DialogListItemWithRadio`.
-  - **Consumed by:** `LyricsScreen`.
+  - **Consumed by:** `InlineLyrics`.
   - **Related files:** `LyricsSourceSelection.kt`.
   - **Notes:** The File row doubles as the chooser.
 
-- `ui/screen/lyrics/LyricsSyncEditor.kt` — Manual LRC sync surface.
-  - **Purpose:** Stamp plain lines against playback and export the result.
-  - **Responsibilities:** Play/pause/position, monotonic Stamp, ±100 ms, embedded/LRC save, Bundle-saveable state.
-  - **Inputs:** `LyricsSyncState`, position/play state, callbacks.
-  - **Outputs:** Stamped LRC through embedded/file save.
-  - **Dependencies:** `LrcTools`, Compose, `Saver`.
+- `ui/screen/lyrics/LyricsSyncEditor.kt` - Manual LRC sync surface.
+  - **Purpose:** Stamp plain lines against playback, correct global and per-line timing, and export the result.
+  - **Responsibilities:** Play/pause/position, monotonic Tap with reaction compensation and tap undo, Back 5 s, 0.5x/0.75x/1x sync speed selector, live current-line preview, ±50 ms global offset with hold-repeat buttons and a numeric field (shown as effective timestamps), shift-this-line-and-following menu (±100/±500 ms), auto-scroll to the next unstamped line, embedded/LRC save, Bundle-saveable state and Discard.
+  - **Inputs:** `LyricsSyncState`, position/play/speed state, tap reaction millis, callbacks.
+  - **Outputs:** Stamped LRC (with `[offset:]`) through embedded/file save.
+  - **Dependencies:** `LrcTools`, Compose, `Saver`, `ButtonGroup`, `OverflowMenu`.
   - **Consumed by:** `LyricsEditorScreen`.
-  - **Related files:** `LrcTools.kt`.
-  - **Notes:** Disabled when the song is not current; TTML yields no stampable lines.
+  - **Related files:** `LrcTools.kt`, `LyricsEditorScreen.kt`.
+  - **Notes:** Disabled when the song is not current; TTML yields no stampable lines. A group shift clears the tap undo stack so an old undo cannot desynchronize the shifted block.
 
 - `ui/screen/miniplayer/MiniPlayerActivity.kt` — External-audio/preview host.
   - **Purpose:** Show the floating mini player for `ACTION_VIEW`/preview.
@@ -7428,7 +7944,7 @@ queue building and playback behavior are unchanged.
   - **Notes:** Checks `PlaybackService.isRunning`; no history/queue writes. Extra formats such as APE/WMA play from other apps without entering the main queue; constant-bitrate seeking is enabled for the mini player's extractor stack.
 
 - `ui/screen/miniplayer/MiniPlayerScreen.kt` — Mini player UI.
-  - **Purpose:** Render artwork, play/pause, seek, mute feedback and Open in app.
+  - **Purpose:** Render artwork, 56 dp `AuroraDesign.floatingCircleSize` play/pause, seek, mute feedback and Open in app.
   - **Responsibilities:** Loading/error/ready states, drag-safe slider and accessible labels.
   - **Inputs:** UI state and callbacks.
   - **Outputs:** Compose UI.
@@ -7483,7 +7999,7 @@ queue building and playback behavior are unchanged.
   - **Inputs:** Position/duration, service state.
   - **Outputs:** State for menu/chip/lyrics.
   - **Dependencies:** None.
-  - **Consumed by:** `PlayerViewModel`, `AbsPlayerFragment`, `AbRepeatChip`, `LyricsScreen`.
+  - **Consumed by:** `PlayerViewModel`, `AbsPlayerFragment`, `AbRepeatChip`.
   - **Related files:** `PlaybackService.kt`.
   - **Notes:** Only the service owns the live loop.
 
@@ -7657,15 +8173,15 @@ queue building and playback behavior are unchanged.
   - **Related files:** `TagEditCover.kt`.
   - **Notes:** Applies to every written file.
 
-- `util/AppVisibility.kt` — Process-wide UI visibility tracker.
-  - **Purpose:** Distinguish a visible app from a backgrounded one.
-  - **Responsibilities:** Register `ActivityLifecycleCallbacks`, started-activity count and volatile `isUiVisible`.
-  - **Inputs:** Application registration.
-  - **Outputs:** Visibility boolean.
+- `util/AppVisibility.kt` — Process-wide activity visibility tracker.
+  - **Purpose:** Distinguish visible in-app content from a backgrounded app and expose visibility transitions without polling.
+  - **Responsibilities:** Register `ActivityLifecycleCallbacks`, track started activities, per-activity opt-out (`excludeActivity`), volatile `isUiVisible` (any activity) and `isAppContentVisible` (non-opted-out activities), listener callbacks on app-content changes.
+  - **Inputs:** Application registration; `excludeActivity` from keyguard overlays.
+  - **Outputs:** `isUiVisible`, `isAppContentVisible`, visibility-change callbacks.
   - **Dependencies:** Android lifecycle.
-  - **Consumed by:** `PlaybackService` (sleep-timer foreground-only stop), `ResumeAutoplayPolicy`.
-  - **Related files:** `App.kt`.
-  - **Notes:** Callbacks run on Main; the flag is readable from any thread.
+  - **Consumed by:** `PlaybackService` (notification lifecycle and sleep-timer foreground-only stop), `ResumeAutoplayPolicy`, `LockScreenPlayerActivity`.
+  - **Related files:** `App.kt`, `playback/PlaybackService.kt`.
+  - **Notes:** Callbacks run on Main; flags are readable from any thread. The lock-screen player is excluded from app content so it does not hide the media notification.
 
 - `util/FolderFileOperations.kt` — Folder and file mutations.
   - **Purpose:** Create/rename folders and move/copy songs across API 26–36.
@@ -7695,7 +8211,7 @@ queue building and playback behavior are unchanged.
   - **Dependencies:** `Preferences`, `AudioColumns`, `MessageDigest`, `SecureRandom`.
   - **Consumed by:** Real song/playlist/smart/genre repositories, `PlaybackService`, Ghost search/settings.
   - **Related files:** `SongRepository.kt`.
-  - **Notes:** Direct ID/path/media-item lookup bypasses the filter.
+  - **Notes:** Direct ID/path/media-item lookup bypasses the filter. Folder selections escape only the literal folder path and append the `/%` subtree wildcard outside `escapeLike`, so exclusion (`NOT LIKE`) and ghost-search inclusion (`LIKE`) cover the whole subtree while `%`, `_` and `\` in stored folder names remain literal data. Folder-tree counts and recursive folder Play all use the normally ghost-filtered song query, so they honor the same subtree exclusion.
 
 - `util/oem/LockScreenPermissionGuide.kt` — Lock-screen permission guide.
   - **Purpose:** Explain and open overlay/notification/OEM settings.
@@ -7709,13 +8225,13 @@ queue building and playback behavior are unchanged.
 
 - `util/oem/PowerManagementGuide.kt` — OEM power-management guide.
   - **Purpose:** Tailor background-playback guidance per OEM.
-  - **Responsibilities:** Detect Xiaomi/Huawei/Samsung/OPPO/Realme/Vivo/ASUS/generic, battery-optimization status/intents, app details, auto-start and MIUI shortcut-permission intents.
+  - **Responsibilities:** Detect Xiaomi/Huawei/Samsung/OPPO/Realme/Vivo/ASUS/generic, battery-optimization status/intents, app details, auto-start and MIUI shortcut-permission intents; `isPlaybackBatteryRestricted(context)` (background restriction, not battery-optimization exempt, or rare/restricted standby bucket).
   - **Inputs:** Context/build manufacturer.
-  - **Outputs:** Guide rows and intents.
-  - **Dependencies:** Android intents, `Build`.
-  - **Consumed by:** `BatteryGuideFragment`, `LockScreenPermissionGuide`.
+  - **Outputs:** Guide rows and intents; battery-restriction boolean for the one-time playback-death prompt.
+  - **Dependencies:** Android intents, `Build`, `UsageStatsManager` (API 28+).
+  - **Consumed by:** `BatteryGuideFragment`, `LockScreenPermissionGuide`, `MainActivity` (playback-death prompt check).
   - **Related files:** `preferences_screen_battery.xml`.
-  - **Notes:** Uses `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`; no new permission.
+  - **Notes:** Uses `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`; no new permission. `isPlaybackBatteryRestricted` feeds the one-time playback-death battery prompt (ADR-089).
 
 #### Cast flavor sources and resources
 
@@ -7862,9 +8378,9 @@ queue building and playback behavior are unchanged.
 - `ui/component/base/AbsPlayerControlsFragment.kt` — elapsed-time seek dialog, thumb-only slider mode and fourth repeat-state icon/color.
 - `ui/component/views/MusicSlider.kt` — `touchOnlyOnThumb` blocks track taps while preserving dragging.
 - `ui/screen/player/PlayerViewModel.kt` — A-B mirror/staging, per-song params, tri-state shuffle, queue actions, named-queue merge/eviction, long-audio seek gating and `loadNextSongAndPause`.
-- `ui/screen/player/aurora/AuroraPlayerScreen.kt` — quick-access row, seek dialog, thumb-only slider, Cast/screencast overflow, fourth repeat state and A-B chip host.
+- `ui/screen/player/aurora/AuroraPlayerScreen.kt` — quick-access row, seek dialog, thumb-only slider, Cast/screencast overflow, two-axis repeat options and A-B chip host.
 - `ui/screen/player/cover/CoverPagerFragment.kt` — A-B chip ComposeView and keep-screen-on preference checks.
-- `ui/screen/queue/QueueScreen.kt` notes — block drag with two or more selected rows uses a block-only `detectDragGestures` path: the dragged row center is resolved from `listState.layoutInfo` by `QueueSong.key`, the accumulated delta selects the row under it and `blockDropTarget` is key-resolved (never a LazyList index or `queueContentOffset`); `userScrollEnabled` is disabled during block drag. The single-item path keeps the reorderable handle.
+- `ui/screen/queue/QueueScreen.kt` notes — block drag with two or more selected rows uses a block-only `detectDragGestures` path: the dragged row center is resolved from `listState.layoutInfo` by `QueueSong.key`, the accumulated delta selects the row under it and `blockDropTarget` is key-resolved (never a LazyList index or `queueContentOffset`); `userScrollEnabled` is disabled during block drag. The single-item and block paths now use the 36 dp left drag handle (run 6); the whole-row `LongPressRowDragDetector` was removed.
 - `ui/screen/queue/QueuesFragment.kt` — saved-queue rows start the merge flow.
 - `ui/screen/settings/PreferencesScreenFragment.kt` — menu customization, notification layout/style/background, quick access, lock screen, setup wizard, rescan/auto-rescan, remove-missing-songs, accent color, unimportant-settings and extra-format scan wiring.
 - `ui/screen/MainActivity.kt` — first-run setup redirect, lock-screen/ghost entity routing, add-to-playlist notification action, stop-after/queue feedback and repeat-policy forwarding.
@@ -7874,12 +8390,12 @@ queue building and playback behavior are unchanged.
 - `ui/screen/library/albums/AlbumDetailFragment.kt` — one song adapter per disc plus section headers; quick search/compact toggling updates all groups.
 - `ui/screen/library/genres/GenreDetailFragment.kt`, `YearsFragment`/`YearDetailFragment.kt` — duration parity and Genre menu-customization group on the shared detail overflow.
 - `ui/screen/library/search/SearchFragment.kt` — removable search-history chips, commit on submit/result click and empty-state interplay.
-- `ui/screen/lyrics/LyricsScreen.kt` — select-lines action (coexisting with A-B long-press), source picker, SAF document pick and selectable plain-lyric rows.
-- `ui/component/compose/lyrics/LyricsView.kt` — normal-mode tap seeks, long-press opens A-B; in selection mode tap and long-press toggle lines; selected lines highlight and auto-scroll pauses.
+- `ui/screen/lyrics/InlineLyrics.kt` — long-press line selection opening the selection sheet, plus Select lyrics, source picker, SAF document pick and selectable plain-lyric rows.
+- `ui/component/compose/lyrics/LyricsView.kt` — normal-mode tap seeks, long-press starts/extends selection; in selection mode tap and long-press toggle lines/reopen the sheet; selected lines use the rounded accent-aware highlight and auto-scroll pauses.
 - `ui/theme/Theme.kt`, `core/model/theme/AppTheme.kt` — custom accent seed applied to Compose and legacy DynamicColors.
 - `coil/fetcher/AudioCoverFetcher.kt`, `ArtistImageFetcher.kt`, `AutoGeneratedImageFetcher.kt`, `PlaylistImageFetcher.kt` — short-circuit when album art is disabled.
-- `res/menu/menu_now_playing.xml` — A-B repeat, fullscreen art, seek-to, share, screencast and cast entries.
-- `res/menu/menu_media_selection.xml` — Shuffle play and Shuffle and then… CAB entries.
+- `res/menu/menu_now_playing.xml` — A-B repeat, fullscreen art, seek-to, share, screencast and cast entries. Run 7: the queue entry uses `ic_queue_24dp`; run 7b labels it with the active queue name and adds Play again.
+- `res/menu/menu_media_selection.xml` — Shuffle play and Shuffle and then… CAB entries. Run 7: play-next and add-to-queue use `ic_queue_24dp`, while add-to-playlist keeps `ic_playlist_add_24dp`; the audit is by menu meaning, not a global icon replacement.
 - `res/values/strings.xml` — English labels for all new controls; no translated file was edited.
 - `res/xml/preferences_screen_library.xml` — extra-format indexing and folder scope/rescan rows.
 - `res/xml/preferences_screen_playback.xml` — crossfade/fade/gapless/transport, notification layout/style, lock-screen trigger, sleep-timer foreground-only rows, and the decoder mode / MediaCodec asynchronous queueing rows.
@@ -7982,14 +8498,14 @@ queue building and playback behavior are unchanged.
   - **Notes:** Empty tokens = all devices; no raw address/name is persisted.
 
 - `core/model/navigation/NavigationCustomization.kt` — Catalog and persisted state for primary-navigation customization.
-  - **Purpose:** Let users reorder/hide Aurora top bar, More menu, drawer groups and legacy tabs.
-  - **Responsibilities:** Stable entry keys, ordered/hidden state with `-` hidden prefix, default and preference parsing, group/page catalog (Aurora ribbon, More menu, drawer Library/Discover/System, legacy tabs), library-category key mapping and availability filtering.
+  - **Purpose:** Let users reorder/hide the Aurora top bar, More menu, drawer groups and legacy tabs.
+  - **Responsibilities:** Stable entry keys, ordered/hidden state with `-` hidden prefix, default and preference parsing, six-entry Aurora ribbon catalog including the trailing More entry, the More menu catalog (search, artists, playlists, settings), drawer groups in the run-7 default order (Library: Songs, Albums, Artists, Album artists, Folders, Playlists, Genres, Years, Composers, Queue, Home last; Discover: Search, Most played, Recently added; Sound & system: Equalizer, Settings), an Aurora-bar editor page with the ribbon and More groups, library-category key mapping and availability filtering. `minVisible` is 1 for the top bar/More/legacy tabs and 0 for the three drawer groups, so a fully hidden drawer group renders no rows/header. `movedTo(key, targetKey)` moves a key to the target's slot across hidden entries, and `orderedItems` returns an empty list for a fully hidden drawer group. Queue catalog entries (`queue`, `drawer_queue`) use `ic_queue_24dp`; the playlist entry keeps `icon_playlist`.
   - **Inputs:** `CategoryInfo.Category`, saved preference strings.
   - **Outputs:** `NavigationCustomizationState`/`Item`/`Group`/`Page`.
   - **Dependencies:** `R`, `CategoryInfo`.
   - **Consumed by:** `Preferences`, `NavigationCustomizationDialog`, `AbsSlidingMusicPanelActivity`, `AuroraNavigation`.
   - **Related files:** `MenuCustomizationGroup.kt`.
-  - **Notes:** Hidden entries stay in the order so their position survives; at least one entry per group remains visible.
+  - **Notes:** Hidden entries stay in the order so their position survives; at least one entry per non-drawer group remains visible, while drawer groups may hide every entry. A stored `lyrics` key from an older customization is ignored gracefully by the catalog parser (no crash, no empty slot). The removed More `library` entry is ignored when parsing an older saved order (ADR-073). Full lyrics is not a navigation entry; it is reachable only from Now Playing (ADR-074).
 
 #### Data layer, scanning and repositories
 
@@ -8045,15 +8561,15 @@ queue building and playback behavior are unchanged.
   - **Related files:** `AudioOutputObserver.kt`, `AudioDeviceType.kt`.
   - **Notes:** Used instead of MediaRouter for filtering because the router can keep reporting the speaker while a wired headset is active.
 
-- `playback/notification/ClassicMediaNotificationProvider.kt` — Default app-rendered notification style.
+- `playback/notification/ClassicMediaNotificationProvider.kt` — Classic app-rendered notification style.
   - **Purpose:** Build the Classic expanded/collapsed RemoteViews notification that Android 13+ renders instead of the system media card.
-  - **Responsibilities:** Plain `DecoratedCustomViewStyle` + explicit custom content views (no `MediaStyle`); favorite/close/transport pending intents through the Media3 action factory; async cached artwork and cover-palette colors; ghost-mode title/artist/artwork masking; ongoing flag while playing; delete/content intents; suspend/resume asynchronous rebuilds while the service reports the notification closed; opt-in expanded Up next list with tappable rows (`SELECT_QUEUE_ITEM`), ghost masking and event-driven refresh.
-  - **Inputs:** `MediaSession`, `MediaNotification.ActionFactory`, favorite/seek state providers, channel id/name, notification id, `Preferences.notificationClassicUpNext`, player queue/media-item events.
+  - **Responsibilities:** Plain `DecoratedCustomViewStyle` + explicit custom content views (no `MediaStyle`); favorite/close/transport pending intents through the Media3 action factory; async cached artwork and cover-palette colors; ghost-mode title/artist/artwork masking; ongoing flag while playing; delete/content intents; suspend/resume asynchronous rebuilds while the service reports the notification closed; opt-in expanded Up next list with tappable rows (`SELECT_QUEUE_ITEM`), ghost masking and event-driven refresh. Run 7 "Use Now Playing color": resolve the cached manual per-song color (invalidated by `song_appearance_revision`) or the cover palette and use the same effective color as Now Playing; Theme/Custom behavior only runs when the setting is off.
+  - **Inputs:** `MediaSession`, `MediaNotification.ActionFactory`, favorite/seek state providers, channel id/name, notification id, `Preferences.notificationClassicUpNext`, player queue/media-item events, `SongAppearanceDao`.
   - **Outputs:** `MediaNotification` with Classic RemoteViews.
-  - **Dependencies:** Media3 session, `NotificationCompat`, `PaletteProcessor`, `Preferences`, `NotificationBackgroundMode`, `notification_classic.xml`/`notification_classic_small.xml`, `ClassicUpNext.kt`, `Playback.SELECT_QUEUE_ITEM`.
+  - **Dependencies:** Media3 session, `NotificationCompat`, `PaletteProcessor`, `PlayerBackgroundColor`, `SongAppearanceDao`, `Preferences`, `NotificationBackgroundMode`, `notification_classic.xml`/`notification_classic_small.xml`, `ClassicUpNext.kt`, `Playback.SELECT_QUEUE_ITEM`.
   - **Consumed by:** `PlaybackService.applyNotificationStyle`.
-  - **Related files:** `CustomLayoutMediaNotificationProvider.kt`, `SsilencceMediaNotificationProvider.kt`, `core/model/player/NotificationStyle.kt`, `ClassicUpNext.kt`.
-  - **Notes:** The progress ticker lives in `PlaybackService` (1 Hz while playing + interactive only). The provider never posts MediaStyle. The Up next list is event-driven: timeline, media-item, metadata, repeat and shuffle player events mark it dirty; the 1 Hz seek-bar refresh reuses the cached rows instead of recomputing the queue.
+  - **Related files:** `CustomLayoutMediaNotificationProvider.kt`, `SsilencceMediaNotificationProvider.kt`, `core/model/player/NotificationStyle.kt`, `ClassicUpNext.kt`, `core/palette/PlayerBackgroundColor.kt`.
+  - **Notes:** The progress ticker lives in `PlaybackService` (1 Hz while playing + interactive only). The provider never posts MediaStyle. The Up next list is event-driven: timeline, media-item, metadata, repeat and shuffle player events mark it dirty; the 1 Hz seek-bar refresh reuses the cached rows instead of recomputing the queue. The appearance cache is invalidated by the preference revision, not by querying Room from the refresh loop.
 
 - `playback/notification/ClassicUpNext.kt` — Queue preview rows for the Classic notification.
   - **Purpose:** Resolve the next up to three queue items shown in the expanded Classic notification.
@@ -8138,14 +8654,14 @@ queue building and playback behavior are unchanged.
   - **Notes:** Disabled or empty selection means all devices; no raw address/name is shown for saved devices.
 
 - `ui/component/preferences/dialog/NavigationCustomizationDialog.kt` — Navigation order/visibility editor.
-  - **Purpose:** Edit the Aurora top bar, More menu, drawer groups and legacy tabs.
-  - **Responsibilities:** Checkbox visibility, up/down reordering, five-tab and at-least-one rules, immediate persistence through `Preferences.navigationCustomization`.
+  - **Purpose:** Edit the Aurora top bar and More menu, drawer groups and legacy tabs.
+  - **Responsibilities:** Checkbox visibility, up/down reordering, five-tab and per-group minimum rules (drawer groups may hide every entry), immediate persistence through `Preferences.navigationCustomization`.
   - **Inputs:** `NavigationCustomizationPage`/`Group`/`State`.
   - **Outputs:** Updated preference strings.
   - **Dependencies:** Compose Material3, `NavigationCustomization`.
   - **Consumed by:** `PreferencesScreenFragment.onDisplayPreferenceDialog`.
   - **Related files:** `MenuCustomizationDialog.kt`.
-  - **Notes:** Legacy tab visibility maps to the existing `library_categories` preference.
+  - **Notes:** Legacy tab visibility maps to the existing `library_categories` preference. The drawer rows show the same state as the inline drawer editor; `lyrics` entries are no longer offered.
 
 - `ui/component/compose/BalanceWarningCard.kt` — Off-center balance notice.
   - **Purpose:** Warn when playback balance is not centered.
@@ -8214,6 +8730,16 @@ queue building and playback behavior are unchanged.
   - **Consumed by:** `MusicSlider`, Compose sliders.
   - **Notes:** Used with a 48 dp touch target.
 
+- `res/drawable/ic_queue_24dp.xml` — Dedicated R2-style queue glyph.
+  - **Purpose:** Visually separate queue surfaces from playlist surfaces.
+  - **Responsibilities:** Draw a 24 dp/24 viewport stack of three offset rounded cards with 2.2 dp round-cap/round-join strokes and a front fill-only play triangle; tint through `?attr/colorControlNormal`.
+  - **Inputs:** None (static vector).
+  - **Outputs:** Rendered stack-of-upcoming-items icon.
+  - **Dependencies:** AAPT2 vector resources.
+  - **Consumed by:** Aurora ribbon/drawer queue entries, `QueueScreen`, `QueuesFragment`, Aurora/Expressive/Gradient/M3 player queue actions (portrait and landscape), `LockScreenPlayerScreen`, `NowPlayingAction`, `QuickAccessAction`, `CategoryInfo`, `QueueClearingBehavior`, the play-next/add-to-queue menu items and the Classic up-next preference.
+  - **Related files:** `res/drawable/ic_queue_music_24dp.xml`, `res/drawable/icon_playlist.xml`, `res/menu/menu_media_selection.xml`.
+  - **Notes:** Playlist rows/dialogs and add-to-playlist menu items keep their existing playlist art (`ic_queue_music_24dp`/`icon_playlist`/`ic_playlist_add_24dp`); the glyph was drawn from primitives for run 7 and copies no Musicolet path.
+
 - `res/layout/item_image_text.xml` — Horizontal album card with secondary text.
   - **Purpose:** Keep per-album song counts visible in artist-detail horizontal album mode.
   - **Consumed by:** `SimpleAlbumAdapter`.
@@ -8221,7 +8747,7 @@ queue building and playback behavior are unchanged.
 
 - `res/layout/item_list.xml`, `item_song.xml`, `item_song_detailed.xml`, `item_image.xml` — Optional `text_extra` line.
   - **Purpose:** Host the configurable third-line song info.
-  - **Responsibilities:** Hidden-by-default extra text view bound by `SongListInfoBinder`.
+  - **Responsibilities:** Hidden-by-default extra text view bound by `SongListInfoBinder`; `item_list.xml` also hosts the leading 36 dp `drag_view` used by playlist reordering (first child, so the row reads handle, cover, title/data, overflow) and keeps it `gone` for every other list sharing the layout. The 36 dp width is the playlist's requested visual column, not the queue song row's 48 dp handle hit box nor the queue manager's 32/48 dp.
   - **Consumed by:** Song/file/search/home adapters.
   - **Related files:** `MediaEntryViewHolder.kt`.
   - **Notes:** Existing rows are unchanged when the picker is empty.
@@ -8257,12 +8783,12 @@ queue building and playback behavior are unchanged.
 
 #### Run-2 integration update notes
 
-- `playback/PlaybackService.kt` — selects among the Classic, system and custom notification providers; Classic progress refreshes at most 1 Hz only while playing with an interactive screen; Close pauses immediately without fade, persists through `PersistentStorage.persistStateNow()`, removes the notification and stops foreground/started state even while an activity binding keeps the service alive, with a notification gate suppressing Media3 repaints until the next play intent. Adds dedicated MEDIA_NEXT/PREVIOUS interception (`HeadsetNextPreviousMode`), output-device gating for the counted headset gesture path and resume-on-connect, the shared Cast tap/mute processors, `CastDecodeRegistry` release in `onDestroy`, and skips local position persistence while casting. It also handles the app-internal `SELECT_QUEUE_ITEM` command from the Classic Up next rows: the queued index is validated against the rendered media id, then the service seeks to that timeline item (shuffle-safe) and starts playback. The activity-open Close fix is source-only pending runtime verification; the fixed-APK retest was blocked by host emulator crashes.
-- `playback/PersistentStorage.kt` — `persistStateNow()` bypasses the debounce for close-from-notification so the paused queue and position survive an immediate service stop.
+- `playback/PlaybackService.kt` - selects among the System (default), Classic and custom notification providers; Classic progress refreshes at most 1 Hz only while playing with an interactive screen; Close pauses immediately without fade, persists through `PersistentStorage.persistStateNow()`, removes the notification and stops foreground/started state even while an activity binding keeps the service alive, with a notification gate suppressing Media3 repaints until the next play intent. Adds dedicated MEDIA_NEXT/PREVIOUS interception (`HeadsetNextPreviousMode`), output-device gating for the counted headset gesture path and resume-on-connect, the shared Cast tap/mute processors, `CastDecodeRegistry` release in `onDestroy`, and skips local position persistence while casting. It also handles the app-internal `SELECT_QUEUE_ITEM` command from the Classic Up next rows: the queued index is validated against the rendered media id, then the service seeks to that timeline item (shuffle-safe) and starts playback. The activity-open Close fix is source-only pending runtime verification; the fixed-APK retest was blocked by host emulator crashes.
+- `playback/PersistentStorage.kt` - `persistStateNow()` bypasses the coalesced save for close-from-notification so the paused queue and position survive an immediate service stop.
 - `playback/notification/ClassicMediaNotificationProvider.kt` — suspends asynchronous artwork/palette rebuilds while the service reports the notification closed.
-- `core/model/player/NotificationStyle.kt` — adds `Classic` (default), keeps `supportsAlwaysExpanded` for the Big styles and defines the fixed Classic button set in `NotificationStylePolicy`.
+- `core/model/player/NotificationStyle.kt` - adds `Classic` (selectable; it was the default after ADR-066, a decision superseded by ADR-072), keeps `supportsAlwaysExpanded` for the Big styles and defines the fixed Classic button set in `NotificationStylePolicy`.
 - `playback/notification/CustomLayoutMediaNotificationProvider.kt`, `SsilencceMediaNotificationProvider.kt` — share the favorite state and keep the existing System/Small/Big paths; Classic is selected separately.
-- `util/Preferences.kt` — adds `album_merge_enabled`/`album_merge_fields`, the four `tag_split_*` switches and separator sets, `song_list_info_fields`, `hide_website_info_mode`, `advanced_tempo_mode`, `scan_on_start`, `scan_videos_as_audio`, `full_file_scan`, `saf_volume_uris`, `last_library_scan_time`, `headset_next_previous_mode`, `headset_device_filter_enabled`/`headset_device_filter`, `navigationCustomization`, `balance_off_center_hint_shown` and `cast_decode_on_device`; `notification_style_classic_migrated` moves the old `system` default to `classic` once. `isOutputDeviceAllowed` treats disabled/empty selections as all devices.
+- `util/Preferences.kt` — adds `album_merge_enabled`/`album_merge_fields`, the four `tag_split_*` switches and separator sets, `song_list_info_fields`, `hide_website_info_mode`, `advanced_tempo_mode`, `scan_on_start`, `scan_videos_as_audio`, `full_file_scan`, `saf_volume_uris`, `last_library_scan_time`, `headset_next_previous_mode`, `headset_device_filter_enabled`/`headset_device_filter`, `navigationCustomization`, `balance_off_center_hint_shown` and `cast_decode_on_device`; `notification_style_classic_migrated` records the run-4 migration and `notification_style_system_migrated` moves only an untouched default back to System once. `isOutputDeviceAllowed` treats disabled/empty selections as all devices.
 - `data/local/repository/AlbumRepository.kt` — groups songs through `AlbumGroupingPolicy`; `splitIntoAlbums` groups by `groupKey`; `album(id)` expands a real MediaStore id to its merged group and resolves synthetic ids through the identity cache or one full rescan; covers keep the opening song's physical album id.
 - `data/local/repository/ArtistRepository.kt` — multi-value artist/album-artist/composer expansion, synthetic split ids, `albumArtistsForSongs()`/`composersForSongs()` and split-aware similar artists; fields off preserve the previous grouping.
 - `data/local/repository/GenreRepository.kt` — split genres from the API 30+ `GENRE` column, synthetic ids/counts, raw-value search, split genre detail/song resolution and a 10 s cover-bind cache.
@@ -8289,12 +8815,12 @@ queue building and playback behavior are unchanged.
 - `ui/screen/settings/SettingsSearchIndex.kt`, `SettingsVisibilityPolicy.kt` — skip Cast keys when unavailable and route the new dialogs/keys.
 - `ui/component/preferences/dialog/HeadsetButtonMappingDialog.kt` — dedicated Next/Previous mode section and reset coverage.
 - `core/appwidgets/WidgetExtension.kt` — widget Next/Previous uses dedicated start-service actions so widget transport always skips tracks regardless of the headset override.
-- `ui/component/views/MusicSlider.kt` — 48 dp circular cancel target while tracking; synthetic ACTION_CANCEL stops the widget, restores the pre-drag value and calls `Listener.onSeekCancelled`.
+- `ui/component/views/MusicSlider.kt` - Seek-drag cancel via `SeekCancelPillOverlay` (centered "Release here to cancel" pill shown on tracking start, anchored above the slider); `dispatchTouchEvent` watches moves for pill hover, intercepts release over the pill or `ACTION_CANCEL`, restores the drag-start value, dispatches a synthetic cancel to the inner widget, fires `onSeekCancelled`, haptic and accessibility announcement; normal release commits; tracking state resets on detach/re-inflation.
 - `ui/screen/sound/SoundSettingsScreen.kt`, `SongTempoOverrideControls.kt` — Precise speed entry switch, advanced four-decimal/fine-step controls, four-decimal per-song override formatting and the balance warning card.
 - `ui/screen/equalizer/EqualizerScreen.kt` — balance warning card above the EQ content when off-center.
 - `core/model/equalizer/SoundState.kt` — `BalanceState.isCentered` with a 1% tolerance for the warning card and one-time hint.
 - `ui/component/base/AbsPlayerFragment.kt` — injects `EqualizerManager` and shows the one-time balance hint Snackbar; its action opens sound settings.
-- `ui/component/base/AbsSlidingMusicPanelActivity.kt`, `ui/component/compose/aurora/AuroraNavigation.kt` — render ribbon/More/drawer groups from `NavigationCustomizationState`; entries are filtered/ordered and fall back to the default list.
+- `ui/component/base/AbsSlidingMusicPanelActivity.kt`, `ui/component/compose/aurora/AuroraNavigation.kt` — render the five-entry ribbon and drawer groups from `NavigationCustomizationState`; entries are filtered/ordered and fall back to the default list.
 - `util/oem/PowerManagementGuide.kt` — background-restricted/standby-bucket status and labels, `openBackgroundActivitySettings`, permission-aware battery exemption and guide keys.
 - `ui/screen/settings/BatteryGuideFragment.kt` — binds background-activity status/guide/steps and the `WRITE_SETTINGS`/system-sound rows; refreshes in `onResume`.
 - `ui/screen/audiocutter/AudioCutterScreen.kt` — uses `WriteSettingsGuide` for ringtone access check/intent.
@@ -8326,3 +8852,2729 @@ queue building and playback behavior are unchanged.
 - `core/sort/SortField.kt`, `SortCollator.kt`, `SortMode.kt`, `ui/component/preferences/dialog/NaturalSortFieldsDialog.kt`, `util/Preferences.kt`, `ui/screen/settings/PreferencesScreenFragment.kt` — per-tag natural (alphanumeric) sorting with every `SortField` enabled by default; artist/album-artist/composer/genre/file-name/path call sites resolve the field-specific collator, while playlist names and unfielded helpers keep numeric collation; `sorting_natural_fields` persists the enabled tokens and library data reloads on change.
 - `playback/notification/ClassicUpNext.kt`, `ClassicMediaNotificationProvider.kt`, `playback/PlaybackService.kt`, `playback/Playback.kt` — opt-in three-row Classic Up next list: timeline/shuffle/repeat-aware preview, ghost masking, event-driven caching and an app-internal `SELECT_QUEUE_ITEM` jump with media-id validation.
 - `res/values/arrays.xml`, `res/values/strings.xml`, `res/xml/preferences_screen_library.xml`, `res/xml/preferences_screen_playback.xml` — `pref_shuffle_album_song_order_*`, `pref_shuffle_artist_song_order_*` and `pref_shuffle_path_song_order_*` arrays plus the six `shuffle_*_song_order` rows, natural-sorting dialog labels/summary and the Classic Up next switch.
+
+### 2026-11 run5 additions and integration updates
+
+- `core/model/queue/QueueSource.kt`, `core/model/queue/QueueSameSourceBehavior.kt`, `core/model/queue/QueueOpenAccepted.kt`, `data/local/repository/QueueSourceStore.kt`, `data/local/repository/PlaylistQueueSync.kt`, `data/local/repository/NamedQueueRepository.kt`, `playback/LegacyPlayingQueueMigration.kt`, `ui/screen/player/PlayerViewModel.kt`, `playback/PlaybackService.kt` — unified per-source named queues: every source start reuses the queue whose source key matches, always rebuilds Replace (default) from the current source order or Merge-appends missing songs, and keeps the outgoing queue/position. The song currently playing decides whether playback is preserved (it is in the resulting queue) or the requested song starts. Add/Play next edit only the active queue, keep the current item and every unrequested song once, and place the unique requested block in request order (appended by Add, after the current item by Play next, or at the current item's position when the request includes it). `onSetMediaItems` enforces the same binding for AAOS/Auto, library-root and external-controller timelines; a refused creation aborts instead of playing unnamed. Deleting the active queue loads the most recently used remaining queue paused; deleting the last queue clears playback. A one-shot idempotent migration binds the legacy `QueueEntity` queue to an exact matching named queue or `Recovered queue`. The source map remains a JSON preference document, the 20-queue limit remains in force, and there is no Room schema change (ADR-076). The `QueueOpenAccepted` callback was added by the play-all-header correction: typed shuffle state is applied only after the accepted source queue is still active.
+- `playback/RepeatPolicy.kt`, `ui/screen/player/RepeatOptionsSheet.kt`, `ui/screen/player/RepeatOptionsDialog.kt`, `playback/PlaybackService.kt`, `playback/PersistentStorage.kt`, `ui/screen/player/PlayerViewModel.kt`, `ui/screen/queue/QueueScreen.kt` - two-axis repeat: independent song-end (Play next, Stop after this song, Repeat song, Load next and pause) and queue-end (Jump to next saved queue, Just stop, Repeat queue) choices, with queue-transition switches, a one-shot stop-after-song, a marker-guarded legacy migration, queue-end jump through `NamedQueueChainPolicy` (selector order, optional first-queue wrap, stored resume position, outgoing resume reset), and optional reshuffle on repeat. The Aurora/queue repeat control shows the song-end icon with a queue-end badge; notification repeat actions target `MainActivity.ACTION_OPEN_REPEAT_OPTIONS` directly, while the native media-card repeat session action cycles the song-end mode through `Playback.CYCLE_REPEAT` (SystemUI cannot open an activity from a session custom action). Legacy player styles keep tap-to-cycle. Run 6 superseded the last sentence: every in-app player style and the queue now tap to the repeat modal and long-press to cycle the song-end mode, with the lock screen keeping tap-to-cycle (combined icons). Run 7 superseded the combined icons, the four-preset Basic list and the lock-screen tap-to-cycle: see the run-7 section.
+- `util/AppVisibility.kt`, `playback/PlaybackService.kt`, `playback/notification/SsilencceMediaNotificationProvider.kt`, `playback/notification/CustomLayoutMediaNotificationProvider.kt`, `playback/notification/ClassicMediaNotificationProvider.kt`, `core/model/player/NotificationButton.kt`, `core/model/player/NotificationStyle.kt`, `util/Preferences.kt` - System (Media3 `MediaStyle`) is the default notification again with the native media-card order; `isAppContentVisible` hides/removes the notification and foreground promotion while in-app content is visible, the last activity stop posts/promotes inside the platform grace period, a paused app left in the background keeps no card until the next play intent, and recents removal keeps active playback but tears down a paused session. A refused foreground promotion falls back to a notification-only update. Classic remains available with its fixed layout (ADR-072).
+- `playback/notification/SystemMediaButtons.kt`, `SsilencceMediaNotificationProvider.kt`, `playback/PlaybackService.kt`, `playback/Playback.kt` - native System media-card correction: the notification actions and the session media button preferences now share the configured System layout builder (favorite state, close replacement and availability preserved) instead of assigning only repeat/shuffle to the media notification controller. The notification repeat action keeps the `CYCLE_REPEAT`-marked button with its direct `MainActivity` activity `PendingIntent`; the native card's repeat action also uses `CYCLE_REPEAT` (SystemUI cannot start the Repeat options activity from a session custom action), and favorite/close request the secondary slots with overflow fallback. Android SystemUI controls the native card's final placement. The native-fix APK (`4AEE7EBC…`) shows favorite, previous, play/pause, next and close on the Android 16 card with the untouched System layout, and its favorite heart toggles in place and close removes the card/session while keeping the queue. The follow-up build (`C1AC59C1…`) applies the explicit favorite/close slots and the `CYCLE_REPEAT` native route; with repeat added to the layout it changes only the song-end mode and opens no activity. Official silent QA remains pending.
+- `ui/component/compose/aurora/AuroraNavigation.kt`, `ui/component/compose/aurora/AuroraMoreMenu.kt`, `ui/component/compose/aurora/AuroraHomeActions.kt`, `core/model/navigation/NavigationCustomization.kt`, `ui/component/base/AbsSlidingMusicPanelActivity.kt`, `ui/adapters/PlaylistAdapter.kt`, `ui/adapters/HomeAdapter.kt`, `ui/screen/library/home/HomeFragment.kt`, `ui/screen/library/playlists/PlaylistListFragment.kt` - six-destination Aurora ribbon with the trailing More item (restored secondary row plus a floating glass action menu), drawer-only library entry (Home header icon plus a 20 dp left-edge swipe on library top-level screens), 112 dp artist rail, and the Playlists shortcut header with full-span rows and an unfiltered inline empty state.
+- `data/local/repository/FolderTree.kt`, `data/local/repository/SpecialRepository.kt`, `core/model/filesystem/FileSystemQuery.kt`, `data/model/Folder.kt`, `ui/adapters/FileAdapter.kt`, `ui/screen/library/folders/FoldersListFragment.kt`, `ui/screen/library/folders/FolderBreadcrumbBar.kt`, `ui/screen/library/LibraryViewModel.kt`, `util/Preferences.kt` - hierarchical folders are the default: a per-scan `FolderTree` answers levels, counts and breadcrumbs, `Folder.musicFiles` holds direct songs only, the breadcrumb replaces the "..." row, the last path/scroll positions persist, and a one-time preference migration turns hierarchy on while preserving later choices. `PlaybackService` invalidates the cache on external media changes.
+- `ui/screen/player/aurora/AuroraPlayerScreen.kt`, `ui/screen/player/aurora/AuroraPlayerBackdrop.kt`, `ui/screen/player/aurora/AuroraPlayerFragment.kt`, `ui/screen/player/cover/page/ImageFragment.kt`, `ui/screen/player/cover/CoverLyricsFragment.kt`, `ui/screen/lyrics/LyricsScreen.kt` - cover-first Aurora player with a cover-palette backdrop, no top bar/frame/halo, a single action row plus a deduplicated overflow, exact-size (≤1600 px) cover decoding with a size-aware cache key, and a close button in the in-place cover lyrics. Run 6 replaced the standalone `LyricsScreen` with the inline lyrics layer/fullscreen inside the player fragment (ADR-074).
+- `ui/screen/queue/QueueScreen.kt`, `ui/screen/queue/QueueRowDragGesture.kt`, `ui/screen/queue/QueueFragment.kt`, `res/drawable/ic_my_location_24dp.xml`, `res/values/strings.xml` - whole-row long-press drag with no handle glyph (release without movement keeps the old long-press action), a compact Locate pill, Queue-tab re-tap scroll, and the header X removing the active saved queue with confirmation before loading the next queue paused or stopping/clearing when it was the only one. Run 6 replaced the whole-row drag with a 36 dp left handle plus bidirectional swipe removal (`QueueSwipeRow.kt`).
+- `res/drawable/ic_power_settings_new_24dp.xml` - red-tintable power glyph used by the Aurora More Close app row.
+- Verification: this run-5 documentation pass is source-verified only. No build, lint, emulator or device gate was run; runtime behavior of the new notification lifecycle, queue switching, folder hierarchy, Aurora player and playlist sync remains pending device verification.
+
+### 2026-11 run6 additions and integration updates
+
+- `ui/theme/AuroraMotion.kt`, `ui/component/compose/aurora/AuroraNavigation.kt`, `ui/component/base/AbsSlidingMusicPanelActivity.kt`, `extensions/resources/ViewExt.kt`, `ui/screen/library/LibraryViewModel.kt`, `ui/component/base/QuickSearchSupport.kt`, `ui/component/base/AbsRecyclerViewFragment.kt`, `ui/component/base/AbsRecyclerViewCustomGridSizeFragment.kt`, `core/model/navigation/NavigationCustomization.kt` — 260 ms FastOutSlowIn Aurora shell motion, animated More row and drawer, removable More library shortcut, new drawer defaults/header, and the 64 dp bottom-search accessory that raises the mini player above the pinned search field, including the dispatch-level sheet-drag boundary guard (ADR-073).
+- `res/values/strings.xml` — removes `aurora_drawer_subtitle` only; no other locale files were changed.
+- `ui/component/compose/QuickSearchBar.kt`, `ui/screen/queue/QueueScreen.kt`, `ui/screen/queue/QueueSwipeRow.kt`, `ui/theme/AuroraLegacyStyling.kt` — one 48 dp search pill contract for every Compose search input and the View-based main Search row, queue rows with bidirectional 40 %/fling swipe removal and per-row Undo gating, plus the 36 dp left drag handle; `ui/screen/queue/QueueRowDragGesture.kt` was deleted.
+- `ui/screen/player/RepeatOptionsSheet.kt`, `ui/screen/player/RepeatOptionsDialog.kt`, `ui/component/base/AbsPlayerControlsFragment.kt`, `ui/screen/player/PlayerViewModel.kt`, `ui/screen/lockscreen/LockScreenPlayerScreen.kt`, `res/drawable/ic_repeat_song_*_queue_*_24dp.xml` — Basic/Advanced repeat modal (four presets mapped onto the two axes, Advanced radios/switches), one combined song-end/queue-end icon on every player surface (12 app-only drawables), tap-to-open on in-app players and the queue, long-press song-end cycle everywhere, and tap-to-cycle preserved on the lock-screen overlay. Notification icons and the widget keep their Media3 single-mode artwork. Run 7 superseded this combined-icon/tap-to-cycle model with the R2 family and shared repeat/shuffle modals (see the run-7 section).
+- `ui/screen/lyrics/InlineLyrics.kt`, `InlineLyricsContent.kt`, `InlineLyricsFullscreen.kt`, `LyricsUiState.kt`, `ui/component/base/AbsPlayerFragment.kt`, `ui/component/base/AbsSlidingMusicPanelActivity.kt`, `ui/screen/player/PlayerViewModel.kt`, `ui/screen/player/cover/CoverLyricsFragment.kt`, `ui/screen/player/aurora/AuroraPlayerScreen.kt`, `ui/screen/lyrics/LyricsViewModel.kt`, `core/model/lyrics/LyricsViewSettings.kt`, `ui/component/compose/lyrics/LyricsView.kt`, `ui/component/compose/lyrics/LyricsSelectionSheet.kt`, `ui/screen/settings/PreferencesScreenFragment.kt`, `res/drawable/ic_close_fullscreen_24dp.xml`, `res/navigation/graph_main.xml`, `res/values/ids.xml`, `res/menu/menu_now_playing.xml`, `res/xml/preferences_screen_lyrics.xml`, `res/values/arrays.xml`, `res/values/strings.xml` — inline cover lyrics with a top-end glass tool row and overflow, inline fullscreen hosted by the player fragment (progress/transport retained, back collapses), inline editor/source/select-lines tools, `nav_lyrics` kept only as an action token, deleted `LyricsFragment`/`LyricsScreen` and the `nav_lyrics` destination, removed the background-effect setting while retaining its three default English label strings for existing translations (ADR-074). Run 7 replaced the glass tool row with the shared subtle controls and stopped dispatching `nav_lyrics` (see the run-7 section). Run 9 moved that row out of the lyrics area to the screen's top-right corner (`LyricsTopControls.kt`, hosted by the player root for inline lyrics and by the fullscreen surface).
+- `coil/util/CoilSizeExt.kt`, `coil/util/AutoGeneratedImageUtil.kt`, `coil/util/MergedImageUtils.kt`, `coil/fetcher/PlaylistImageFetcher.kt`, `coil/fetcher/AutoGeneratedImageFetcher.kt`, `coil/CustomPlaylistImageManager.kt`, `coil/CoverProvider.kt`, `ui/dialogs/playlists/AlbumCoverPickerDialog.kt`, `ui/dialogs/playlists/PlaylistCoverMenu.kt`, `ui/dialogs/playlists/CreatePlaylistDialog.kt`, `ui/dialogs/playlists/EditPlaylistDialog.kt`, `ui/screen/library/LibraryViewModel.kt`, `res/drawable/playlist_cover_favorites.xml`, `res/layout/dialog_create_playlist.xml` — requested-size playlist mosaics/covers (1024 px fill cap, no fixed 1600 px canvas), a built-in Favorites cover, Choose image/Use album cover/Remove cover, and replacement-cover creation that keeps the old image on failure.
+- `data/local/repository/FolderTree.kt`, `data/local/repository/SpecialRepository.kt`, `playback/library/LibraryProvider.kt`, `ui/adapters/FileAdapter.kt`, `ui/screen/library/folders/FolderDetailFragment.kt`, `ui/screen/library/folders/FoldersListFragment.kt`, `util/Preferences.kt`, `MainModule.kt` — hierarchy roots bounded to the setup-wizard include paths or an explicit non-volume start directory, single-root direct opening with no navigation above it, Android Auto's root songs as playable items, and removal of folder/song count subtitles and the folder-detail header count line.
+- `ui/theme/AuroraHeaderScroll.kt`, `ui/theme/AuroraLegacyStyling.kt`, `ui/component/views/TopAppBarLayout.kt` — floating transparent headers: Material lift-on-scroll, app-bar background/elevation and collapsing scrims are removed in Aurora, leaving only the floating glass action pills and a status-bar-height gradient; non-Aurora keeps its Material elevation-overlay foreground. Run 7 removed the remaining status-bar gradient and reserved the header height as top padding (Option H1, see the run-7 section).
+- Verification: all six features are integrated and compile-green; lint checkpoint 4 is green after restoring the three default English `lyrics_background_*` keys required by the existing 37 translated locales. No device/emulator QA result was supplied to this documentation pass, so runtime visual/behavioral verification remains pending.
+
+### 2026-11 run7 additions and integration updates
+
+- `playback/RepeatUiTab.kt`, `ui/screen/player/RepeatOptionsSheet.kt`, `ui/screen/player/ShuffleModeDialog.kt`, `playback/Playback.kt`, `playback/PlaybackService.kt`, `ui/screen/player/PlayerViewModel.kt`, `ui/component/base/AbsPlayerControlsFragment.kt`, `ui/screen/player/styles/*/…ControlsFragment.kt`, `ui/screen/player/styles/expressivestyle/ExpressivePlayerFragment.kt`, `ui/screen/player/aurora/AuroraPlayerScreen.kt`, `ui/screen/player/aurora/AuroraPlayerFragment.kt`, `ui/screen/lockscreen/LockScreenPlayerScreen.kt`, `ui/screen/lockscreen/LockScreenPlayerActivity.kt`, `ui/screen/queue/QueueScreen.kt`, `res/values/styles.xml`, `res/drawable/ic_*` — R2 rounded icon family and Basic/Advanced repeat UI: one Basic preset button or two Advanced song-end/queue-end buttons, a tabbed repeat `ModalBottomSheet` (three Basic rows; four song-end, three queue-end and three transition switches in Advanced), the centered floating `ShuffleModeDialog` (Off/Shuffle/Randomize plus More shuffle modes), `SET_SHUFFLE_STATE`, the persisted `repeat_ui_tab`, and shared modals on the lock screen. R2 drawables: `ic_song_repeat_24dp`, `ic_queue_repeat_24dp`, `ic_song_next_24dp`, `ic_queue_next_24dp`, `ic_song_stop_24dp`, `ic_queue_stop_24dp`, `ic_song_load_next_pause_24dp`, `ic_chevron_right_24dp`; rewritten `ic_shuffle_24dp`/`ic_shuffle_on_24dp`/`ic_randomize_24dp`/`ic_repeat_24dp`/`ic_repeat_on_24dp`/`ic_repeat_one_24dp`/`ic_repeat_one_on_24dp`/`ic_repeat_pause_24dp`. `ic_randomize_24dp` is now the standalone R2 rounded-square die (16 × 16 rounded rect at 4, 4, radius 4, 2.2 stroke, five pips); the crossed-arrow glyphs remain Shuffle off/on. The 12 combined repeat drawables were deleted. Widgets (through the `isRandomizeMode` widget state), the System/Custom notification shuffle actions and Android Auto switch to the die while Randomize is active, and `PlaybackService` refreshes notification, media-button and widget icons when the shuffle mode swaps between Shuffle and Randomize (both keep `shuffleModeEnabled == true`). Repeat artwork stays Media3/session-driven.
+- `core/palette/PlayerBackgroundColor.kt`, `core/palette/PaletteProcessor.kt`, `core/model/player/PlayerColorScheme.kt`, `core/SsilencceDatabase.kt`, `data/local/room/SongAppearanceEntity.kt`, `data/local/room/SongAppearanceDao.kt`, `ui/screen/player/BackgroundColorSheet.kt`, `ui/screen/player/BackgroundColorDialogFragment.kt`, `ui/component/base/AbsPlayerFragment.kt`, `ui/screen/player/PlayerViewModel.kt`, `ui/screen/player/aurora/AuroraPlayerBackdrop.kt`, `ui/screen/lyrics/InlineLyricsFullscreen.kt`, `playback/notification/ClassicMediaNotificationProvider.kt`, `playback/notification/CustomLayoutMediaNotificationProvider.kt`, `playback/Playback.kt`, `playback/PlaybackService.kt`, `util/Preferences.kt`, `util/BackupHelper.kt`, `util/backup/BackupArchivePolicy.kt`, `util/backup/BackupEntryModels.kt`, `util/RestoreSummary.kt`, `MainModule.kt`, `res/values/strings.xml`, `res/xml/preferences_screen_playback.xml`, `res/menu/menu_now_playing.xml`, `res/drawable/ic_colorize_24dp.xml` — readable Now Playing color and per-song appearance: whole-cover representative swatch (population weighted by saturation, average fallback), 0.08 relative-luminance clamp with WCAG-AA foregrounds, position-keyed palettes with a neutral load scheme, Room v10 `song_appearance` with `MIGRATION_9_10`, the Material 3 modal-bottom-sheet picker, `notification_use_now_playing_color` (default on) shared by Classic/custom notifications, and the `appearance/song_appearance.json` backup entry. ADR-075. The fixer-color-sheet correction is integrated: the picker is a bottom sheet, not a centered card; only the shuffle modal uses the centered floating contract, while the repeat modal and the background-color picker use their explicitly required bottom sheets.
+- `ui/screen/player/cover/CoverPagerFragment.kt`, `ui/screen/player/cover/page/ImageFragment.kt`, `ui/component/views/AlbumCoverViewPager.java`, `coil/fetcher/AudioCoverFetcher.kt`, `ui/component/base/AbsPlayerFragment.kt`, `ui/screen/player/PlayerViewModel.kt` — cover/lyrics resilience. Root causes: a one-shot `doOnPreDraw` page binding that was dropped while the pager was detached, pages restored from the parent FragmentManager/old queue state, a fixed artwork cache key that pinned failures and ignored later artwork, and a queue list shorter than the player timeline because unresolvable MediaItems were omitted. Repro: start an album/folder, collapse the player, switch named queues (or let the queue-end chain switch), then open the player; the cover could stay on page 0 or a never-bound page and tapping it toggled the lyrics preference without showing lyrics. A restarted session with a changed queue could show pages from the previous queue. The fix binds the current page immediately from a queue/position/current-song snapshot, reuses the adapter by song signature, uses child-manager pages and discards restored pager state, keys the artwork cache by artwork identity plus size with failure invalidation/retry, keeps placeholders for index alignment, and falls back to fullscreen lyrics when the inline host is unavailable.
+- `ui/screen/queue/QueueScreen.kt` — stable single-row reorder. Root cause: the `onMove` callback resolved `from`/`to` against the pre-swap player queue while mutating a separate visual list, so after the first swap the indices drifted; the drop also committed the last crossed target instead of the row's final visual slot, causing a one-slot jump. Repro: drag slowly from index 2 to between rows 5 and 6; the list jumps/flickers and the row snaps around. The fix resolves both ends by `QueueSong.key` against the rendered `reorderingQueue`, commits one `moveSong(from, finalVisualIndex)` on drop, uses `queueIndexByKey` for player semantics, adds a 2 s fallback release, and adds frame-driven block-drag edge auto-scroll with scroll compensation.
+- `ui/component/compose/aurora/AuroraNavigation.kt`, `core/model/navigation/NavigationCustomization.kt`, `ui/component/preferences/dialog/NavigationCustomizationDialog.kt`, `ui/component/base/AbsSlidingMusicPanelActivity.kt`, `res/drawable/ic_drawer_drag_handle_24dp.xml`, `res/values/strings.xml` — Aurora drawer inline edit mode (long-press header/row; red remove, drag handle, Done, grouped `+ Add section` restore), immediate persistence shared with Settings, `minVisible = 0` for drawer groups and empty-category headers, `movedTo` reorder across hidden entries, and full lyrics removed from the More row, drawer and editors (`nav_lyrics` remains declared but is no longer dispatched; full lyrics is reachable only from Now Playing).
+- `ui/screen/lyrics/InlineLyrics.kt`, `ui/screen/lyrics/InlineLyricsFullscreen.kt`, `res/drawable/ic_lyrics_more_24dp.xml`, `ic_lyrics_expand_24dp.xml`, `ic_lyrics_collapse_24dp.xml`, `ic_lyrics_close_24dp.xml` — shared subtle overlay controls for compact and fullscreen lyrics: 24 dp ghost icons at 60 % alpha, 56 dp `AuroraDesign.floatingCircleSize` targets, 12 dp gaps, screen top-right anchor (4 dp end / 1 dp top inside safe drawing) at the same position in both sizes, 72 dp content top padding (first line clear of the 56 dp row); `LyricsTopControls.kt` owns the row and its source/translation dialogs, and the player-root host drops below a legacy M3/Expressive toolbar or top quick-access row. Run 7b superseded the earlier 20/40/64 sizing; run 9 moved the row from the lyrics area to the screen corner.
+- `core/model/library/PlayAllMode.kt`, `core/model/queue/QueueOpenAccepted.kt`, `ui/component/compose/library/LibraryPlayAllHeader.kt`, `PlayAllHeaderBinding.kt`, `ui/adapters/PlayAllHeaderAdapter.kt`, `ui/screen/library/PlayAllPlayback.kt`, `ui/component/base/AbsRecyclerViewFragment.kt`, `ui/screen/player/PlayerViewModel.kt`, `FoldersListFragment.kt`, `FolderDetailFragment.kt`, album/artist/genre/year/playlist list and detail fragments, `res/layout*/item_detail_header.xml`, `res/layout*/fragment_detail_list.xml`, `res/layout/fragment_main_recycler.xml`, `util/Preferences.kt`, `res/values/strings.xml` — run-7b play-all header: the floating shuffle FAB is gone from every library list; a shared H3 row (count + source, 56 dp glass play-order circle, filled Play circle) is the first list item on Songs/Albums and Folders, and replaces the detail play/shuffle buttons on every detail view. The per-screen saved mode cycles Off → Shuffle → Randomize and only saves. Play uses queue-unify through an accepted-request callback, so each mode applies its typed shuffle state only to the queue this request accepted (never to a refused, stale or cancelled previous queue), and folders include subfolders. The recursive folder count is preserved by FolderTree/SpecialRepository. `FolderPlayAllRow.kt` was deleted. No Room schema change.
+- `ui/theme/AuroraHeaderScroll.kt`, `ui/theme/AuroraLegacyStyling.kt`, `ui/component/views/TopAppBarLayout.kt`, `extensions/resources/ViewExt.kt` — Option H1 fully transparent floating header: no app-bar/status-bar gradient or scrim, pinned lists drop the zero-range `ScrollingViewBehavior`, reserve the measured header height as top padding and keep the pills above scrolling content; non-Aurora keeps the Material elevation-overlay foreground.
+- `docs/architecture/ADR-075-per-song-now-playing-appearance.md` — records the Room v10 per-song appearance table and the shared effective Now Playing/notification color. ADR-074 and ADR-037 receive run-7 consequence notes for lyrics navigation removal and Option H1.
+- `ui/component/compose/aurora/AuroraNavigation.kt`, `res/drawable/ic_queue_24dp.xml`, `ui/screen/queue/QueueScreen.kt`, `ui/screen/queue/QueuesFragment.kt`, `ui/screen/player/aurora/AuroraPlayerScreen.kt`, `ui/screen/lockscreen/LockScreenPlayerScreen.kt`, `core/model/action/NowPlayingAction.kt`, `QuickAccessAction.kt`, `QueueClearingBehavior.kt`, `core/model/CategoryInfo.kt`, `core/model/navigation/NavigationCustomization.kt`, `res/layout*/fragment_{expressive,gradient,m3}_player.xml`, `res/menu/menu_now_playing.xml`, `menu_media_selection.xml`, `res/xml/preferences_screen_playback.xml`, `util/GhostMode.kt` — run-7 QA-fix/user addenda: one to six ribbon/More entries share the available width equally with centered icons and only more than six scroll; the new original R2 `ic_queue_24dp` stack-of-upcoming-items glyph marks semantically queue surfaces (ribbon/drawer queue entries, queue screen header/manager, Queues manager, queue player buttons in portrait and landscape, lock-screen queue panel, queue actions/menus and the Classic up-next preference) while playlist rows/dialogs and add-to-playlist actions keep their existing music-list/playlist-plus art; single-row and block drags auto-scroll from the unobstructed content bottom above the floating mini player, queue search pill and navigation bar and commit the release slot once; and `GhostMode.buildFolderSelection` escapes only literal folder data and appends the `/%` subtree wildcard, so folder-tree counts and recursive folder Play all exclude ghost subtrees while `%`, `_` and `\` in folder names remain literal. Existing Room v10/ADR-075 and the ADR count are unchanged.
+- Verification: this documentation pass is source-verified only. It ran no build, lint, emulator or device gate. The run-7 worker/fixer compile gates are recorded as DONE in their `openspec/changes/*/STATUS` files, but no runtime visual or behavioral pass is claimed for the new picker, repeat/shuffle modals, drawer editing, folder header, transparent header, queue drag, More-row spacing, queue icon distinction or artwork resilience. Fresh A2/A4 retests and visual QA of the addenda follow on the next stable APK.
+
+### 2026-11 run7b additions and integration updates
+
+- `core/model/queue/QueueSource.kt`, `QueueSameSourceBehavior.kt`, `QueueOpenAccepted.kt`, `playback/LegacyPlayingQueueMigration.kt`, `data/local/repository/NamedQueueRepository.kt`, `ui/screen/player/PlayerViewModel.kt`, `playback/PlaybackService.kt`, `playback/PersistentStorage.kt`, `playback/library/LibraryProvider.kt`, queue/player/lock-screen/Auto labels — unified named queues (ADR-076): the active timeline is always one of the named queues, Replace (default) always rebuilds from the source's current content and Merge appends, the currently playing media id decides preserve vs. requested-song start, `onSetMediaItems` binds every non-`CURRENT_QUEUE` entry to a source queue before returning its timeline, a refused creation aborts without an unnamed fallback, Add/Play next deduplicate the requested block in request order and keep the current item once (moving it with `moveMediaItem` when requested), active-queue deletion falls back to the most recently used remaining queue paused, and the legacy `QueueEntity` queue is migrated idempotently. `QueueOpenAccepted` and the optional `onQueueAccepted` callback are the accepted-request contract; a completed coroutine is not success. No Room schema change; the 20-queue cap, source map, playlist sync, chain and `playOnLoad`/`startPlaying` rules stay.
+- `core/model/library/PlayAllMode.kt`, `ui/component/compose/library/LibraryPlayAllHeader.kt`, `PlayAllHeaderBinding.kt`, `ui/adapters/PlayAllHeaderAdapter.kt`, `ui/screen/library/PlayAllPlayback.kt`, `ui/component/base/AbsRecyclerViewFragment.kt`, `ui/screen/library/{songs,albums,folders,genres,years,playlists,artists}/…`, `res/layout*/item_detail_header.xml`, `res/layout*/fragment_detail_list.xml`, `res/layout/fragment_main_recycler.xml`, `util/Preferences.kt`, `res/values/strings.xml` — H3 library play-all header (run-7b final 9A): one row with `<N> songs` + source (folders `· incl. subfolders`), a 56 dp glass order circle cycling Off → Shuffle → Randomize (saved per screen type) and a filled 56 dp Play circle, as the first Songs/Albums/Folders item and replacing every detail play/shuffle button. Play calls `PlayerViewModel.playAllFromHeader`; Off/Shuffle/Randomize apply their typed `SET_SHUFFLE_STATE` only from the accepted-request callback while the accepted queue is still active, so refused/stale/cancelled requests never randomize the previous queue. The floating shuffle FAB and `FolderPlayAllRow.kt` are gone; folder Play/count include subfolders; search stays in the toolbar.
+- `playback/shuffle/ShuffleManager.kt`, `ui/screen/other/ShuffleModeBottomSheet.kt`, `ShuffleModeFragment.kt`, `ui/screen/player/PlayerViewModel.kt` — special shuffle now reorders only the active named queue in place: `orderActiveQueue` keeps the playing index first and ranks the remaining indices by the criterion without adding/dropping entries; `openSpecialShuffle` turns shuffle/randomize off, sends `MOVE_QUEUE_BLOCK` and persists the active queue. No queue is created or switched; the sheet disables its modes without an active named queue or with fewer than two songs and shows a current-queue hint. The library shuffle long-press opens the same in-place sheet.
+- `ui/component/compose/playagain/ScheduledRepeatIndicators.kt`, `data/local/repository/PlayAgainStore.kt`, `ui/screen/queue/QueueScreen.kt`, `ui/screen/player/aurora/AuroraPlayerScreen.kt`, `ui/screen/player/PlayerViewModel.kt`, `playback/PlaybackService.kt`, `PlaylistQueueSync.kt`, `util/BackupHelper.kt`, `util/backup/BackupEntryModels.kt`, `MainModule.kt` — scheduled "Play again": queue row overflow and Now Playing add/increment a queue-local repeat (max 99, no duplicate row), the row thumbnail shows a numeric badge and the Aurora metadata a "Plays N more times" chip with remove-one/all. Counters are keyed by named queue + media id in a JSON preference, persist across restarts and backups, are pruned on row/queue removal or source replace, and are consumed once at the real end (auto/repeat transition or queue end). Explicit stop requests win; Cast does not consume; no Room schema change.
+- `ui/theme/AuroraDesign.kt`, `res/values/dimens.xml`, `ui/theme/AuroraHeaderScroll.kt`, `ui/screen/player/aurora/AuroraPlayerScreen.kt`, `ui/screen/lyrics/InlineLyrics.kt`, `InlineLyricsFullscreen.kt`, `ui/screen/queue/QueueScreen.kt`, `ui/screen/miniplayer/MiniPlayerScreen.kt`, `ui/adapters/HomeAdapter.kt`, `res/layout/fragment_mini_player.xml`, `res/layout/item_detail_header.xml` — glass-circles: one 56 dp `AuroraDesign.floatingCircleSize` token (dimen mirror `aurora_floating_circle_size`) unifies the floating Aurora glass circles. The legacy header bridge sizes its action views to `64 x 56 dp` and paints the 56 dp circle with an 8 dp gap; the Aurora home section "More" button grows to 56 dp with a 56 dp header guideline; generic icons are 24 dp, play-all 28 dp and the primary play/pause 32 dp. The player action row, pills, inline row actions and lock-screen player keep their existing sizes.
+- `data/model/UserProfile.kt`, `data/local/room/UserProfileEntity.kt`, `UserProfileDao.kt`, `data/local/profile/UserProfileStore.kt`, `core/SsilencceDatabase.kt` (v11, `MIGRATION_10_11`), `ui/screen/profile/ProfileModels.kt`, `ProfileStatistics.kt`, `ProfileViewModel.kt`, `ProfileFragment.kt`, `ProfileScreen.kt`, `ProfileEditSheet.kt`, `ui/component/compose/profile/ProfileAvatar.kt`, `res/layout/item_toolbar_profile_avatar.xml`, `res/drawable/bg_profile_monogram.xml`, `ui/screen/library/home/HomeFragment.kt`, `ui/screen/setup/SetupWizard{Activity,Screen,ViewModel}.kt`, `ui/screen/lyrics/LyricsViewModel.kt`, `ui/screen/lyrics/InlineLyrics.kt`, `ui/component/compose/lyrics/LyricsSelectionSheet.kt`, `ui/screen/MainActivity.kt`, `res/navigation/graph_main.xml`, `res/values/ids.xml`, `util/BackupHelper.kt`, `util/backup/BackupArchivePolicy.kt`, `BackupEntryModels.kt`, `util/RestoreSummary.kt`, `MainModule.kt` — local user profile (ADR-077): Room v11 single-row `user_profile`; username/bio/avatar revision/pinned lyric; the avatar is a center-cropped, EXIF-oriented 512 px JPEG under 300 KiB at `files/profile/avatar.jpg`; optional setup-wizard step, Home-header avatar, PF1 Compose profile with stats/favorites/period top lists and a Photo Picker edit sheet; "Set as favorite line" in the lyrics selection bar; `profile/user_profile.json` + `profile/avatar.jpg` backup entries with tolerant restore. No network, polling or hidden work; no other schema change.
+- `ui/screen/library/search/SearchFragment.kt`, `res/layout/fragment_search.xml`, `res/drawable/ic_keyboard_24dp.xml`, `res/values/strings.xml` — search-keyboard: removed the View search screen's explicit keyboard button and the unused `ic_keyboard_24dp`; the field still focuses and opens the IME on entry and Enter hides it. The shared Compose `QuickSearchBar` never had a keyboard action. The English `keyboard` string key remains because existing translations reference it (no ExtraTranslation); no other locale file was edited.
+- `res/drawable/ic_randomize_24dp.xml`, `core/appwidgets/WidgetExtension.kt`, `core/appwidgets/state/PlaybackState.kt`, `playback/library/AutoMediaButtons.kt`, `playback/notification/SystemMediaButtons.kt`, `SsilencceMediaNotificationProvider.kt`, `CustomLayoutMediaNotificationProvider.kt`, `playback/PlaybackService.kt` — randomize-icon: the standalone rounded-square five-pip die replaces the filled R badge; crossed arrows stay Shuffle off/on. Widgets carry `isRandomizeMode` (false default so old snapshots decode), Auto and the System/Custom notification shuffle actions use the die, and the service refreshes notification/media-button/widget icons when Shuffle and Randomize swap. The Classic provider and Quick Settings tile have no shuffle control, so no new buttons were added; no Room schema change.
+- `docs/architecture/ADR-076-unified-named-queues.md`, `ADR-077-local-user-profile.md` — new decisions; ADR-041/ADR-071 status notes mark their separate playing-queue/same-name replacement parts superseded by ADR-076 while retaining storage, switch, chain, playlist-sync and limit rules. The fixer-profile-tint change is a mechanical `app:tint` lint fix with no responsibilities change.
+- Verification: this docs-sync pass is documentation-only. All eight briefs report DONE and compile-green; lint8 may run separately. No build, lint, emulator or device gate was run by this worker, and no runtime pass is claimed for queue unification, the H3 header, in-place shuffle, scheduled repeats, the profile, the 56 dp circles, the die icon or the search keyboard removal. The `UnstableApi` opt-in annotations reported by lint8 are mechanical and are owned by fixer-lint8-optin.
+
+### 2026-12 run8 additions and integration updates
+
+Applied the final deltas of the 13 run-8 briefs (`profile-hub`, `ui-customizer`, `lyric-card`,
+`ig-spike`, `profile-insights`, `media-backup`, `song-video`, `lyrics-sync`, `lyrics-translate`,
+`edits-image`, `edits-video`, `recap`, `share-edits`) plus the integrated fixers/mergers
+(`fixer-ui-range8`, `fixer-photo-restore8`, `fixer-translation-display8`,
+`fixer-lint13-unstable8`, `merger-song-video8`, `merger-edits-image8`, `merger-edits-video8`,
+`merger-insights8`). Room stays v11: none of these files adds a schema bump or migration. The
+`share-edits` final text supersedes the `ig-spike` beta cover share; the `edits-video` request for
+a separate ADR is consolidated into ADR-080 by the run plan, so at the end of run 8 the ADR range ended at 081 (run 9 assigns ADR-082 to queue order, ADR-083 to the modal/sheet standard and ADR-084 to feedback/state primitives).
+
+#### Core models and theme
+
+- `core/model/theme/CoverShape.kt` - Now Playing cover shape enum.
+  - **Purpose:** Select Square, Rounded or Circle independently of the per-screen cover radius.
+  - **Responsibilities:** `preferenceValue`/`fromPreferenceValue`; Rounded is the default and keeps the existing radius.
+  - **Inputs:** Stored preference string.
+  - **Outputs:** `CoverShape` for Compose and `Shapeable` views.
+  - **Dependencies:** None.
+  - **Consumed by:** `Preferences.coverShape`, `CoverShapeStyling`, `UiThemePreset`, `ImageFragment`, `MiniPlayerFragment`.
+  - **Related files:** `ui/theme/CoverShapeStyling.kt`, `core/model/theme/UiThemePreset.kt`.
+  - **Notes:** Unknown/missing values fall back to Rounded, preserving the pre-customizer look.
+
+- `core/model/theme/UiThemePreset.kt` - Serializable UI theme preset.
+  - **Purpose:** One validated model shared by Customize UI export/import and the backup entry.
+  - **Responsibilities:** Format/version, 2–3 `#RRGGBB` Aurora stops, intensity, motion, optional accent, AMOLED, corner radius, cover shape and text scale; defaults, hex parsing, `validate()` and `UiThemePresetError`.
+  - **Inputs:** Customizer values or JSON.
+  - **Outputs:** Preset values or the first validation error.
+  - **Dependencies:** kotlinx.serialization, `java.util.Locale`.
+  - **Consumed by:** `UiCustomizer*`, `UiThemePresetCodec`, `Preferences`, `BackupHelper`.
+  - **Related files:** `core/model/theme/CoverShape.kt`, `util/Preferences.kt`.
+  - **Notes:** Defaults are 12 dp, two white stops, intensity 1, motion on, 100%, Rounded.
+
+- `core/model/theme/UiThemePresetCodec.kt` - Shared preset JSON codec.
+  - **Purpose:** Encode/read the versioned preset without duplicating rules between Import preset and backup restore.
+  - **Responsibilities:** Pretty/defaults-encoded JSON, unknown-key tolerance, `encode`, `read` returning `Valid`/`Invalid`/`Unreadable` after whole-preset validation.
+  - **Inputs:** `UiThemePreset` or JSON text.
+  - **Outputs:** JSON string or typed read result.
+  - **Dependencies:** kotlinx.serialization, `UiThemePreset`.
+  - **Consumed by:** `UiCustomizerFragment`, `BackupHelper`.
+  - **Related files:** `core/model/theme/UiThemePreset.kt`, `util/backup/BackupArchivePolicy.kt`.
+  - **Notes:** Import never applies a partially valid preset; the caller applies one atomic preferences edit.
+
+- `core/model/edits/ImageEdit.kt` - Serializable image/video edit draft.
+  - **Purpose:** Single draft model for the image editor, recap prefills, the video/GIF exporter and recent-edit JSON.
+  - **Responsibilities:** Id, song id/title/artist/duration, template (Card, Karaoke, CoverLoop, Minimal, Recap), format (1080×1920/1350/1080), background (CoverBlur, Palette, Solid, Gallery), cover/gallery names, palette, text options, up to `MAX_LINES = 6` lyric lines, audio range, `updatedAt` and optional `recapPage`.
+  - **Inputs:** Values built by `ImageEditorViewModel` or a recap/cover prefill.
+  - **Outputs:** Draft state and JSON.
+  - **Dependencies:** kotlinx.serialization, `RecapPageContent`.
+  - **Consumed by:** `ImageEditStore`, `ImageEditorViewModel`, `ImageEditCard`, `EditMediaExporter`, `ProfileRecapEdits`, `ImageEditPrefills`.
+  - **Related files:** `core/model/edits/EditExport.kt`, `data/local/edits/ImageEditStore.kt`.
+  - **Notes:** Image files are referenced by name; old drafts deserialize with `recapPage = null` and are unchanged.
+
+- `core/model/edits/EditExport.kt` - Export choices, caps and template animation.
+  - **Purpose:** Define Image/Video/GIF output, video source and the per-frame animation contract shared by MP4 and GIF.
+  - **Responsibilities:** `EditExportFormat`, `EditVideoSource`, `EditExportLimits` (60 s video, 10 s/8 MiB GIF, 30 fps, AAC 48 kHz/192 kbps, loop timings), `EditAnimationFrame` and `animationFrameAt` (Karaoke line/progress, Cover loop rotation/zoom).
+  - **Inputs:** Template, elapsed time, duration, line count.
+  - **Outputs:** Animation values and export constants.
+  - **Dependencies:** `EditTemplate`, Kotlin math.
+  - **Consumed by:** `ImageEditorViewModel`, `EditMediaExporter`, `ImageEditCard`.
+  - **Related files:** `ui/component/compose/sharecard/ImageEditCard.kt`.
+  - **Notes:** Card/Minimal/Recap are still templates and produce the same frame for every timestamp.
+
+- `core/model/edits/InstagramStoryPreset.kt` - 20-second Stories window.
+  - **Purpose:** Resolve the direct-Instagram Story range without changing the saved draft.
+  - **Responsibilities:** `TimedLine`, `Plan.Direct`/`Plan.ManualUpload`, exact user ranges up to 20 s, manual-upload decision for longer explicit ranges, repeated-line chorus heuristic (15% intro skip, 3 s lead-in) and 30% fallback.
+  - **Inputs:** Song duration, audio range, synced lyric starts.
+  - **Outputs:** Direct start/duration or ManualUpload.
+  - **Dependencies:** `EditExportLimits`, Kotlin/Java regex.
+  - **Consumed by:** `ImageEditorViewModel`.
+  - **Related files:** `ui/screen/edits/ImageEditorViewModel.kt`.
+  - **Notes:** Pure function; never mutates `ImageEdit`.
+
+- `core/model/profile/ProfileSections.kt` - Profile section catalog and persistence.
+  - **Purpose:** Declare the seven configurable profile sections and one persisted order/visibility state.
+  - **Responsibilities:** Stable ids (`stats`, `year_in_music`, `favorite_lyric`, `favorites`, `achievements`, `top_lists`, `when_you_listen`), implemented flags, `visibleSections`, `customizableSections`, `withVisible`, `movedTo`, preference serialization/parsing that appends unknown ids.
+  - **Inputs:** Stored preference string; id/target id; visibility flag.
+  - **Outputs:** Ordered section list and serialized order/hidden string.
+  - **Dependencies:** `R.string`, Compose `@Immutable`.
+  - **Consumed by:** `Preferences`, `ProfileViewModel`, `ProfileScreen`, `ProfileCustomizeScreen`.
+  - **Related files:** `util/Preferences.kt`, `ui/screen/profile/ProfileModels.kt`.
+  - **Notes:** All seven sections are implemented in the final tree and default to visible; the default order is the profile-hub catalog order.
+
+- `core/model/profile/ProfileAchievements.kt` - Local achievement catalog.
+  - **Purpose:** Define the 10 profile achievements and evaluate them from existing statistics.
+  - **Responsibilities:** Streak/hours/songs/artists/favorite-lyric metrics, targets, title/icon resources, `AchievementMetrics`, `AchievementStatus.progress`, `AchievementCatalog.evaluate`.
+  - **Inputs:** Metrics from `ListeningInsightsStore`.
+  - **Outputs:** Ordered earned/locked statuses.
+  - **Dependencies:** `R.string`/`R.drawable`, Compose `@Immutable`.
+  - **Consumed by:** `ProfileViewModel`, `ProfileInsightsSections`, `ProfileRecapStory`.
+  - **Related files:** `data/local/profile/ListeningInsightsStore.kt`.
+  - **Notes:** No storage, network or timestamps; the pinned lyric is the only non-numeric metric.
+
+- `core/model/profile/RecapPeriod.kt` - Recap windows and page content.
+  - **Purpose:** Period identity and local-time ranges shared by the data layer, hub, story and editor prefill.
+  - **Responsibilities:** `RecapScope` (Month/Year), `RecapPeriod` with key/sortKey/month/year/previousMonth/currentYear, `RecapRange`, `range(now)` (full months, year-to-date until Dec 1, full year from Dec 1, full past years), `isFullYear`, serializable `RecapStoryRow`/`RecapPageContent`, run-12 fw12e `RecapArtistImageRef` and `RecapStoryRow.artistImage` (backward-compatible defaults).
+  - **Inputs:** `ZonedDateTime`/`LocalDate` at call time.
+  - **Outputs:** Period models and JSON page content.
+  - **Dependencies:** kotlinx.serialization, `java.time`.
+  - **Consumed by:** `ProfileViewModel`, `ProfileRecapHubScreen`, `ProfileRecapStory`, `ProfileRecapEdits`, `ImageEdit`, `ImageEditCard`.
+  - **Related files:** `ui/screen/profile/ProfileModels.kt`, `ui/component/compose/sharecard/ProfileShareCard.kt`.
+  - **Notes:** Device zone/local calendar days; no Room schema.
+
+#### Data, repositories and storage
+
+- `data/model/FavoriteLyricLine.kt` - One pinned profile lyric.
+  - **Purpose:** Carry the line plus optional title/artist through the UI, JSON file and backup.
+  - **Responsibilities:** `@Serializable` value, `hasSource`, `MAX_LINES = 5`.
+  - **Inputs/Outputs:** Line text + source strings.
+  - **Dependencies:** kotlinx.serialization.
+  - **Consumed by:** `UserProfileStore`, `ProfileViewModel`, `ProfileFavoriteLyricCarousel`, `BackupEntryModels`.
+  - **Related files:** `data/local/profile/UserProfileStore.kt`, `util/backup/BackupEntryModels.kt`.
+
+- `data/model/lyrics/LyricsTranslation.kt` - Translation document and language policy.
+  - **Purpose:** Serialize editable per-song/per-language translations and resolve them to display lines.
+  - **Responsibilities:** `LyricsTranslationDocument` (songId, language, updatedAt, original+translation lines), `resolvedTranslations` positional/text fallback, `hasTranslations`, `LyricsTranslationLanguages` (58 ML Kit languages, base-code normalization, system language, display names, 30 MB approximate model size).
+  - **Inputs:** Original lyric lines and language tags.
+  - **Outputs:** Aligned `List<String?>` translations, normalized language, document JSON.
+  - **Dependencies:** kotlinx.serialization, `java.util.Locale`.
+  - **Consumed by:** `LyricsTranslationStore`, `LyricsViewModel`, `LyricsTranslationEditorDialog`, ML Kit engine.
+  - **Related files:** `data/local/lyrics/LyricsTranslationStore.kt`, `ui/screen/lyrics/LyricsViewModel.kt`.
+  - **Notes:** `es-ES` normalizes to `es`, keeping one file/model per language.
+
+- `data/local/profile/ListeningStatisticsStore.kt` - Destructive statistics reset.
+  - **Purpose:** Clear only the statistics tables from Customize profile.
+  - **Responsibilities:** One `database.withTransaction` deleting play-count, play-event and history rows.
+  - **Inputs:** `SsilencceDatabase`.
+  - **Outputs:** Cleared statistics tables; everything else untouched.
+  - **Dependencies:** Room `withTransaction`, the three DAOs.
+  - **Consumed by:** `ProfileCustomizeViewModel`.
+  - **Related files:** `PlayCountDao.kt`, `PlayEventDao.kt`, `HistoryDao.kt`, `MainModule.kt`.
+  - **Notes:** Never deletes playlists, named queues, favorites, the profile, resume positions or playback parameters.
+
+- `data/local/profile/ListeningInsightsStore.kt` - Read-only profile insights queries.
+  - **Purpose:** Compute recap, achievements, heatmap and discovery dates on demand.
+  - **Responsibilities:** `yearOverview`, `periodOverview` (plays, listening time, distinct songs, discoveries, played days, peak), `playedMonths`, `heatmap` (ISO weekday), `recentDiscoveries`, `achievements` (lifetime/year), `artistFirstPlays(artists: ProfileArtistResolver)` and `songFirstPlayed`; run-12 fw12e takes a `ProfileArtistResolver` (and optional precomputed first plays), resolves discoveries/artist counts/first-play dates by song id through it, and removed the raw-name split helpers; all on `Dispatchers.IO`.
+  - **Inputs:** `PlayEventDao`, `PlayCountDao`, `ProfileArtistResolver`, year/period/now.
+  - **Outputs:** `YearListeningOverview`, `PeriodListeningOverview`, `AchievementSnapshot`, `HourWeekdayPlayCount`, discovery maps.
+  - **Dependencies:** `AchievementMetrics`, Room DAOs, `ProfileArtistResolver`.
+  - **Consumed by:** `ProfileViewModel`.
+  - **Related files:** `PlayEventDao.kt`, `ProfileAchievements.kt`, `RecapPeriod.kt`.
+  - **Notes:** No cache or background work; SQLite `%w` (0=Sunday) is converted to ISO 1–7.
+
+- `data/local/lyrics/LyricsTranslationStore.kt` - File-backed translation cache.
+  - **Purpose:** Persist translations without Room (`files/lyrics_translations/<songId>_<lang>.json`).
+  - **Responsibilities:** Load/save/delete documents, atomic temp replace, delete empty documents, list backup files, validated restore from canonical archive names, negative extra-format ids.
+  - **Inputs:** Song id, language, document JSON, archive entry stream.
+  - **Outputs:** `LyricsTranslationDocument?`, success flags, backup `File` list.
+  - **Dependencies:** kotlinx.serialization, `LyricsTranslationDocument`.
+  - **Consumed by:** `LyricsViewModel`, `BackupHelper`; registered in `MainModule`.
+  - **Related files:** `util/BackupHelper.kt`, `util/backup/BackupArchivePolicy.kt`.
+  - **Notes:** Text entries, so they are not subject to the 20 MiB media guard.
+
+- `data/local/translation/LyricsTranslationEngine.kt` - On-device translation contract.
+  - **Purpose:** Hide the flavor-specific automatic engine from main-source code.
+  - **Responsibilities:** `isAvailable`, language identification, model presence/download, marker-aligned whole-song translation returning exactly one result per input line (blank lines unchanged), approximate size, `TranslationModelResult` (Ready/WifiRequired/Failed).
+  - **Inputs:** Source/target language, lines, Wi-Fi-only flag.
+  - **Outputs:** Detected language, translated lines, model result.
+  - **Dependencies:** None (main source set).
+  - **Consumed by:** `LyricsViewModel`, `LyricsTranslationEngineProvider`.
+  - **Related files:** `src/mlkit/.../MlKitLyricsTranslationEngine.kt`, `src/nomlkit/.../LyricsTranslationEngineProvider.kt`.
+
+- `src/mlkit/java/com/ssilencce/data/local/translation/MlKitLyricsTranslationEngine.kt` - GMS-flavor ML Kit engine.
+  - **Purpose:** On-device automatic translation for github/playstore.
+  - **Responsibilities:** Language identification, `TranslateRemoteModel` presence, Wi-Fi-aware model download, per-line translation, translator cleanup, unmetered-network check.
+  - **Inputs:** Context, text, languages, Wi-Fi-only flag.
+  - **Outputs:** `TranslationModelResult`, translated lines.
+  - **Dependencies:** ML Kit translate/language-id, play-services-tasks.
+  - **Consumed by:** `src/mlkit/.../LyricsTranslationEngineProvider.kt`.
+  - **Related files:** `data/local/translation/LyricsTranslationEngine.kt`.
+
+- `src/mlkit/java/com/ssilencce/data/local/translation/LyricsTranslationEngineProvider.kt` - github/playstore provider returning `MlKitLyricsTranslationEngine`.
+  - **Purpose:** Supply the real engine only in GMS builds.
+  - **Consumed by:** `MainModule.kt`.
+  - **Notes:** `src/cast`-style flavor isolation; no main-source ML Kit import.
+
+- `src/nomlkit/java/com/ssilencce/data/local/translation/LyricsTranslationEngineProvider.kt` - fdroid no-op provider.
+  - **Purpose:** Keep the shared source compilable without ML Kit.
+  - **Responsibilities:** Returns an unavailable engine whose `isAvailable = false`, identification/model checks fail and translation returns the input unchanged.
+  - **Consumed by:** `MainModule.kt`.
+  - **Notes:** No ML Kit dependency/source in fdroid; manual translation remains available.
+
+- `data/local/video/GifPreflight.kt` - Bounded-memory GIF metadata preflight.
+  - **Purpose:** Validate GIF dimensions, decoded frame allocation and frame count before full-source decode/import/restore, rejecting unsafe clips instead of downsampling.
+  - **Responsibilities:** Streaming GIF87a/89a parser (header, logical screen descriptor, global/local color tables, extension/data sub-block chains, image descriptors/frame rectangles, LZW minimum code size 1..11, trailer) on IO with a 16 KiB buffer and 32-entry LRU cache keyed by absolute path + length + modified time; decoder-retention budgets `MAX_SIDE_PX = 4096` (logical screen and each frame), `MAX_FRAME_PIXELS = 4_194_304` (16 MiB ARGB_8888 per frame; 1920x1080 and 2560x1440 fit; API 28+ `AnimatedImageDrawable` 3-frame retention <= 48 MiB), `MAX_FRAMES = 600`, `MAX_TOTAL_FRAME_PIXELS = 33_554_432` (32M pixels = 32 MiB of legacy `DGifSlurp` 1-byte-per-pixel rasters for frames x logical screen plus at most 32 MiB for the two logical-screen N32 bitmaps on API 26-27; counting `max(logicalScreenPixels, framePixels)` per frame), and extension budgets `MAX_EXTENSION_BLOCKS = 1024`, `MAX_EXTENSION_SUB_BLOCKS = 1024`, `MAX_EXTENSION_BYTES = 1_048_576` (1 MiB) rejecting giflib extension-record amplification as `Check.Unsafe`; frame rectangle must fit the logical screen; rejects zero/empty frames, missing trailer/no frames, truncated blocks and invalid LZW code size as malformed; `Check.Safe(width, height, frames, totalFramePixels)`/`Check.Unsafe(reason)`; logs a warning with the reason on unsafe.
+  - **Inputs:** Clip `File`.
+  - **Outputs:** `isSafe(file)` / `check(file)` result.
+  - **Dependencies:** `java.io`, `android.util.Log`.
+  - **Consumed by:** `SongVideoStore.import`/`restore`, `SongVideoView` GIF decode (API 28+ `ImageDecoder` and API 26–27 `Movie` paths).
+  - **Related files:** `SongVideoStore.kt`, `ui/component/views/SongVideoView.kt`, `ui/screen/player/video/SongVideoCropScreen.kt`, ADR-087.
+
+- `data/local/video/SongVideoStore.kt` - File-backed per-song clip store and per-song video config.
+  - **Purpose:** Persist optional MP4/WebM/GIF clips and per-song visibility/display/transform settings without a Room row or SharedPreferences key.
+  - **Responsibilities:** `files/song_media/<songId>.<ext>` plus `files/song_media/song_video_config.json` (`CONFIG_FILE_NAME`, public `MAX_CONFIG_BYTES = 512 KiB` enforced as UTF-8 bytes on write before temp creation and bounded on read/restore/backup-payload encoding); `@Volatile` immutable config snapshot with lock-free `config()` (returns `SongVideoConfig.Default` until IO warm-up loads once and publishes + bumps `revision`), `isConfigLoaded()`, suspend `configLoaded`/`transformForLoaded` on IO, IO mutations that load the snapshot under the store monitor before mutating and return `Boolean` (`setShowVideo`/`setDisplayMode`/`setTransform`/`resetConfig`; `delete`/`import`/`restoreConfig` report failure), with a refused over-budget write leaving the prior file and snapshot intact; 50 MiB bounded import that copies picker bytes unchanged (no transcode/downsample), MIME/normalized extension mapping, container signature checks, GIF preflight on import/restore returning `SongVideoImportResult.UnsafeGif` / `false`, atomic replace after successful config reset on import, delete, backup file listing, bounded archive restore for clips and config entries (GIF preflight before replacing an existing clip), `configBackupJson()` sorted JSON returning null when empty or over 512 KiB, `warmUp()` at app start (IO), `effectiveShowVideo`/`isFullscreenVideoActive`/`isInCoverVideoActive`/`transformFor`, a `revision` StateFlow.
+  - **Inputs:** Context, song id, picked Uri or archive entry (`songVideos/<id>.<ext>` / `song_video_config.json`), `SongVideoDisplayMode`, `SongVideoTransform`, show flag.
+  - **Outputs:** Target `File`, `SongVideoConfig`, `SongVideoImportResult` (incl. `UnsafeGif`) and archive-restore Boolean, revision updates.
+  - **Dependencies:** Android content resolver/bitmap signatures, kotlinx.serialization, `SongVideoConfig`/`SongVideoTransform`/`SongVideoDisplayMode`, `GifPreflight`, coroutines IO.
+  - **Consumed by:** `SongVideoActions`, `SongVideoCropActivity`/`SongVideoCropScreen`, `SongVideoBackgroundHost`, `SongVideoView`, `ImageFragment`, `CoverPagerFragment`, `AuroraPlayerScreen`, `InlineLyrics`, `InlineLyricsFullscreen`, `PreferencesScreenFragment`, `AbsPlayerFragment`, `SongAdapter`, `FileAdapter`, `SearchAdapter`, `TagsFragment`, `ImageEditorViewModel`, `BackupHelper`, `App`.
+  - **Related files:** `core/model/video/SongVideoTransform.kt`, `data/local/video/GifPreflight.kt`, `ui/component/views/SongVideoView.kt`, `util/backup/BackupExtras.kt`, `util/BackupHelper.kt`.
+  - **Notes:** Positive song ids only; default configs are omitted from JSON; config writes are atomic (temp + rename), restore merges valid sanitized entries and rejects malformed/oversized config; removing app storage removes all clips and config. Run-12 fw12d adds the per-song config file while keeping clip existence as the clip state. Review-fw12d closure: GIF metadata preflight on import/restore/decode, symmetric 512 KiB UTF-8 write/read/restore/backup cap with failure preservation, Boolean mutation results and first-load revision publication; no eviction/defaulting and no device measurements. Run-13: backup restore is `suspend`, takes the declared entry size, checks free space before/during streaming, validates in a temp file and atomically replaces the target clip (keeping any existing clip on failure/cancellation).
+
+- `data/local/edits/ImageEditStore.kt` - Recent drafts and referenced images.
+  - **Purpose:** Persist the last ten edits and the bitmaps they reference under `files/edits/`.
+  - **Responsibilities:** `loadRecent`, `saveRecent`, `deleteRecent`, `saveCover` (512 px JPEG preview/thumbnail), `saveFullCover` (full-quality <=2048 px JPEG 95 used by exports when the source is gone), `importGalleryImage` (max 1600 px; run-12 fw12e validates the shared crop editor's final JPEG in `cacheDir/image_crops` (`CROP_CACHE_SUBDIR`) by directory containment, JPEG SOI/EOI markers and dimensions <= `MAX_IMAGE_SIZE` = 1600 px (public companion constants), then copies it atomically into `files/edits/images/<id>_gallery.jpg` without re-encoding; other URIs keep the bounded 1600 px decode + JPEG 92 path, both via temp file + replace and leaving the previous file on failure), `loadBitmap`, atomic `recent.json`, stale-image pruning, per-draft asset merge when concurrent saves overwrite a document, and auto-attach of an existing full-quality copy.
+  - **Inputs:** Context, `ImageEdit`, cover `Bitmap`, picked Uri.
+  - **Outputs:** `List<ImageEdit>`, stored file names, decoded bitmaps.
+  - **Dependencies:** kotlinx.serialization, Android bitmap/ImageDecoder.
+  - **Consumed by:** `ImageEditorViewModel`; registered in `MainModule`.
+  - **Related files:** `core/model/edits/ImageEdit.kt`.
+  - **Notes:** All calls run on IO; a draft reopens after the source artwork/document is gone.
+
+- `data/local/edits/GifEncoder.kt` - In-repo GIF89a encoder.
+  - **Purpose:** Small, dependency-free animated GIF writer for edit exports.
+  - **Responsibilities:** GIF header/logical screen/Netscape loop, per-frame 256-colour median-cut palettes, LZW code-size schedule/dictionary reset, delays, sub-block framing and `GifTooLargeException`.
+  - **Inputs:** ARGB frames, delay (centiseconds), dimensions, byte cap.
+  - **Outputs:** GIF89a bytes and `framesWritten`/`bytesWritten`.
+  - **Dependencies:** `java.io` only.
+  - **Consumed by:** `EditMediaExporter.exportGif`.
+  - **Related files:** `EditMediaExporter.kt`.
+  - **Notes:** Runs on a background dispatcher with per-frame cancellation checks.
+
+- `data/local/edits/EditMediaExporter.kt` - MP4 and GIF export pipeline.
+  - **Purpose:** Encode one edit as Media3 Transformer MP4 or in-repo GIF.
+  - **Responsibilities:** Opaque card PNG input, image or song-video background, looping/clipped clip, optional audio sequence, `AudioClipExporter` first then Transformer clipping, H.264 30 fps, AAC 48 kHz/192 kbps (Sonic), song-video `Presentation` crop, per-frame `TextureOverlay`, frame-based progress, No audio, 60 s/10 s caps, MP4 metadata read-back/validation (rotation-aware size, codec, duration and audio checks), GIF width/fps retries under 8 MiB, temp cleanup.
+  - **Inputs:** `EditVideoRequest`/`EditGifRequest`, rendered base/overlay bitmaps, song URI/range, optional clip, progress callback.
+  - **Outputs:** `EditVideoExportResult`/`EditGifExportResult` with temp output and metadata.
+  - **Dependencies:** Media3 transformer/effect (same media3 version), `AudioClipExporter`, `EditExportLimits`, `GifEncoder`, `EditExportFiles`.
+  - **Consumed by:** `ImageEditorViewModel`; registered in `MainModule`.
+  - **Related files:** `ui/component/compose/sharecard/EditFrameRenderer.kt`, `GifEncoder.kt`.
+  - **Notes:** Transformer runs on the main looper as Media3 requires; progress comes from rendered frames, not a timer. A GIF song clip is not used as a video background.
+
+- `data/local/edits/EditExportFiles.kt` - Media export file plumbing.
+  - **Purpose:** Temporary staging, gallery saving and FileProvider sharing for MP4/GIF.
+  - **Responsibilities:** `cache/edit_export/` temp files with stale cleanup, MediaStore inserts into `Movies/ssilencce` or `Pictures/ssilencce` (API 29+, pending, published-row verification, rollback), `cache/share/` FileProvider copy, MIME/clip-data share intent, temp deletion and stale share/temp pruning.
+  - **Inputs:** Context, output `File`, MIME, base name.
+  - **Outputs:** `File`, `Uri`, save success.
+  - **Dependencies:** MediaStore, FileProvider, coroutines IO.
+  - **Consumed by:** `EditMediaExporter`, `ImageEditorViewModel`.
+  - **Related files:** `ui/component/compose/sharecard/ShareCardStore.kt`.
+  - **Notes:** Caller owns/deletes the temp output; GIF uses Images, MP4 uses Videos.
+
+#### Playback renderer
+
+- `playback/renderer/VideoOnlyTrackSelector.kt` - Muted clip track selector.
+  - **Purpose:** Configure the auxiliary player to render only video at the highest available source quality.
+  - **Responsibilities:** `DefaultTrackSelector` with audio/text track types disabled, `MaxResolutionVideoTrackSelectionFactory` selecting a `FixedTrackSelection` per definition by largest decoded area (decoded width/height, falling back to width/height), then highest frame rate, then highest bitrate (peak/average/bitrate), clearing video-size/viewport constraints, `setExceedVideoConstraintsIfNecessary(true)` and tunneling disabled.
+  - **Inputs:** Context.
+  - **Outputs:** Track selector for `SongVideoView`.
+  - **Dependencies:** Media3 track selector (`FixedTrackSelection`, `ExoTrackSelection.Factory`).
+  - **Consumed by:** `ui/component/views/SongVideoView.kt`.
+  - **Related files:** `AudioOnlyTrackSelector.kt`.
+  - **Notes:** Used only by the short-lived Now Playing clip player; main/crossfade players still use the audio-only selector. Run-12 fw12d replaces adaptive/default video selection with the max-resolution fixed selection; no `setMaxVideoSize`/viewport constraints exist in the clip player.
+
+#### Share cards and reusable components
+
+- `ui/component/compose/sharecard/ShareCardRenderer.kt` - Compose-to-bitmap renderer.
+  - **Purpose:** Render Compose drawing into a PNG-ready bitmap outside a composition.
+  - **Responsibilities:** `ImageBitmap` of the requested pixel size, `CanvasDrawScope` at density 1/LTR, matching `TextMeasurer`, Android bitmap output.
+  - **Inputs:** Application context/font resolver, width/height, `DrawScope.(TextMeasurer)` content.
+  - **Outputs:** `Bitmap` at exactly the requested size.
+  - **Dependencies:** Compose graphics/text.
+  - **Consumed by:** `LyricCardSheet`, `ProfileShareCardSheet`, `ProfileRecapStory`, `ImageEditorViewModel`.
+  - **Related files:** `LyricShareCard.kt`, `ProfileShareCard.kt`, `ImageEditCard.kt`.
+  - **Notes:** No `ComposeView`/screenshot host; caller runs it off the main thread.
+
+- `ui/component/compose/sharecard/ShareCardStore.kt` - FileProvider cache and gallery export.
+  - **Purpose:** Stage PNGs for sharing and save them to the gallery.
+  - **Responsibilities:** `cache/share/` writes, FileProvider URI, 24 h cleanup, `ACTION_SEND` with read grant/clip data, MediaStore `Pictures/ssilencce` with `IS_PENDING` on API 29+, `isGallerySaveSupported` false on 26-28.
+  - **Inputs:** Context, `Bitmap`, display name, share title.
+  - **Outputs:** `Uri?`, `Intent`, save boolean, support flag.
+  - **Dependencies:** FileProvider, ContentResolver, MediaStore, coroutines IO.
+  - **Consumed by:** `LyricCardSheet`, `ProfileShareCardSheet`, `ProfileRecapStory`, `ImageEditorViewModel`.
+  - **Related files:** `res/xml/provider_paths.xml` (`share`), `EditExportFiles.kt`.
+  - **Notes:** No new provider or storage permission, matching ADR-079.
+
+- `ui/component/compose/sharecard/ShareCardCovers.kt` - Full-quality cover loader for renders.
+  - **Purpose:** Load the artwork used by image-edit and share-card exports at its native resolution (bounded to 2048 px) while keeping the 512 px preview path.
+  - **Responsibilities:** `loadPreview` (512 px, memory-cached), `loadExport` (<=2048 px, `Precision.INEXACT`, no upscaling, memory cache disabled, software bitmaps), Coil request on the `Song` model with the `CoverProvider` cached-art fallback, Disable album art enforcement.
+  - **Inputs:** Context, `Song`.
+  - **Outputs:** `Bitmap?`; export results are owned and recycled by the caller.
+  - **Dependencies:** Coil 3, `CoverProvider`, `Preferences`.
+  - **Consumed by:** `ImageEditorViewModel`, `LyricCardSheet`.
+  - **Related files:** `ui/screen/edits/ImageEditorViewModel.kt`, `ui/screen/lyrics/card/LyricCardSheet.kt`.
+  - **Notes:** Exports decode once (inSampleSize/density) and the card renderer scales the bitmap once into the 1080 px canvas; no 2048 -> 512 intermediate pass.
+
+- `ui/component/compose/sharecard/LyricShareCard.kt` - Lyric card drawing model.
+  - **Purpose:** Draw the 4:5/9:16 lyric card at any DrawScope size.
+  - **Responsibilities:** `ShareCardAspect` (Post 1080×1350, Story 1080×1920), `ShareCardBackground` (CoverBlur, Palette, Dark), `LyricShareCardSpec`, `LYRIC_CARD_MAX_LINES = 6`, truncation note, auto-sized lines, cover/title/artist footer, app mark.
+  - **Inputs:** Spec and density-1 `TextMeasurer`.
+  - **Outputs:** Draw commands for preview/PNG.
+  - **Dependencies:** Compose graphics/text.
+  - **Consumed by:** `LyricCardSheet`.
+  - **Related files:** `ShareCardRenderer.kt`, `ui/component/compose/lyrics/LyricsSelectionSheet.kt`.
+  - **Notes:** The same code renders the scaled preview and the full-resolution PNG.
+
+- `ui/component/compose/sharecard/ProfileShareCard.kt` - Profile card and recap page drawing.
+  - **Purpose:** Draw the 4:5 profile card and 9:16 recap text/list pages.
+  - **Responsibilities:** `ProfileShareCardSpec`/labels, avatar/monogram, name/bio, hours/streak, top song/artist, three artists, footer; `ProfileRecapPageSpec`, `drawProfileRecapPage` (eyebrow, auto-fitting headline, body, detail, page label), centered measurement, up to five cover rows. Run-12 fw12e adds `topArtistImage`/`topArtistImages` (circular avatars via `drawCircleImageOrPlaceholder` with placeholder initials) and `ProfileRecapPageSpec.artistImages` (artist rows draw circular artist avatars via `drawRecapListPage`/`drawCircleImageOrPlaceholder`).
+  - **Inputs:** Preloaded `ImageBitmap` avatar/covers and localized strings.
+  - **Outputs:** Draw commands for `ShareCardRenderer`.
+  - **Dependencies:** Compose draw/text.
+  - **Consumed by:** `ProfileShareCardSheet`, `ProfileRecapStory`, `ImageEditCard` (Recap).
+  - **Related files:** `ShareCardRenderer.kt`, `ShareCardStore.kt`, `RecapCoverBitmaps.kt`.
+  - **Notes:** Same code for preview and 1080-wide PNG.
+
+- `ui/component/compose/sharecard/RecapCoverBitmaps.kt` - Recap album-cover loader.
+  - **Purpose:** Decode bounded album covers referenced by recap rows.
+  - **Responsibilities:** `loadRecapCoverBitmaps(context, albumIds, sizePx = 320)` on IO, deduplicated, failures skipped; `profileArtistImageKey(name)` (normalized split policy key); `loadRecapArtistBitmaps(context, artists: Collection<RecapArtistImageRef>, sizePx = 320)` and `loadArtistImageBitmap(context, artist, sizePx = 256)` on IO through the Artists-list Coil pipeline (`ArtistImage` model, `ImageRequest.size(sizePx)`, `Precision.INEXACT`, `allowHardware(false)`) returning bounded software `ImageBitmap`s, deduplicated, failures skipped.
+  - **Inputs:** Context, album ids, `RecapArtistImageRef` lists or `Artist?`.
+  - **Outputs:** `Map<Long, ImageBitmap>` and `Map<String, ImageBitmap>` / `ImageBitmap?`.
+  - **Dependencies:** `CoverProvider`, Android bitmaps, `SingletonImageLoader` Coil pipeline (`ArtistImage`), `TagSplitPolicy`.
+  - **Consumed by:** `ProfileRecapStory`, `ProfileShareCardSheet`, `ImageEditorViewModel`.
+  - **Related files:** `ProfileShareCard.kt`, `data/local/profile/ProfileArtistResolver.kt`.
+
+- `ui/component/compose/sharecard/ImageEditCard.kt` - Image-edit renderer.
+  - **Purpose:** Draw every editor template at any canvas size with density 1.
+  - **Responsibilities:** `ImageEditCardSpec` (incl. transparent backdrop, karaoke line/progress, cover-loop rotation/zoom, recap page/covers and run-12 fw12e `recapArtistImages`); Card, Karaoke, Cover loop, Minimal and Recap layouts; four backgrounds, title/artist/caption/size/alignment and lyric auto-shrink.
+  - **Inputs:** Preloaded cover/blur/gallery/palette, app mark/name, optional recap page/covers.
+  - **Outputs:** DrawScope output for preview and export.
+  - **Dependencies:** Compose draw/text, `core/model/edits`, `ProfileShareCard.drawProfileRecapPage`.
+  - **Consumed by:** `ImageEditorScreen`, `ImageEditorViewModel`, `EditFrameRenderer`.
+  - **Related files:** `LyricShareCard.kt`, `ShareCardRenderer.kt`.
+  - **Notes:** Defaults preserve the static preview/PNG.
+
+- `ui/component/compose/sharecard/EditFrameRenderer.kt` - Reusable edit frame renderer.
+  - **Purpose:** Draw `drawImageEditCard` into existing bitmaps for MP4 overlays and GIF frames.
+  - **Responsibilities:** One density-1/LTR `TextMeasurer` per export, `createBitmap`, `render(bitmap, spec, clear)` with size validation.
+  - **Inputs:** Context, width/height, spec, target bitmap.
+  - **Outputs:** Updated bitmap pixels.
+  - **Dependencies:** Compose `CanvasDrawScope`, `ImageEditCard`.
+  - **Consumed by:** `ImageEditorViewModel` (MP4 overlay, GIF painter, song-video static overlay).
+  - **Related files:** `ImageEditCard.kt`, `ShareCardRenderer.kt`.
+  - **Notes:** Safe off-main; one renderer per thread.
+
+- `ui/component/compose/profile/ProfileSettingsCard.kt` - Settings-root profile card.
+  - **Purpose:** Show the local identity and listening totals as the first Settings row.
+  - **Responsibilities:** 64 dp avatar/monogram, name or "Create your profile", hours/streak line (summary allows two lines), View profile + chevron, Aurora/Material fallback, click callback with no-profile flag.
+  - **Inputs:** `ProfileHeaderSummary`, callback, modifier.
+  - **Outputs:** Compose card.
+  - **Dependencies:** `ProfileAvatar`, `AuroraDesign`.
+  - **Consumed by:** `ProfileCardPreference`.
+  - **Related files:** `ui/component/preferences/ProfileCardPreference.kt`, `res/layout/preference_profile_card.xml`.
+
+- `ui/component/preferences/ProfileCardPreference.kt` - Settings-root preference host.
+  - **Purpose:** Host the Compose profile card as the first Settings preference.
+  - **Responsibilities:** Bind a `ComposeView` from `preference_profile_card.xml`, apply `SsilencceTheme`, collect the fragment-supplied `ProfileHeaderViewModel`, forward the click/flag.
+  - **Inputs:** Context/attrs, `ProfileHeaderViewModel`, `onOpenProfile(Boolean)`.
+  - **Outputs:** Compose card in the preference row.
+  - **Dependencies:** AndroidX Preference, `ComposeView`, `ProfileSettingsCard`.
+  - **Consumed by:** `res/xml/preferences.xml`, `PreferencesScreenFragment`.
+  - **Related files:** `ProfileSettingsCard.kt`, `ProfileHeaderViewModel.kt`.
+  - **Notes:** The fragment wires the model/callback in `preparePreferences`.
+
+- `ui/component/views/SongVideoView.kt` - Muted video/GIF cover overlay.
+  - **Purpose:** Loop the current song's clip in place of the cover without touching audio focus, at full source resolution and with per-song crop/scale transforms.
+  - **Responsibilities:** Dedicated ExoPlayer (`VideoOnlyTrackSelector`, `setAudioAttributes(..., false)`, `WAKE_MODE_NONE`, volume 0, repeat one, center-crop TextureView); owns an ExoPlayer `Surface` from the TextureView `SurfaceTexture` and sets `setDefaultBufferSize(decodedWidth, decodedHeight)` from the decoded frame size (never the view size); applies `SongVideoTransform` through the TextureView matrix (`centerCropAxisScales` x `scale` + normalized pan -> `maxPanPx`) and equivalent GIF image-matrix scaling; exposes `setVideoAspectListener`; GIFs run `GifPreflight.isSafe(file)` on IO before API 28+ `ImageDecoder.decodeDrawable` (whose `OnHeaderDecodedListener` also rejects side `> GifPreflight.MAX_SIDE_PX` or `width*height > GifPreflight.MAX_FRAME_PIXELS` before pixel decode) and before API 26–27 `Movie.decodeFile`; full source size (no target size/sampling/downsampling), rejected clips decode to null/hide; `ImageDecoder.decodeDrawable` on API 28+ and `Movie` with `FILTER_BITMAP_FLAG` paint on API 26–27; live TextureView rendering (no snapshot or RGB_565); outline clipping; bind/active/release ownership; ±3 s sync state (`setSongPlaybackState`).
+  - **Inputs:** Context, clip `File`, corner radius, playback-active flag, `SongVideoTransform`, song playback/position/duration state.
+  - **Outputs:** Rendered overlay and release/rebind; video aspect callbacks for the crop editor.
+  - **Dependencies:** Media3 ExoPlayer, `VideoOnlyTrackSelector`, `SongVideoTransform`/`centerCropAxisScales`/`maxPanPx`, `GifPreflight`, platform GIF APIs.
+  - **Consumed by:** `ui/screen/player/cover/page/ImageFragment.kt`, `ui/screen/player/video/SongVideoBackgroundHost.kt`, `ui/screen/player/video/SongVideoCropScreen.kt`.
+  - **Related files:** `data/local/video/SongVideoStore.kt`, `data/local/video/GifPreflight.kt`, `core/model/video/SongVideoTransform.kt`.
+  - **Notes:** No audio focus or wake lock; releases on detach/release. Run-12 fw12d adds the transform matrices, decoded-size Surface buffer, full-size GIF decode and removes the temporary geometry probes (production source has no clip geometry logging). Review-fw12d closure preflights legacy and new GIF clips before both platform decode paths and hides rejected clips without downsampling; fixer-gif-budget-fw12d sets decoder-retention budgets (4096 px side, 4,194,304 frame pixels = 16 MiB ARGB_8888, 600 frames, 33,554,432 cumulative frame pixels = 32M pixels, 1024 extension records/sub-blocks and 1 MiB extension payload); full-source decode remains.
+
+#### Screens: lyrics, player, edits, profile, settings
+
+- `ui/screen/lyrics/card/LyricCardSheet.kt` - Card editor bottom sheet.
+  - **Purpose:** Preview, customize, share and save a selected-lines card.
+  - **Responsibilities:** Live 4:5/9:16 preview, size/background chips, truncation hint, artwork/blur/palette loading off-main (respects Disable album art), PNG render on `Dispatchers.Default`, cache/gallery on IO, share chooser and toasts. PNG exports reload the artwork at native resolution (<=2048 px) through `ShareCardCovers`; the live preview keeps the 512 px cover.
+  - **Inputs:** Current `Song`, selected line texts, dismiss callback.
+  - **Outputs:** Compose sheet, FileProvider share intent, MediaStore image.
+  - **Dependencies:** `ShareCardRenderer`, `ShareCardStore`, `ShareCardCovers`, `drawLyricShareCard`, `PaletteProcessor`, `AuroraDesign`, `Preferences`.
+  - **Consumed by:** `ui/screen/lyrics/InlineLyrics.kt`.
+  - **Related files:** `ShareCard*.kt`, `LyricsSelectionSheet.kt`.
+
+- `ui/screen/lyrics/LyricsTranslationEvent.kt` - One-shot translation events.
+  - **Purpose:** Ask the editor for explicit model-download confirmation.
+  - **Responsibilities:** `ModelDownloadRequired(language, approxSizeMb)`.
+  - **Inputs/Outputs:** Emitted by `LyricsViewModel`, consumed by `LyricsTranslationEditorDialog`.
+  - **Dependencies:** None.
+  - **Consumed by:** `InlineLyrics.kt`.
+  - **Related files:** `LyricsViewModel.kt`, `translation/LyricsTranslationEditorDialog.kt`.
+  - **Notes:** The only event today; other outcomes use the translation message channel.
+
+- `ui/screen/lyrics/translation/LyricsTranslationEditorDialog.kt` - Manual/automatic translation editor.
+  - **Purpose:** Edit and trigger translations from the lyrics overflow.
+  - **Responsibilities:** Per-line fields, paste-a-block splitter, language picker (system + 58 ML Kit languages), clear, save, busy state, explicit model-download dialog with Wi-Fi-only switch and approximate size, auto-translate action hidden when unavailable.
+  - **Inputs:** Song title, original lines, target language/system flag, current document, engine availability, busy flag, event flow.
+  - **Outputs:** Save/language/auto callbacks.
+  - **Dependencies:** Compose Material 3, `LyricsTranslationDocument`, `LyricsTranslationLanguages`, `ObserveAsEvent`.
+  - **Consumed by:** `InlineLyricsLayer`.
+  - **Related files:** `InlineLyrics.kt`, `LyricsViewModel.kt`.
+
+- `ui/screen/player/share/InstagramStoryShare.kt` - Whole-edit Instagram Stories hand-over.
+  - **Purpose:** Hand a rendered edit JPEG or MP4 to the Instagram Stories editor.
+  - **Responsibilities:** App-ID + per-MIME `resolveActivity` gating, 1080×1920 JPEG compression, MP4 copy to `cache/instagram_story/`, 24 h cleanup, FileProvider URIs with explicit read grant, `source_application`, palette top/bottom colors, clip data/`FLAG_ACTIVITY_NEW_TASK`, `openInstagram`, debug-only resolution logging and safe failure returns.
+  - **Inputs:** Context, `Bitmap` or MP4 `File`, top/bottom colors.
+  - **Outputs:** Launched intent or false; `isAvailable(context)`.
+  - **Dependencies:** `BuildConfig.FACEBOOK_APP_ID`, FileProvider, PackageManager.
+  - **Consumed by:** `ImageEditorViewModel`, `ImageEditorScreen`, `AbsPlayerFragment`, `AuroraPlayerFragment`.
+  - **Related files:** `res/xml/provider_paths.xml`, `AndroidManifest.xml`, `public.properties`.
+  - **Notes:** No cover-gradient render; the editor's whole card is the payload. Availability is App ID + resolve on release too; DEBUG logs only.
+
+- `ui/screen/player/video/SongVideoActions.kt` - Shared clip pick/remove/visibility/adjust/display-cycle actions.
+  - **Purpose:** Route Set video/GIF, Remove video, Show cover/Show video, Adjust video and per-song display override actions from song and player menus.
+  - **Responsibilities:** `prepareSongMenu(menu, context, songId)` shows remove/visibility/adjust only with a stored clip and updates the Show cover/Show video title only when `SongVideoStore.isConfigLoaded()`; launch `SongVideoPickerActivity`; remove through `SongVideoStore.delete` with result toast (`song_video_removed` vs `song_video_remove_failed`, or `song_video_none` when no clip); `toggleVisibility` awaits `SongVideoStore.configLoaded`, persists `showVideo` without deleting the clip and reports `song_video_cover_shown`/`song_video_video_shown` on success or `song_video_settings_failed` on false; `adjust` opens `SongVideoCropActivity` for the given/effective mode (awaiting `configLoaded` on IO when the snapshot is not loaded yet) with cover-bounds or player-view aspect fallback; `cycleSongDisplayMode` awaits `configLoaded`, advances the per-song override (null/follow global -> opposite of current global mode -> In cover -> follow global), checks the Boolean `setDisplayMode` result (`song_video_settings_failed` on false, no editor launch) and opens the editor when the next mode is Fullscreen background; `openAdjustIfFullscreenActive` awaits `configLoaded` on IO when the snapshot is not loaded before opening the crop editor for an active Fullscreen background clip (used by the Now Playing global display toggle and Settings display-mode change); `openAdjustForActivity` for Settings/global toggle with player-container/display fallback aspect.
+  - **Inputs:** Menu/context/activity/fragment, current `Song`, optional `SongVideoDisplayMode`.
+  - **Outputs:** Picker/crop activity launch, remove/toggle result, UI refresh.
+  - **Dependencies:** `SongVideoStore`, `SongVideoPickerActivity`, `SongVideoCropActivity`, `SongVideoDisplayMode`, `Preferences`, coroutines.
+  - **Consumed by:** `AbsPlayerFragment`, `AuroraPlayerScreen`, `SongAdapter`, `FileAdapter`, `SearchAdapter`, `TagsFragment`, `MenuItemClickExt`, `PreferencesScreenFragment`.
+  - **Related files:** `res/menu/menu_item_song.xml`, `menu_now_playing.xml`, `ui/screen/player/video/SongVideoCropActivity.kt`, `core/model/video/SongVideoTransform.kt`.
+
+- `ui/screen/player/video/SongVideoPickerActivity.kt` - Invisible picker host.
+  - **Purpose:** Host the `PickVisualMedia` `ImageAndVideo` launcher without a visible screen.
+  - **Responsibilities:** Import the picked clip through `SongVideoStore`, report success/too-large/unsupported/unsafe-GIF (`SongVideoImportResult.UnsafeGif` -> `song_video_unsafe_gif`)/failure with toasts, finish.
+  - **Inputs:** Intent from `SongVideoActions`.
+  - **Outputs:** Stored clip and result toast.
+  - **Dependencies:** Activity Result API, `SongVideoStore` (`SongVideoImportResult`, including `UnsafeGif`).
+  - **Consumed by:** `AndroidManifest.xml`, `SongVideoActions`.
+  - **Notes:** Fullscreen dialog theme, exported false.
+
+- `ui/screen/edits/ImageEditorViewModel.kt` - Editor state and export.
+  - **Purpose:** Own the draft, artwork/palette/gallery bitmaps, recent list and all export targets.
+  - **Responsibilities:** Draft load (optional `initialEdit`, recap covers and run-12 fw12e `recapArtistImages` loaded through `loadRecapArtistBitmaps`, line starts), edit actions, line picking, audio range, gallery import (shared crop handoff), recent open/delete, non-cancellable close persistence, PNG render, MP4/GIF export via `EditMediaExporter`, Instagram direct/manual paths, 20 s plan, Story-format rendering override, palette top/bottom colors, progress/cancel and event delivery.
+  - **Inputs:** Context, `ImageEditStore`, `Song`, all lyric lines, selected lines, optional `initialEdit`, optional line starts, `EditMediaExporter`.
+  - **Outputs:** `ImageEditorUiState` (incl. `recapArtistImages`), `ImageEditorEvent` (Close/Share/InstagramShared/InstagramManualUpload/Message).
+  - **Dependencies:** `ShareCardCovers`, `PaletteProcessor`, `ShareCardRenderer`, `ShareCardStore`, `ImageEditStore`, `EditMediaExporter`, `InstagramStoryPreset`, `InstagramStoryShare`, `RecapCoverBitmaps`.
+  - **Consumed by:** `ImageEditorScreen`, `ImageEditorDialogFragment` (Koin parameters).
+  - **Notes:** Full-quality export cover loading (`ShareCardCovers.loadExport`) is shared by PNG/MP4/GIF/Story renders, with a draft full-cover prefetch while the editor is open and the stored full-cover fallback for drafts whose source is gone. Rendering/file work is off-main; exports are cancelled when the editor leaves; no polling. The preview keeps the 512 px cover; exports use the native/bounded 2048 px cover.
+
+- `ui/screen/edits/ImageEditorScreen.kt` - Full-screen Compose editor.
+  - **Purpose:** Preview, template carousel, Text/Lines/Background/Audio/Format/Recent tools and the export sheet.
+  - **Responsibilities:** Live preview (incl. `state.recapArtistImages` for the Recap template), template selection (labels allow two centered lines), tool panels, gallery picker through `rememberImageCropPickerLauncher(spec = ImageCropPresets.EditBackground)` -> `ImageEditorViewModel.importGalleryImage` (run-12 fw12e), top-bar Export sheet (title allows two lines), one-time Instagram copyright notice, manual-upload dialog with Open Instagram, recent reopen/delete.
+  - **Inputs:** `ImageEditorViewModel`, close callback.
+  - **Outputs:** Compose UI and share intents.
+  - **Dependencies:** `AuroraDesign`, `ImageEditCard`, `ImageEditorExportSheet`, `EditExportFiles`, `InstagramStoryShare`, `ImageCropPresets`/`rememberImageCropPickerLauncher` (`ui/screen/imagecrop`), Material3.
+  - **Consumed by:** `ImageEditorDialogFragment`.
+  - **Related files:** `ImageEditorViewModel.kt`, `ImageEditCard.kt`.
+  - **Notes:** Uses `AuroraDesign.floatingCircleSize`; Image remains the default format.
+
+- `ui/screen/edits/ImageEditorExportSheet.kt` - Export destination sheet.
+  - **Purpose:** One bottom sheet for format/options and Instagram/gallery/share destinations.
+  - **Responsibilities:** Image/Video/GIF chips, No audio switch, Template/Song video chips, determinate/indeterminate progress with Cancel, availability-gated Instagram row, gallery row (API 29+) and Other apps row; Aurora glass styling.
+  - **Inputs:** `ImageEditorUiState`, `instagramAvailable`, callbacks.
+  - **Outputs:** Compose UI and destination callbacks.
+  - **Dependencies:** `AuroraDesign`, `ShareCardStore.isGallerySaveSupported`, `EditExportFormat`, `EditVideoSource`.
+  - **Consumed by:** `ImageEditorScreen`.
+  - **Notes:** Replaces the old in-panel save/share buttons.
+
+- `ui/screen/edits/ImageEditorDialogFragment.kt` - Full-screen editor host.
+  - **Purpose:** Show the editor over Now Playing or the lyric selection.
+  - **Responsibilities:** Song/lines/line-starts/`initialEdit` args, Koin ViewModel, dark full-screen theme, back/pause draft persistence, editor-visibility publication, cancel in-flight export on stop.
+  - **Inputs:** `FragmentManager`, `Song`, all lines, selected lines, optional `initialEdit`, optional line starts.
+  - **Outputs:** Dialog; dismiss after `Close`.
+  - **Dependencies:** `ImageEditorScreen`, `ImageEditorVisibility`, Koin.
+  - **Consumed by:** `AbsPlayerFragment` (`action_create_edit`), `InlineLyrics`, `ProfileFragment` (recap page).
+  - **Notes:** A prefill can launch without a song; `onPause`/`onCancel` persist the draft non-cancellably.
+
+- `ui/screen/edits/ImageEditorVisibility.kt` - Editor-open bridge.
+  - **Purpose:** Tell cover pages that the full-screen editor covers Now Playing.
+  - **Responsibilities:** `StateFlow<Boolean>` opened in `onStart`, closed in `onDismiss`/`onDestroy`.
+  - **Inputs/Outputs:** Editor lifecycle to `CoverPagerFragment`.
+  - **Consumed by:** `CoverPagerFragment`, `ImageFragment`.
+  - **Notes:** A DialogFragment leaves the underlying player resumed, so this explicit signal is required to release the clip player.
+
+- `ui/screen/edits/ImageEditPrefills.kt` - Non-recap editor prefills.
+  - **Purpose:** Build starting drafts for the cover-edit shortcut.
+  - **Responsibilities:** `coverStory(song)`: Cover loop, Story format, cover-blur background, no title/artist/lines, full audio range.
+  - **Inputs:** `Song`.
+  - **Outputs:** `ImageEdit`.
+  - **Dependencies:** `core/model/edits`.
+  - **Consumed by:** `AbsPlayerFragment` (`action_share_instagram_story`).
+  - **Notes:** Keeps all lyrics available in the Lines panel without selecting any.
+
+- `ui/screen/profile/ProfileHeaderViewModel.kt` - Lightweight profile summary.
+  - **Purpose:** Feed the Settings card and drawer header without loading favorites/top lists.
+  - **Responsibilities:** `refresh()` loads profile, total listening time and current streak on IO; exposes `ProfileHeaderSummary`.
+  - **Inputs:** `UserProfileStore`, `PlayCountDao`, `PlayEventDao`.
+  - **Outputs:** `StateFlow<ProfileHeaderSummary>`.
+  - **Dependencies:** `ProfileStatistics.currentStreak`.
+  - **Consumed by:** `ProfileCardPreference`, `AbsSlidingMusicPanelActivity`.
+  - **Notes:** Refreshes only on Settings resume/drawer open; no polling.
+
+- `ui/screen/profile/ProfileCustomizeScreen.kt` - Compose profile customization.
+  - **Purpose:** Edit section order/visibility, header tint, history pause and statistics reset.
+  - **Responsibilities:** Drag handles/switches for the seven implemented sections with immediate preference writes, header-tint and pause switches with supporting text, clear-statistics row with confirmation dialog.
+  - **Inputs:** `ProfileCustomizeViewModel`, preference-backed initial state.
+  - **Outputs:** Preference writes, statistics-clear requests, toasts.
+  - **Dependencies:** `CollapsibleAppBarScaffold`, `ConfirmDialog`, `ProfileSectionState`, `AuroraDesign`.
+  - **Consumed by:** `ProfileCustomizeFragment`.
+  - **Notes:** Reserved-section handling is gone because all seven are implemented; drag reorder commits on release.
+
+- `ui/screen/profile/ProfileCustomizeViewModel.kt` - Customization side effects.
+  - **Purpose:** Run the destructive clear-statistics action off-main.
+  - **Responsibilities:** `ListeningStatisticsStore.clear()`, `SongPlayStatisticsCache.invalidate()`, success/failure messages, duplicate-request guard.
+  - **Inputs:** `ListeningStatisticsStore`.
+  - **Outputs:** Message events and cleared statistics.
+  - **Dependencies:** `SongPlayStatisticsCache`.
+  - **Consumed by:** `ProfileCustomizeScreen`.
+  - **Notes:** No state collection or polling.
+
+- `ui/screen/profile/ProfileCustomizeFragment.kt` - Customize destination host.
+  - **Purpose:** Host `ProfileCustomizeScreen` on `nav_profile_customize`.
+  - **Responsibilities:** ComposeView, shared-axis transition, insets/margins, back handling.
+  - **Inputs:** `ProfileCustomizeViewModel`, back dispatcher.
+  - **Outputs:** Customize Compose tree.
+  - **Dependencies:** `AbsMainActivityFragment`, `SsilencceTheme`.
+  - **Consumed by:** `res/navigation/graph_main.xml`.
+  - **Notes:** No menu actions.
+
+- `ui/screen/profile/ProfileNavigation.kt` - Profile navigation argument constants.
+  - **Purpose:** Share the `open_edit` graph argument name with Settings.
+  - **Responsibilities:** `ARG_PROFILE_OPEN_EDIT`.
+  - **Inputs/Outputs:** String constant.
+  - **Consumed by:** `ProfileFragment`, `PreferencesScreenFragment`, `graph_main.xml`.
+  - **Notes:** Defaults false when absent.
+
+- `ui/screen/profile/ProfileCommonUi.kt` - Shared profile surfaces.
+  - **Purpose:** Keep glass cards, section titles, muted colors and empty cards in one place.
+  - **Responsibilities:** `ProfileGlassCard`, `ProfileSectionTitle`, `ProfileEmptyCard`, `profileMutedColor`; run-12 fw12e adds `ProfileArtistImage(artist, revision, ...)` using the Coil `Artist` model pipeline (`ArtistMapper`/`ArtistImageKeyer`/`ArtistImageFetcher`: custom image, Deezer fallback, cover fallback), constraints-size resolver attached to the root node in every state (placeholder/loading/success) and request remembered on `(artist, revision, context, sizeResolver)`.
+  - **Inputs:** Content/composable lambdas and modifiers.
+  - **Outputs:** Shared Compose surfaces.
+  - **Dependencies:** `AuroraDesign`, Material3.
+  - **Consumed by:** `ProfileScreen`, `ProfileInsightsSections`, `ProfileFavoriteLyricCarousel`.
+  - **Related files:** `ProfileScreen.kt`, `ProfileInsightsSections.kt`.
+  - **Notes:** No state or data access.
+
+- `ui/screen/profile/ProfileFavoriteLyricCarousel.kt` - Rotating pinned lines.
+  - **Purpose:** Show and manage up to five favorite lyric lines.
+  - **Responsibilities:** 8 s rotation only while resumed/active and motion is allowed, manual tap advance, page dots, remove/manage actions, remove/reorder dialog.
+  - **Inputs:** `List<FavoriteLyricLine>`, remove/move callbacks, active flag.
+  - **Outputs:** Compose card/dialog and callbacks.
+  - **Dependencies:** lifecycle observer, system animator scale, `AuroraDesign`.
+  - **Consumed by:** `ProfileScreen`.
+  - **Related files:** `ProfileViewModel.kt`, `ProfileCommonUi.kt`.
+  - **Notes:** No timer runs while paused, covered by an overlay or with reduced motion.
+
+- `ui/screen/profile/ProfileInsightsSections.kt` - Profile insight blocks.
+  - **Purpose:** Year card, achievements grid, heatmap and discoveries list.
+  - **Responsibilities:** `ProfileYearInMusicCard`, `ProfileAchievementsSection` (earned/locked grid + progress), `ProfileWhenYouListenSection` (7×24 heatmap, peak, legend, empty state), `ProfileDiscoveriesSection` (run-12 fw12e: discovery rows resolve `ProfileDiscovery.artist` and render `ProfileArtistImage` with `artistImageRevision`), `ProfileSinceLabel`, localized date/time/weekday helpers.
+  - **Inputs:** `ProfileRecap`, `AchievementStatus`, `ProfileHeatmapCell`, `ProfileDiscovery`.
+  - **Outputs:** Compose blocks.
+  - **Dependencies:** `ProfileCommonUi`, `AuroraDesign`, `java.time`.
+  - **Consumed by:** `ProfileScreen`.
+
+- `ui/screen/profile/ProfileRecapHubScreen.kt` - Recap hub dialog.
+  - **Purpose:** Featured previous month/current year and browsable past periods.
+  - **Responsibilities:** Loads on open, summary cards with time/plays, empty state, paused-history note, localized labels, 56 dp glass close circle.
+  - **Inputs:** `ProfileRecapHubUiState`, load/select/dismiss callbacks.
+  - **Outputs:** Compose UI and selected `RecapPeriod`.
+  - **Dependencies:** `ProfileCommonUi`, `AuroraDesign`, Material3.
+  - **Consumed by:** `ProfileScreen`.
+  - **Notes:** Only periods with recorded plays are listed; the current year uses YTD until Dec 1.
+
+- `ui/screen/profile/ProfileRecapStory.kt` - Full-screen recap reader.
+  - **Purpose:** Read the 8 month/year pages and share any page.
+  - **Responsibilities:** Loads album covers through `loadRecapCoverBitmaps` and artist images through `loadRecapArtistBitmaps` (run-12 fw12e) for top-artist/discovery rows, builds hours/top songs/top artists/top albums/discoveries/peak/streak/achievements pages, one-page empty state, previous/next tap zones, progress bars, TalkBack summary and Share; hosts `AuroraFeedbackWindowHost` as the dialog-window overlay.
+  - **Inputs:** `ProfileRecapReaderState`, dismiss/share callbacks.
+  - **Outputs:** Compose UI and `RecapPageContent` for the editor prefill.
+  - **Dependencies:** `ProfileRecapPageSpec`/`drawProfileRecapPage`, `RecapCoverBitmaps`.
+  - **Consumed by:** `ProfileScreen`.
+  - **Notes:** No auto-advance; share opens the edit editor with `recapPageEdit`.
+
+- `ui/screen/profile/ProfileRecapEdits.kt` - Recap-to-editor prefill.
+  - **Purpose:** Single builder of the image-editor draft for one recap page.
+  - **Responsibilities:** `recapPageEdit(page)` → `ImageEdit(songId = -1, template = Recap, format = Story, recapPage = page, title/artist hidden)`.
+  - **Inputs:** `RecapPageContent`.
+  - **Outputs:** `ImageEdit`.
+  - **Dependencies:** `core.model.edits`, `core.model.profile`.
+  - **Consumed by:** `ProfileFragment` (Share on a story page).
+  - **Notes:** The only recap prefill builder; avoids re-rendering the story.
+
+- `ui/screen/profile/ProfileShareCardSheet.kt` - Profile card editor.
+  - **Purpose:** Preview, share and optionally save the 4:5 profile card.
+  - **Responsibilities:** Load avatar off-main (sampled 512 px), build spec from profile/stats/favorites/top artists, render 1080×1350 PNG, share chooser, gallery save on API 29+; run-12 fw12e loads the top artist and top-three rail circular images through `loadArtistImageBitmap` and anchors the bottom Share/Save row with `feedbackBottomChromeAnchor()`.
+  - **Inputs:** `UserProfile`, `ProfileStats`, `ProfileFavorites`, top artists.
+  - **Outputs:** Compose sheet, share intent, gallery image.
+  - **Dependencies:** `ShareCardRenderer`, `ShareCardStore`, `drawProfileShareCard`.
+  - **Consumed by:** `ProfileScreen` overflow.
+  - **Notes:** Missing avatar falls back to the monogram; failures toast.
+
+- `ui/screen/settings/backup/BackupOptionsDialogFragment.kt` - Manual-backup extra picker.
+  - **Purpose:** Choose optional backup content before creating the archive.
+  - **Responsibilities:** One checkbox per `BackupExtra` (Profile photo/UI customization/Lyrics translations on, Song videos off), Cancel/Create, FragmentResult of selected names, checked state survives recreation; loads `SongVideoStore.videoFiles` off the main thread (`produceState` + `Dispatchers.IO`) and shows `backup_song_videos_summary_sized` (`Formatter.formatShortFileSize` + clip count) when clips exist, falling back to the base summary; Song videos stays off.
+  - **Inputs:** `BackupExtra` catalog.
+  - **Outputs:** Selected extra set to `PreferencesScreenFragment`.
+  - **Dependencies:** Compose, `BackupExtras`, `SongVideoStore`, `Formatter`, `produceState`/`Dispatchers.IO`.
+  - **Consumed by:** `PreferencesScreenFragment`.
+  - **Notes:** No placeholder rows; the enum drives the UI.
+
+- `ui/screen/settings/ColorPickerSheetContent.kt` - Shared color picker.
+  - **Purpose:** Reusable HSV/preset picker extracted from the accent dialog.
+  - **Responsibilities:** HSV ring/field, hex field, preset swatches and confirm/cancel behavior.
+  - **Inputs:** Initial color, preset list, callbacks.
+  - **Outputs:** Chosen color.
+  - **Dependencies:** Compose.
+  - **Consumed by:** `AccentColorDialog`, `ThemeColorPickerDialog`, `UiCustomizerScreen`.
+  - **Notes:** Behavior is unchanged for the accent dialog.
+
+- `ui/screen/settings/customizer/UiCustomizerScreen.kt` - Customize UI screen.
+  - **Purpose:** Live preview plus grouped Aurora/theme/layout/preset controls.
+  - **Responsibilities:** Mini Now Playing preview, 2/3-stop color pickers (third-stop switch), intensity, motion, accent dialog, AMOLED, 0–32 dp radius, cover shape, 90–120% text scale, Export/Import/Reset with inline result message.
+  - **Inputs:** `UiThemePreset` values, callbacks, message.
+  - **Outputs:** Immediate preference writes and preset actions.
+  - **Dependencies:** `AuroraRibbon`, `ColorPickerSheetContent`, `AuroraDesign`, `UiThemePreset`.
+  - **Consumed by:** `UiCustomizerFragment`.
+  - **Notes:** Text scaling affects Compose Material typography only. The live preview's progress bar uses `MaterialTheme.colorScheme.primary`, so it reflects the saved accent (white for Aurora's monochrome default).
+
+- `ui/screen/settings/customizer/UiCustomizerFragment.kt` - Customizer host and SAF I/O.
+  - **Purpose:** Host the screen and own preset export/import.
+  - **Responsibilities:** Bind pref-backed values, write each control, SAF CreateDocument/OpenDocument, `UiThemePresetCodec` validation, atomic apply and reset, result messages.
+  - **Inputs:** Context/SAF results, `Preferences`.
+  - **Outputs:** Updated preferences and preset JSON.
+  - **Dependencies:** `UiCustomizerScreen`, `UiThemePresetCodec`, `Preferences`.
+  - **Consumed by:** `res/navigation/graph_settings.xml`, `PreferencesScreenFragment`.
+  - **Notes:** Import applies only a fully valid preset.
+
+- `ui/screen/settings/customizer/ThemeColorPickerDialog.kt` - Bottom-sheet stop picker.
+  - **Purpose:** Deliver a picked Aurora stop color through `FragmentResult`.
+  - **Responsibilities:** Host `ColorPickerSheetContent` in a bottom sheet and set the result key.
+  - **Inputs:** Initial color/presets.
+  - **Outputs:** Fragment result color.
+  - **Dependencies:** `ColorPickerSheetContent`.
+  - **Consumed by:** `UiCustomizerFragment`.
+  - **Notes:** The customizer listens for the result and updates the matching stop.
+
+- `ui/theme/UiCustomizationTheme.kt` - Typography and shape derivation.
+  - **Purpose:** Apply the customizer's text scale and corner radius to Material theming.
+  - **Responsibilities:** `scaledTypography` (all 15 roles, no-op at 1.0), `uiCustomizationShapes` (relative steps around the chosen radius).
+  - **Inputs:** Base `Typography`/radius.
+  - **Outputs:** Derived `Typography`/`Shapes`.
+  - **Dependencies:** Compose Material3.
+  - **Consumed by:** `ui/theme/Theme.kt`.
+  - **Notes:** Hard-coded `sp` values and legacy View text are intentionally not scaled.
+
+- `ui/theme/CoverShapeStyling.kt` - Cover shape for Material views.
+  - **Purpose:** Apply Square/Rounded/Circle to the Now Playing cover and mini-player thumbnail.
+  - **Responsibilities:** `Shapeable.applyCoverShape`; Rounded uses the existing per-screen radius, Circle uses `RelativeCornerSize(0.5f)`.
+  - **Inputs:** `CoverShape`, rounded radius dp, host `View`.
+  - **Outputs:** Updated shape appearance model.
+  - **Dependencies:** Material shape.
+  - **Consumed by:** `ImageFragment`, `MiniPlayerFragment`.
+  - **Notes:** `0.5f` is a fraction of the smaller dimension; the earlier `50f` was a lint/runtime bug fixed by `fixer-ui-range8`.
+
+- `util/backup/BackupExtras.kt` - Optional manual-backup extras.
+  - **Purpose:** Closed, extensible list of optional content for manual backups.
+  - **Responsibilities:** `ProfilePhoto`, `UiCustomization`, `LyricsTranslations` (default on), `SongVideos` (default off), title/summary resources.
+  - **Inputs/Outputs:** Enum entries consumed by the dialog and `BackupHelper`.
+  - **Dependencies:** `R.string`.
+  - **Consumed by:** `BackupOptionsDialogFragment`, `BackupHelper`, scheduled backup defaults.
+  - **Notes:** The backup dialog renders whatever entries exist, so new media can be added without placeholder UI.
+
+#### Resources
+
+- `res/layout/preference_profile_card.xml` - Settings-root Compose host.
+  - **Purpose:** Provide the full-width `ComposeView` row for `ProfileCardPreference`.
+  - **Inputs/Outputs:** Preference inflation to a Compose card.
+  - **Consumed by:** `res/xml/preferences.xml`.
+  - **Related files:** `ProfileCardPreference.kt`.
+
+- `res/drawable/ic_song_video_24dp.xml` - Song-video menu glyph.
+- `res/drawable/ic_remove_24dp.xml` - Remove-video/remove action glyph.
+  - **Purpose:** Mark the Set/Remove video actions and the small remove affordance.
+  - **Dependencies:** Vector drawable.
+  - **Consumed by:** `menu_item_song.xml`, `menu_now_playing.xml`, player overflow rows, `SongVideoActions`.
+
+#### Updated existing entries (final responsibilities)
+
+- `app/build.gradle.kts`, `gradle/libs.versions.toml`, `public.properties`, `AndroidManifest.xml`, `res/xml/provider_paths.xml`, `res/menu/menu_now_playing.xml`, `res/menu/menu_item_song.xml`, `res/menu/menu_item_playlist_song.xml`, `res/navigation/graph_main.xml`, `res/navigation/graph_settings.xml`, `res/xml/preferences.xml`, `res/xml/preferences_screen_appearance.xml`, `res/xml/preferences_screen_lyrics.xml`, `res/values/integers.xml`, `res/values/strings.xml` - run-8 packaging and wiring: `FACEBOOK_APP_ID` per-flavor field, Instagram `<queries>` (image/video), `SongVideoPickerActivity`, `media3-transformer`/`effect`, ML Kit only in github/playstore, `share/` and `instagram_story/` provider paths, profile-customize/UI-customizer destinations, Song videos/Customize UI/tap-reaction preference rows, profile card first preference, song-video/edit/Instagram menu items, and the new strings (English values file only).
+- `util/Preferences.kt` - adds UI customizer keys/`uiThemePreset`/`saveUiThemePreset`/`resetUiTheme`, profile sections/header tint/pause history, song-video global/pause switches, lyrics tap reaction, translation target/Wi-Fi-only, and the Instagram one-time notice; all defaults preserve the previous behavior.
+- `util/BackupHelper.kt` - `createBackupFile` takes the selected `BackupExtra` set (default all) and writes the optional avatar, `customization/ui_theme.json`, `lyrics_translations/*` and optional `songVideos/*`; `ZipItem.media` enforces the 20 MiB per-file guard for other media and `ZipItem.songVideo` uses `SongVideoStore.MAX_BYTES` (50 MiB), reports skips and writes STORED clips; restore applies separate song-video / non-video limits and free-space checks; restore dispatches `Profile`/`ProfilePhoto`/`UiCustomization`/`LyricsTranslations`/`SongVideos` independently, validates each, and returns a `RestoreBackupResult` requesting recreation for settings/UI customization; the profile entry keeps the full favorite-lyric list.
+- `util/backup/BackupArchivePolicy.kt`, `util/RestoreSummary.kt`, `util/backup/ScheduledBackupWorker.kt` - exact `profile/user_profile.json`→Profile, `profile/avatar.jpg`→ProfilePhoto, `customization/ui_theme.json`→UiCustomization, `lyrics_translations/`→LyricsTranslations and `songVideos/`→SongVideos classifications; scheduled backups keep default extras and log skipped oversized media.
+- `data/local/repository/SmartRepository.kt`, `core/sort/SongPlayStatisticsCache.kt`, `data/local/room/PlayEventDao.kt`, `data/local/profile/UserProfileStore.kt` - pause-history gates the play-count/event/history/skip writers; statistics cache gains `invalidate()`; `PlayEventDao` adds year/month/heatmap/discovery/first-play queries; `UserProfileStore` owns the five-line favorite list in `profile/favorite_lyrics.json` while mirroring the first into Room and restoring the full list from backup.
+- `data/local/lyrics/lrc/LrcTools.kt`, `ui/screen/lyrics/LyricsSyncEditor.kt`, `ui/screen/lyrics/LyricsEditorScreen.kt` - LRC `[offset:]` parse/serialize and sorted stamped output; Tap with reaction compensation, Undo, Back 5 s, 0.5/0.75/1x transient speed, global offset live preview, shift-line-and-following menu, auto-scroll and embedded/LRC export; editor applies/restores the transient sync speed, handles edit/sync source modes and reports disabled manual sync for TTML.
+- `ui/screen/lyrics/LyricsViewModel.kt`, `ui/screen/lyrics/LyricsUiState.kt`, `ui/screen/lyrics/InlineLyrics.kt`, `ui/screen/lyrics/InlineLyricsContent.kt`, `ui/component/compose/lyrics/LyricsView.kt`, `ui/component/compose/lyrics/LyricsSelectionSheet.kt`, `ui/screen/lyrics/InlineLyricsFullscreen.kt` - translation document/language/busy/model-download state and auto/manual orchestration; `SelectableLyricLine.startMs`/`lineStartsOrNull`; card action and selected-line capture; manual/automatic translations forwarded under lines with manual-first precedence and embedded fallback; karaoke stays on the original; translation editor/model-dialog host.
+- `ui/component/base/AbsPlayerFragment.kt`, `ui/screen/player/PlayerViewModel.kt`, `ui/screen/player/cover/CoverPagerFragment.kt`, `ui/screen/player/cover/page/ImageFragment.kt`, `ui/screen/player/aurora/AuroraPlayerFragment.kt`, `ui/screen/player/aurora/AuroraPlayerScreen.kt`, `ui/screen/other/MiniPlayerFragment.kt` - song-video set/remove entries and no-video hiding; clip visibility requires expanded panel, resumed page, interactive screen, no lyrics/edit overlay; store revision only rebinds while host visible; transient non-persisted sync speed; Create edit/Instagram cover-edit entries; cover-shape application and refresh; Aurora/legacy menus updated.
+- `ui/component/base/AbsSlidingMusicPanelActivity.kt`, `ui/component/compose/aurora/AuroraNavigation.kt`, `AuroraHomeActions.kt`, `AuroraMoreMenu.kt`, `AuroraRibbon.kt`, `ui/theme/AuroraDesign.kt`, `ui/theme/Theme.kt`, `ui/component/compose/TitledSurface.kt`, `ui/screen/settings/AccentColorDialog.kt` - activity-scoped profile summary and 52 dp drawer header; UI customizer corner radius/AMOLED tokens on navigation, cards, home actions and More; ribbon stops/intensity/AMOLED; typography/shapes/AMOLED scheme observation; shared color picker delegation.
+- `ui/screen/profile/ProfileModels.kt`, `ProfileViewModel.kt`, `ProfileFragment.kt`, `ProfileScreen.kt`, `ProfileStatistics.kt` - header summary/section order/header tint, seven-section rendering, floating Back/Edit/More glass header, Customize profile / Share profile card overflow, rotating lyric/achievements/heatmap/discoveries/recap card, profile share card and recap story callbacks; `ListeningInsightsStore` in the loader; recap hub/story state and on-demand IO; first-play dates and favorite-line remove/move.
+- `ui/screen/settings/PreferencesScreenFragment.kt`, `ui/screen/settings/backup/BackupOptionsDialogFragment.kt`, `ui/screen/settings/customizer/*`, `res/xml/preferences*` - profile card refresh/navigation with `open_edit`, backup extra picker/result/skipped-media warning, Appearance row to `nav_ui_customizer`, Customize UI controls and preset I/O, tap-reaction setting, Song videos switches.
+- `ui/adapters/song/SongAdapter.kt`, `ui/component/menu/MenuItemClickExt.kt`, `core/model/menu/MenuCustomizationGroup.kt`, `res/menu/*` - hide Remove video without a clip and route the new song/player actions; both new actions are catalogued for menu customization.
+- `res/drawable/*`, `res/layout/*`, `res/navigation/*`, `res/values/*`, `res/xml/*` - new video/remove glyphs, `preference_profile_card`, profile-customize/UI-customizer destinations, song-video/edit/Instagram menu rows, Customize UI/Song videos/tap-reaction/backup strings and preference entries; only `values/strings.xml` was edited.
+
+#### Verification
+
+- Documentation/source reconciliation only. No build, lint, emulator, device, screenshot or APK run was performed by this docs worker; the parent owns the build matrix and QA. The integrated tree was reported compile-green before docs-sync. Runtime behavior of the profile hub/insights/recap, song-video lifecycle, tapsync/offset, translation model download/display, image/video/GIF export, Instagram direct/manual share, UI customizer live application and the 16-type/4-extra backup flow remains for QA on a real build.
+
+### 2026-12 run9 additions and integration updates
+
+Applied the final deltas of the 13 run-9 briefs (`home-profile-bar`, `queue-browse`,
+`lyrics-select`, `translate-whole`, `edit-quality`, `folders-playall`, `accent-aurora`,
+`ux-ime-nav`, `icon-semantics`, `ui-kit`, `ui-dialogs-library`, `ui-dialogs-settings`,
+`ux-feedback`) plus the integrated children/mergers (`ux-ime9a`, `ux-ime9b`,
+`merger-lyrics9`, `merger-uikit9`, `merger-ux9`, `merger-library9`, `merger-settings9`,
+`merger-feedback9`). Room stays v11: none of these files adds a schema bump or migration. New
+decisions: ADR-082 (queue manual order and shown queue without switching), ADR-083 (shared
+modal/sheet standard and IME/bottom-padding helpers) and ADR-084 (feedback/state primitives).
+The `edits-video` note in the run-8 section still applies: ADR-080 owns the export pipeline.
+Run 9 fix wave 2 (2026-12-09 POCO feedback) additionally applies the `queue-switch-fw2`,
+`queue-drag-fw2`, `ime-sync-fw2`, `empty-icon-fw2` and `playlist-handle-fw2` deltas to the entries
+above; `empty-icon-fw2` only fixed the View empty-state glyph placement and required no entry
+change. The integrated `fixer-review-fw2` corrections refine the queue-switch and playlist-handle
+wording (shuffle-prefix policy, saved order vs live view, the real 36 dp column, the motion
+details and the KDoc-only PlayerViewModel touch).
+
+#### Queue order and shown queue
+
+- `data/local/repository/NamedQueueOrderStore.kt` - Persisted manual saved-queue order.
+  - **Purpose:** Persist the user's manual saved-queue order outside Room.
+  - **Responsibilities:** One JSON list of queue ids in the default preferences, a `StateFlow` of that order, append/appendAll/remove/retainAll/replace, and `NamedQueueOrderPolicy.applyOrder()` to overlay the order on `NamedQueueSummary` lists (unknown ids ignored, missing queues appended in DAO order).
+  - **Inputs:** Queue ids from `NamedQueueRepository`, drag commits and backup restore.
+  - **Outputs:** Ordered ids and ordered summaries.
+  - **Dependencies:** `SharedPreferences`, kotlinx.serialization, `NamedQueueSummary`.
+  - **Consumed by:** `NamedQueueRepository`, `PlayerViewModel`, `BackupHelper`.
+  - **Related files:** `NamedQueueRepository.kt`, `NamedQueueDao.kt`, `BackupEntryModels.kt`, ADR-082.
+  - **Notes:** No Room schema change; the document is decoded on demand and a preferences restore is reflected through the registered listener.
+
+- `data/model/NamedQueueBrowserEntry.kt` - One resolvable row of a saved queue shown without switching playback.
+  - **Purpose:** Pair the `Song` with its original `queueIndex` so a later switch starts at the tapped saved-queue position; `NamedQueueBrowser` also carries `resumeIndex` and `shuffleEnabled`.
+  - **Responsibilities:** Carry the resolved `Song`, original index, resume row and saved shuffle flag even when earlier media ids no longer resolve.
+  - **Inputs:** `Song` and saved queue index.
+  - **Outputs:** Plain `NamedQueueBrowserEntry`/`NamedQueueBrowser` data consumed by the shown saved queue.
+  - **Dependencies:** `Song`.
+  - **Consumed by:** `PlayerViewModel.loadNamedQueueBrowser`, `QueueScreen.kt`.
+  - **Related files:** `QueueScreen.kt`, `PlayerViewModel.kt`, `NamedQueueRepository.kt`.
+  - **Notes:** Not persisted.
+
+- Updated `data/local/repository/NamedQueueRepository.kt`: constructor takes `NamedQueueOrderStore`; `summariesFlow()` combines DAO summaries with the manual order; `orderedQueueIds()` prunes the document; `reorder(orderedIds)` commits one drag result; `create`/`createOrReplaceByName` append the new id and remove an evicted id; `rename` removes a replaced target; `delete`/`deleteOthers` prune ids; `restore(snapshot)` re-inserts an Undo snapshot as a saved queue and never re-activates it; `moveItem`, `removeItem`, `insertItem` and `clearItems` rewrite the stored item order in one Room transaction, keep the stored resume item by media id, update `updatedAt`, and never change the active playback queue. LRU eviction and naming rules are unchanged.
+- Updated `playback/NamedQueueChainPolicy.kt`: `orderedIds` is the persisted manual order (new queues append in creation order), not `createdAt ASC, id`.
+- Updated `data/local/room/NamedQueueDao.kt`: `summariesFlow()`/`summaries()` keep `created_at ASC, id ASC` as the deterministic base and fallback; the repository applies the manual order on top. No query/schema change.
+- Updated `ui/screen/queue/QueuesFragment.kt`: every saved-queue row opens `nav_queue` with `queueId` (the active queue opens normally, any other queue is shown in the same screen); the list uses `rememberReorderableLazyListState` + `ReorderableItem` with a 48 dp leading drag handle, mirrors swaps locally, commits once on drop through `reorderNamedQueues`, and keeps the reorderable fallback; the old active/browse branch and `switchToNamedQueueWithResult` row flow are gone.
+- Updated `ui/screen/queue/QueueScreen.kt`: the in-player queues manager dialog gets the same 48 dp drag handle, local mirror and one-commit-on-drop reorder; the queue title dropdown selects the shown queue in place with a playing indicator, a "Not playing"/count/duration header and a Resume selected queue action; shown-queue search, single-row drag, swipe/Undo, row removal and header actions use the repository item operations while multi-select block drag stays active-only; the cover wrapper no longer clips the Play again badge and `ScheduledRepeatBadge` is aligned to the cover's top-end and offset outward in Aurora and classic rows. The Aurora list bottom padding is `bottomPadding - 8 dp` (+ locate-pill lift), and `queueEdgeBottomInset` follows that content edge. The residual fix-wave 2 pass makes the drag preview revision-safe for duplicate rows, scopes it to the shown queue, gates row taps and index-based row actions until the published order catches up and checks the auto-locate guard epoch before clearing it.
+- Updated `ui/screen/queue/QueueFragment.kt`: reads the optional `queueId` argument and passes it to `QueueScreen(initialQueueId = …)`; a shown saved queue no longer auto-dismisses when the active queue is empty, and the dialog keeps its `SOFT_INPUT_ADJUST_RESIZE` window for queue search.
+- Updated `ui/component/compose/playagain/ScheduledRepeatIndicators.kt`: `ScheduledRepeatBadge` is a 30 dp ring with a 3 dp white stroke on an 82 % black fill, 11–12 sp tabular digits (`9+` above nine), centred on the cover's top-right corner by the caller; `ScheduledRepeatChip` adds `onLongClick` for the exact-count modal while tap keeps the remove-one/all menu; `ScheduledRepeatBadgeSize` is the shared diameter used for outward-centre offsets.
+- Updated `ui/screen/player/PlayerViewModel.kt`: exposes `allPlayAgainCountsFlow`, `loadNamedQueueSongs(queueId)` (also backing the queue screen) and `playNamedQueueSong(queueId, queueIndex)`, plus `moveNamedQueueItem`, `removeNamedQueueItem`, `insertNamedQueueItem` and `clearNamedQueueItems` as `IO`-dispatched suspend calls for the in-place saved-queue view; `switchToNamedQueueInternal` accepts a start-index/position override and can suppress the success toast for a row tap; `reorderNamedQueues` persists the manager order. Non-active named-queue deletion captures the snapshot before deleting and offers Undo through the shared host. The queue-switch fix touches this file only through a KDoc clarification on `playNamedQueueSong` (the stored `queueIndex` and the saved-order rebuild); no executable code changed there.
+- Updated `util/BackupHelper.kt` and `util/backup/BackupEntryModels.kt`: named-queue backup items include optional `orderIndex` from `NamedQueueOrderStore`; restore appends restored ids in `orderIndex` order, and older backups without the field restore in archive order.
+- Updated `MainModule.kt`: registers `NamedQueueOrderStore` and passes it to `NamedQueueRepository`.
+- Updated `res/navigation/graph_main.xml`: `nav_queue_browse` is removed; the `nav_queue` destination declares the nullable `queueId` argument.
+
+#### Lyrics selection, whole-song translation and share-card covers
+
+- `ui/component/compose/lyrics/LyricsSelectionSheet.kt` and `LyricsSelectionDecoration.kt` - see the entries above; they replace `AbRepeatLineSheet.kt` and `LyricsSelectionBar.kt`, which were deleted.
+- Updated `ui/component/compose/lyrics/LyricsView.kt`, `ui/screen/lyrics/InlineLyrics.kt`, `InlineLyricsContent.kt`, `InlineLyricsFullscreen.kt`: long-press enters/extends selection and opens the sheet, tap toggles while selection mode is active, the sheet's action callbacks replace the old bar/line sheet, and the repeat page drives `Repeat selected lines`/Set A/Set B/Clear through the existing A-B engine. The Sync action opens the editor with `startInSync = true`.
+- Updated `ui/screen/lyrics/LyricsEditorScreen.kt`/`LyricsEditorFragment.kt`: optional `startInSync` navigation argument (default false) opens the existing editor directly in Sync mode; every previous entry point keeps opening Edit mode. The lyrics search/selector/notice dialogs use the shared `AuroraModal`/`ChoiceModal`/`ConfirmModal` containers (ui-kit), and the manual search result keeps line-aligned output.
+- Updated `ui/screen/lyrics/card/LyricCardSheet.kt`: full-quality artwork through `ShareCardCovers` for PNG exports while the preview keeps 512 px (edit-quality).
+- `src/mlkit/java/com/ssilencce/data/local/translation/WholeSongLyricsTranslator.kt` - Whole-song batching for the ML Kit engine.
+  - **Purpose:** Translate a song's lyrics with as few engine requests as possible and map every result back to its original line.
+  - **Responsibilities:** Keep blank lines unchanged; frame each non-blank line of a chunk with a start/end opaque numeric id pair (`[[1]] ` ... ` [[41]] `, end ids above the start range) and a sentence terminator when needed; split on line boundaries under a 4000-character budget including both ids and terminator overhead; map each line only to the text bounded by its own pair, anchoring an adjacent pair by the text before it when ML Kit moved the leading id after the translated line; treat text on both sides, a missing/duplicated/out-of-range/empty id, a before-side line whose predecessor is unresolved and an adjacent identical translation for different source lines as ambiguity, never order or neighbour copies; re-request the affected originals plus two lines on each side with a rotated frame, then use plain per-line translation only for the still-ambiguous remainder; log counts only and return exactly one string per input line.
+  - **Inputs:** Original lyric lines and a suspend whole-text translation function.
+  - **Outputs:** Translation list positionally aligned with the input; engine request count.
+  - **Dependencies:** `android.util.Log`, `BuildConfig` (debug logging only).
+  - **Consumed by:** `MlKitLyricsTranslationEngine`.
+  - **Related files:** `src/mlkit/.../MlKitLyricsTranslationEngine.kt`, `data/local/translation/LyricsTranslationEngine.kt`.
+  - **Notes:** `src/mlkit` only; fdroid (`src/nomlkit`) has no batching and still returns the input unchanged. ADR-081 remains the flavor boundary.
+- Updated `data/local/translation/LyricsTranslationEngine.kt`: `isAvailable`, language identification, model presence/download, whole-song translation returning exactly one result per input line (blank lines unchanged), approximate size and `TranslationModelResult` (Ready/WifiRequired/Failed).
+- Updated `src/mlkit/.../MlKitLyricsTranslationEngine.kt`: language identification, `TranslateRemoteModel` presence, Wi-Fi-aware model download, whole-song paired opaque-id translation through `WholeSongLyricsTranslator` with adjacent-pair anchoring, plain per-line translation only for the still-ambiguous remainder after bounded repair, and a debug log of the whole-song attempt plus the total request count, translator cleanup and the unmetered-network check.
+
+#### Edits export quality
+
+- Updated `data/local/edits/ImageEditStore.kt`: 512 px `saveCover` preview/thumbnail plus full-quality `saveFullCover` (<=2048 px JPEG 95), per-draft asset merge and auto-attach of an existing full-quality copy for drafts whose source is gone.
+- Updated `ui/screen/edits/ImageEditorViewModel.kt`: `ShareCardCovers.loadExport` for PNG/MP4/GIF/Story renders, draft full-cover prefetch while the editor is open, and the stored full-cover fallback. The preview keeps 512 px; exports use the native/bounded 2048 px cover; no polling.
+- `ui/component/compose/sharecard/ShareCardCovers.kt` - see the entry above (native/bounded export cover loader, no upscaling, no 2048 -> 512 intermediate pass).
+- Updated `core/model/edits/ImageEdit.kt`: backward-compatible optional `fullCoverImage` JSON name referencing `<sanitized edit id>_cover_full.jpg`; legacy drafts keep the 512 px fallback.
+
+#### Folder play-all and shared shuffle chooser
+
+- `ui/component/compose/shuffle/ShuffleModeChooser.kt` - Shared shuffle chooser composables.
+  - **Purpose:** One direct-mode and special-mode presentation for Now Playing and the library play-all headers.
+  - **Responsibilities:** `ShuffleDirectMode` (Off/Shuffle/Randomize with title, summary and icon), `ShuffleModeDialogContent` (centred 18 dp Aurora modal content, scrim, radio rows, divider and More row) and `SpecialShuffleModeRows` (hint + scrollable special-mode rows with shared icons, titles, descriptions, optional loading spinner, disabled alpha and selected check).
+  - **Inputs:** selected direct/special mode, availability/busy/enabled flags, hint resource and callbacks.
+  - **Outputs:** Composable dialog/sheet content; no persistence.
+  - **Dependencies:** Compose Material3, `AuroraDesign`/`AuroraModalContent`, `Preferences.isAuroraAppearance`, `SpecialShuffleMode`, shuffle strings.
+  - **Consumed by:** `ui/screen/player/ShuffleModeDialog.kt`, `ui/screen/other/ShuffleModeBottomSheet.kt`, `ui/component/compose/library/PlayAllModePicker.kt`.
+  - **Related files:** `ShuffleModeDialog.kt`, `ShuffleModeBottomSheet.kt`, `PlayAllModePicker.kt`.
+  - **Notes:** `ic_play_in_order_24dp` marks Off and `ic_more_modes_24dp` marks More shuffle modes (icon-semantics); no selected special mode is passed by Now Playing.
+- `ui/component/compose/library/PlayAllModePicker.kt` - Library play-all mode chooser overlay.
+  - **Purpose:** Pick a direct or special play order for one library source.
+  - **Responsibilities:** Wrap `ShuffleModeDialogContent` in the shared centered modal for step 1 (the fake Dialog sheet and its private window helper remain only for this step) and `SpecialShuffleModeRows` in the shared `AuroraSheet` (Material 3 modal bottom sheet with the "More shuffle modes" title) for step 2; filter composer-dependent modes by SDK; mark the selected special mode.
+  - **Inputs:** current `PlayAllMode`, song count, callbacks.
+  - **Outputs:** Composable overlays; the owner persists the selected mode.
+  - **Dependencies:** Compose, `AuroraModal`/`AuroraSheet` surfaces, `ShuffleModeChooser`.
+  - **Consumed by:** `LibraryPlayAllHeader.kt`.
+  - **Related files:** `LibraryPlayAllHeader.kt`, `ShuffleModeChooser.kt`.
+- `ui/theme/AuroraPlayAllHeaderFade.kt` - Progressive fade/blur for a library play-all row scrolling under the fixed Aurora header.
+  - **Purpose:** Keep the H3 row readable without colliding with the fixed header.
+  - **Responsibilities:** Find the tagged play-all row at adapter position 0, derive 0..1 progress from the list scroll offset with the `AuroraHeaderScroll` threshold/blur formula, apply alpha and API 31+ `RenderEffect` blur, snap under reduced motion and reset on uninstall.
+  - **Inputs:** RecyclerView and a target provider.
+  - **Outputs:** View alpha/RenderEffect updates only while Aurora and attached.
+  - **Dependencies:** RecyclerView, Preferences, `isAuroraReducedMotion`, `R.id.play_all_header_view`.
+  - **Consumed by:** `AbsRecyclerViewFragment`.
+  - **Related files:** `AuroraHeaderScroll.kt`, `AbsRecyclerViewFragment.kt`.
+- Updated `core/model/library/PlayAllMode.kt`: sealed `Off`, `Shuffle`, `Randomize`, `Special(SpecialShuffleMode)` with `specialMode`, `directShuffleState`, `fromValue` (`special:<Mode>` plus legacy `off`/`shuffle`/`randomize`) and `fromShuffleState`; `PlayAllScreenType` keys unchanged. The header no longer cycles; it opens the shared chooser and saves the chosen direct or special mode per screen type.
+- Updated `ui/component/compose/library/LibraryPlayAllHeader.kt`: gains `onModeSelected` and `showSourceName` (Folders hides the duplicate source name); the mode circle opens the direct modal then the special sheet; icon/description follow the selected direct or special mode.
+- Updated `ui/adapters/PlayAllHeaderAdapter.kt`: tags its ComposeView with `R.id.play_all_header_view` for the fade controller.
+- Updated `ui/component/base/AbsRecyclerViewFragment.kt`: installs `AuroraPlayAllHeaderFade` for list headers (`fadesPlayAllHeader`, defaulting to `supportsPlayAllHeader`) and removes it on `onDestroyView`; bottom padding comes from `FloatingChromePadding` and re-applies on navigation-height changes; the search pill is IME-aware and Back clears search before leaving.
+- Updated `ui/theme/AuroraHeaderScroll.kt`: reads `R.id.aurora_keep_title_visible` to keep a screen title readable while scrolling (Folders and folder detail use it) and exposes `isAuroraReducedMotion` internally. The legacy header bridge clears inherited action/menu padding before sizing so every icon-only action (including the AppCompat overflow's asymmetric 6/10 dp padding) is centred in the painted circle in plain and floating states.
+- Updated `ui/screen/player/ShuffleModeDialog.kt`: Now Playing delegates its card to `ShuffleModeDialogContent`; the centered floating look and behavior are unchanged.
+- Updated `ui/screen/other/ShuffleModeBottomSheet.kt`: Now Playing delegates its rows to `SpecialShuffleModeRows`; the sheet surface, hint, busy/disabled behavior and callbacks are unchanged.
+- Updated `ui/screen/player/PlayerViewModel.kt`: adds `orderSongsForPlayAll(songs, mode)`, which runs `ShuffleManager.applySmartShuffle` off the main thread for one source.
+- Updated `ui/screen/library/PlayAllPlayback.kt`: a special `PlayAllMode` orders the source songs, opens the queue with shuffle off and confirms the accepted queue; direct modes keep the existing path.
+- Updated `ui/screen/library/folders/FoldersListFragment.kt`, `FolderDetailFragment.kt`, `FolderBreadcrumbBar.kt`: the toolbar title is the current folder name (root folder name or "Folders"), kept readable through `aurora_keep_title_visible`; only ancestor breadcrumbs are shown; the play-all row shows "Includes subfolders" without the duplicate source name in Aurora; `currentIsLast` (default true) lets Folders render ancestors as links; the play-all row is tagged for the fade controller and uses the shared mode chooser.
+- Updated album/artist/genre/year/playlist/folder detail and songs/albums list fragments: the removed `cyclePlayAllMode()` is replaced by `onModeSelected` persistence and refresh.
+
+#### Accent, icons and profile header
+
+- `ui/theme/AuroraAccent.kt` - Aurora interactive accent palette.
+  - **Purpose:** Resolve the saved Custom accent into accessible Material accent roles without tinting Aurora's surfaces.
+  - **Responsibilities:** Build a dark `SchemeContent` palette from the ARGB accent; expose `primary`/`onPrimary` and `secondaryContainer`/`onSecondaryContainer`; enforce a WCAG-AA on-colour and 3:1 visibility over `#010101`; cache the last resolved accent; build `auroraAccentColorScheme` by copying only those roles over `AuroraDesign.colors`.
+  - **Inputs:** ARGB accent preference (`0` = monochrome default).
+  - **Outputs:** `AuroraAccentPalette` and an Aurora `ColorScheme` variant.
+  - **Dependencies:** Kyant m3color HCT/SchemeContent, Compose Color, AndroidX ColorUtils, `AuroraDesign`.
+  - **Consumed by:** `SsilencceTheme` (Compose), `AuroraLegacyStyling` and `MiniPlayerFragment` (Views).
+  - **Related files:** `ui/theme/Theme.kt`, `ui/theme/AuroraDesign.kt`, `ui/theme/AuroraLegacyStyling.kt`, `util/Preferences.kt`.
+  - **Notes:** Accent `0` bypasses the palette entirely and returns `AuroraDesign.colors`, preserving the old monochrome output. No Room/preference-schema change.
+- Updated `ui/screen/profile/ProfileFloatingHeader.kt` (`ProfileScreen.kt` above): Home-style 56 dp Back/Edit/More glass row, 8 dp gaps, 2 dp elevation, 4 dp side and 1 dp vertical insets inside the safe area; the shared overflow holds Customize profile / Share profile card for both Aurora and the non-Aurora app bar.
+- Updated accent consumers: `ui/theme/Theme.kt` (Aurora scheme roles), `ui/theme/AuroraLegacyStyling.kt` (`applyAuroraAccentTint` for switches, checkables, chips, seek/progress, sliders and lazily attached preference rows), `ui/component/compose/aurora/AuroraNavigation.kt` (selected indicator/icon), `ui/component/compose/lyrics/LyricsView.kt` (current line), `ui/screen/player/aurora/AuroraPlayerScreen.kt` (seek thumb/active track/squiggly/active repeat-shuffle), `ui/screen/other/MiniPlayerFragment.kt` (progress + preference listener), `ui/screen/profile/ProfileInsightsSections.kt` (achievement progress), `ui/screen/player/screencast/ScreencastNowPlayingScreen.kt` (progress), `ui/screen/queue/QueueScreen.kt` (lock checked tint), `ui/screen/lockscreen/LockScreenPlayerScreen.kt` (seek/repeat/shuffle), `ui/dialogs/MultiCheckDialog.kt` (dialog hierarchy styling), `ui/screen/settings/AccentColorDialog.kt` (monochrome Default swatch), `ui/screen/settings/PreferencesScreenFragment.kt` (accent stays enabled under Aurora) and `ui/screen/settings/customizer/UiCustomizerScreen.kt` (preview progress).
+- `res/drawable/ic_{play_in_order,pure_random,smart_mix,more_modes,album_artist,play_again,seek_time,decoder,aspect_ratio}_24dp.xml`, `res/drawable/icon_album_artist.xml` - icon-semantics R2 additions. Off uses the three-line play-in-order glyph; Pure random scattered dots; Smart mix a brain; More shuffle modes two sliders; album artists an artist + disc; Play again a repeat loop + play triangle; Seek to a clock; Decoder/codec a chip; Format an aspect-ratio frame. `ic_shuffle_24dp` (old list-with-arrows) and `ic_more_horiz_24dp` remain in `res/drawable/` but are no longer referenced; overflow menus use `ic_more_vert_24dp` everywhere. The same pass split web search/language, recently added/history, album artists/artists, decoder/EQ/tempo, Instagram share/palette, import/download, export/save and settings-access glyphs. No string, preference, Room or version change.
+- Updated `core/model/CategoryInfo.kt`, `core/model/navigation/NavigationCustomization.kt`, `core/model/shuffle/SpecialShuffleMode.kt`, player/queue/lock-screen/notification/widget/Auto shuffle mappings and `res/menu/*`/`res/xml/preferences_screen_*.xml` for the one-icon-one-meaning pass.
+
+#### Shared modal/sheet pair, spacing and search Back
+
+- `ui/component/base/FloatingChromePadding.kt` - One bottom-padding rule for content behind the floating shell chrome.
+  - **Purpose:** Replace per-screen constants with the live mini player + bottom search + navigation/More + navigation bar + 16 dp.
+  - **Responsibilities:** `contentBottomPadding()` with optional IME inset/clearance (`max(chrome, IME + field clearance + 16 dp)`), `applyToContent()` (RecyclerView, forces `clipToPadding = false`), `applyToModal()` (navigation bar + 16 dp only), `EXTRA_SPACE_DP = 16`, `LEGACY_SEARCH_ACCESSORY_DP = 56`, `findSlidingMusicPanelActivity()`.
+  - **Inputs:** Resources, navigation height with insets, animated mini-player margin, search accessory height/carried flag, extra bottom padding, IME inset/clearance.
+  - **Outputs:** Padding values or applied RecyclerView padding.
+  - **Dependencies:** RecyclerView, `AbsSlidingMusicPanelActivity`, `dp`.
+  - **Consumed by:** `AbsRecyclerViewFragment`, `QuickSearchHost`, `HomeFragment`, `SearchFragment`, `PlayInfoFragment`, `PreferenceScreenFragment`, the Compose helper and modal-sheet bridges.
+  - **Related files:** `ui/component/compose/FloatingChrome.kt`, `AbsSlidingMusicPanelActivity.kt`.
+  - **Notes:** Legacy quick search is 56 dp and is never carried by the mini-player margin.
+- `ui/component/compose/FloatingChrome.kt` - Compose access to the shared floating-chrome spacing and frame-synchronised search-pill offset.
+  - **Purpose:** Give Compose screens and modal content the same live bottom rule as View lists, plus the frame-synchronised keyboard offset for a pinned search pill.
+  - **Responsibilities:** `floatingChromeBottomPadding()` (reads the synchronous navigation height, `floatingChromeMargin` and `bottomSearchAccessoryHeight`), `modalBottomPadding()` for sheets/dialogs and `Modifier.searchPillChromeOffset()` (lifts a pinned Compose search pill from the shell's frame-synchronised IME height in the layout phase via `Modifier.offset { }`, so the keyboard animation re-lays out only the pill; the navigation/More row part keeps the shared 260 ms shell tween).
+  - **Inputs:** Composition-local resources/activity state.
+  - **Outputs:** Bottom `Dp`.
+  - **Dependencies:** Compose, `AbsSlidingMusicPanelActivity`.
+  - **Consumed by:** `CollapsibleAppBarScaffold`, queue screens, profile, settings, notes, editors and modal content.
+  - **Related files:** `FloatingChromePadding.kt`.
+  - **Notes:** Modal/sheet content never uses the shell value; the shell is behind the scrim. The IME height is read in the layout phase, so a keyboard animation moves the pill without recomposing the screen every frame.
+- `ui/component/base/DialogIme.kt` - Resize dialog/sheet windows that host non-search text fields.
+  - **Purpose:** Keep text fields and action rows above the keyboard in View/DialogFragment hosts.
+  - **Responsibilities:** `DialogFragment.applyImeSafeWindow()` sets `SOFT_INPUT_ADJUST_RESIZE`.
+  - **Inputs/Outputs:** Dialog window mutation.
+  - **Dependencies:** Android Dialog.
+  - **Consumed by:** folder, playlist, sort-keyword, seek, queue-name style dialogs and the scrobbling login sheet (and input-bearing library/settings dialogs).
+  - **Related files:** `AuroraDialogFragment.kt`.
+- `ui/component/base/ImeInsets.kt` - Window-level IME helper.
+  - **Purpose:** Read the real keyboard inset even when an earlier `fitsSystemWindows` child has consumed the dispatched insets.
+  - **Responsibilities:** `ImeInsets.bottom(view)` reads the **root** window insets (bypassing per-child inset consumption) and falls back to the visible display frame when a platform version reports the IME source visible with a zero inset.
+  - **Inputs:** Any view in the target window.
+  - **Outputs:** Current bottom IME inset in px, or 0 while hidden.
+  - **Dependencies:** `ViewCompat.getRootWindowInsets`, `WindowInsetsCompat.Type.ime()`.
+  - **Consumed by:** `AbsSlidingMusicPanelActivity`.
+  - **Related files:** `AbsSlidingMusicPanelActivity.kt`, `FloatingChromePadding.kt`.
+  - **Notes:** No polling; the value is refreshed from the shell's insets listener.
+- `ui/component/base/ImeChromeAnimation.kt` - Frame-synchronised software-keyboard driver for the floating shell chrome.
+  - **Purpose:** Give the mini-player peek and every pinned search field one animated IME value per frame instead of separate tweens.
+  - **Responsibilities:** Register ONE `WindowInsetsAnimationCompat.Callback` on the shell root (`DISPATCH_MODE_STOP`); report the interpolated IME height on every animation frame plus `onStart`/`onEnd`; `View.bindImeChromeFrames()` subscribes a pinned search field and removes itself on detach.
+  - **Inputs:** Shell root `View` and keyboard animation callbacks.
+  - **Outputs:** Per-frame IME height and start/end callbacks.
+  - **Dependencies:** `WindowInsetsAnimationCompat`, `WindowInsetsCompat`, `ViewCompat`.
+  - **Consumed by:** `AbsSlidingMusicPanelActivity`; `AbsRecyclerViewFragment` and `QuickSearchSupport` through `View.bindImeChromeFrames()`.
+  - **Related files:** `ImeInsets.kt`, `AbsSlidingMusicPanelActivity.kt`, `FloatingChrome.kt`.
+  - **Notes:** No polling; the shell defers its settled apply one animation frame so the pre-animation end-state dispatch cannot place the chrome at the final position for a frame.
+- `ui/component/base/QuickSearchScrollMemory.kt` - Pre-search list-position memory.
+  - **Purpose:** Remember the first visible list position when an inline quick search starts and restore it once the unfiltered rows return.
+  - **Responsibilities:** `onQueryTransition(wasSearching, isSearching)` captures the first visible adapter position plus the anchor offset (the item's decorated top minus its layout top margin, measured from the RecyclerView's padded content start, in the `scrollToPositionWithOffset` coordinate space) on the first query character, and re-applies it with `scrollToPositionWithOffset` after the owner publishes the unfiltered data set, so the fixed Aurora header padding and the item's own top margin are each applied exactly once; `clear()` drops the origin with the view.
+  - **Inputs:** `RecyclerView` provider and the previous/new "has query" state.
+  - **Outputs:** One scroll restore per search.
+  - **Dependencies:** `LinearLayoutManager`, `RecyclerView`.
+  - **Consumed by:** `AbsRecyclerViewFragment`, `QuickSearchSupport`.
+  - **Related files:** `AbsRecyclerViewFragment.kt`, `QuickSearchSupport.kt`, `SearchBackCallback.kt`.
+  - **Notes:** The restore is posted so the adapter's pending layout consumes it; the saved offset is the layout manager's anchor coordinate (`getDecoratedTop` minus the item's `topMargin` minus `paddingTop`), so zero-margin rows keep the previous value and grid cards cannot re-add their root margin on each restore; a query that never becomes blank keeps no stale origin.
+- `ui/component/base/SearchBackCallback.kt` - Shared search Back contract.
+  - **Purpose:** Keep the IME → clear query → origin order consistent across View and Compose search surfaces.
+  - **Responsibilities:** Resumed-screen guard, delegate to the next back callback, `View.isImeVisible()` and `View.hideIme()` helpers.
+  - **Inputs:** Host fragment, field visibility, IME/query predicates, clear/hide callbacks.
+  - **Outputs:** None.
+  - **Dependencies:** `OnBackPressedCallback`, `WindowInsetsCompat`.
+  - **Consumed by:** `SearchFragment`, `AbsRecyclerViewFragment`, `QuickSearchHost`.
+  - **Related files:** `AbsSlidingMusicPanelActivity`, `QuickSearchSupport.kt`.
+- `ui/component/compose/container/AuroraModal.kt`, `AuroraSheet.kt`, `AuroraRows.kt`, `ConfirmModal.kt`, `ChoiceModal.kt`, `InputModal.kt`, `AuroraDialogFragment.kt`, `AuroraChoiceDialogFragment.kt` - the shared container pair (ADR-083). `AuroraModal`/`AuroraModalContent` own the centered glass/Material surface, own scrim, 18 dp radius, safe insets and `imePadding`; `AuroraSheet`/`AuroraSheetSurface` own the 24 dp top sheet, drag handle, optional title/back and one container-level `imePadding`; `AuroraRows.kt` provides `AuroraChoiceOption`/`AuroraChoiceRow`, `AuroraSwitchRow`, `AuroraActionRow` and `AuroraSectionHeader` with `heightIn(min = 48.dp)` (`AuroraChoiceRow` labels wrap up to two lines and optional summaries up to three lines; radio/checkbox rows grow only when needed); `ConfirmModal` adds the destructive primary variant; `ChoiceModal` hoists single/multi choice; `InputModal` adds validation/counter/autofocus/IME Done; the two DialogFragment bridges resize and return results through FragmentResult. `AuroraSheetDialogFragment` keeps the behavior expanded, hideable and draggable and wraps `SheetContent()` in `SheetSwipeToDismiss`, so every platform sheet is drag-dismissable while lists scroll first.
+- `ui/component/compose/container/SheetSwipeToDismiss.kt` - Shared drag-to-dismiss wrapper for platform bottom sheets.
+  - **Purpose:** Make every `AuroraSheetDialogFragment` sheet draggable from any part of its content while keeping inner lists scrollable.
+  - **Responsibilities:** Install the Compose/View nested-scroll bridge once (list first, then the platform behavior); add a Compose vertical drag fallback that translates the platform `design_bottom_sheet` container (header, clickable rows, non-scrollable content); dismiss past 30 % of the sheet height or a 1000 dp/s downward flick, snap back otherwise; reset the translation when the host is disposed.
+  - **Inputs:** dismiss callback, modifier, content.
+  - **Outputs:** sheet content wrapper with vertical drag-to-dismiss.
+  - **Dependencies:** Compose gestures/nested scroll, `CoordinatorLayout`, `BottomSheetBehavior`.
+  - **Consumed by:** `AuroraDialogFragment.kt` (`AuroraSheetDialogFragment`).
+  - **Related files:** `AuroraSheet.kt`, `Legacy.kt`, `ui/component/compose/library/PlayAllModePicker.kt`.
+  - **Notes:** The bridge marks the ComposeView as a nested-scrolling child, which stops the platform `ViewDragHelper` from capturing drags over Compose content; the fallback covers those gestures and the bridge covers list overscroll.
+- Updated `ui/component/compose/Dialog.kt` and `Legacy.kt`: `ConfirmDialog`/`InputDialog` and `BottomSheetDialogSurface` keep their signatures and delegate to the shared pair.
+- Updated `ui/component/base/AbsSlidingMusicPanelActivity.kt`: publishes the settled `imeBottomInset`/`searchFieldBottomInset` plus the frame-synchronised `imeChromeBottomInset` and `addImeChromeFrameListener`/`removeImeChromeFrameListener`, owns `ImeChromeAnimation`, uses the push-only `nav_search` path (`navigateAuroraSearch`), exposes `floatingChromeMargin`; the old `feedbackBottomInsetPx()` snackbar bridge from run 9 was removed in run-12 fw12e (feedback placement now uses `FeedbackPlacement` window anchors plus these shell metrics in `AuroraFeedbackHost`).
+- Updated `ui/component/base/AbsRecyclerViewFragment.kt`, `AbsRecyclerViewCustomGridSizeFragment.kt`, `QuickSearchSupport.kt`: shared chrome + IME list padding, IME-aware pinned search target, and the three-step Back reset; the old local constants/measured mini-player fallback are gone. The pinned field margin follows `ImeChromeAnimation` frames through `View.bindImeChromeFrames()` (a direct write cancels a running navigation tween); `QuickSearchHost` keeps its legacy stacked-above-mini-player base while no keyboard is up.
+- Updated `ui/component/compose/CollapsibleAppBar.kt`: scaffold bottom inset from `floatingChromeBottomPadding()`; `miniPlayerMargin` parameter removed.
+- Updated `extensions/InsetsExt.kt`: idempotent inset application, IME support and `applyImeScrollableInsets()` for edge-to-edge View scroll containers.
+- Updated `ui/screen/library/search/SearchFragment.kt`, `ui/screen/ghost/GhostSearchScreen.kt`, `ui/screen/queue/QueueScreen.kt`/`QueueFragment.kt`, `ui/screen/settings/SettingsSearchDialog.kt`, `ui/dialogs/playlists/AddToPlaylistDialog.kt`, `ui/screen/tageditor/SongTagEditorActivity.kt`, `ui/screen/lyrics/LyricsEditorScreen.kt`: IME-safe search/Back or shared bottom spacing as inventoried by ux-ime9a/ux-ime9b. `AndroidManifest.xml` declares `adjustResize` for `MainActivity` and `SongTagEditorActivity`.
+- Updated `ui/screen/settings/PreferencesScreenFragment.kt`, `ui/screen/library/home/HomeFragment.kt`, `ui/screen/info/PlayInfoFragment.kt`, `ui/screen/settings/GhostSettingsScreen.kt`, `ui/screen/settings/customizer/UiCustomizerScreen.kt`, `ui/screen/notes/SongNotesScreen.kt`, `ui/screen/lyrics/LyricsEditorScreen.kt`, `ui/screen/tageditor/BatchTagEditorScreen.kt`, `ui/component/base/AbsTagEditorActivity.kt`: shared chrome padding and non-search IME safety.
+- Modal/sheet inventory migrated under ADR-083:
+  - **ui-kit/player:** `ShuffleModeDialog` (shared modal), `RepeatOptionsDialog`/`RepeatOptionsSheet` (centered modal with scrolling Basic/Advanced sections), `SeekToDialogFragment` (`AuroraModalDialogFragment` + `InputModalContent`), `ScreencastPickerDialogFragment`/`ScreencastPickerScreen`, `BackgroundColorSheet` (Aurora sheet; host kept), `FullScreenArtDialogFragment` kept as a media viewer.
+  - **ui-kit/lyrics:** `LyricsSourceDialog` (ChoiceModal), `LyricsEditorScreen` notices/search (Confirm/Aurora/Choice), `LyricsSyncEditor` action list (ChoiceModal), `LyricsTranslationEditorDialog` (editor kept; download/paste modals and language sheet), `LyricCardSheet` (Aurora sheet), `LyricsSelectionSheet` (Aurora sheet).
+  - **ui-kit/queue:** `QueueFragment` (AuroraSheetDialogFragment + AuroraSheetSurface), `QueueScreen`/`QueuesFragment` (shared confirm/choice/input; queues manager = Aurora sheet), `NamedQueueMergeDialog` (AuroraModal).
+  - **ui-kit/profile/edits/lock screen/notes/timer/other:** `ProfileEditSheet`/`ProfileShareCardSheet` (Aurora sheet), `ProfileFavoriteLyricCarousel` (AuroraModal), `ProfileCustomizeScreen` (ConfirmModal), `ProfileRecapHubScreen`/`ProfileRecapStory` kept full-screen, `ImageEditorScreen` (ConfirmModal), `ImageEditorExportSheet` (Aurora sheet), `ImageEditorDialogFragment` kept, `SongNotesScreen` (Confirm/Aurora), `SleepTimerFragment`/`SleepTimerScreen`, `ShuffleModeFragment`/`ShuffleModeBottomSheet`, `DetailListFragment` (`SimpleConfirmDialogFragment`).
+  - **ui-dialogs-library:** `AudioFocusAskDialog`, `ComposeChoiceDialog`, `SAFDialog`, `NotPlayedDaysDialog`, `WebSearchDialog`, `DeleteSongsDialog`, `ExcludeFolderDialog`, `FolderInfoDialog`, `FolderNameDialog`, `FolderTransferDialog`, `HideSongsDialog`, playlist dialogs, tag-editor confirmations/actions, `BatchTagEditorScreen`, `AbsTagEditorActivity`, `DetailListFragment` - shared modal/sheet with `PreferenceDialogComponents`-style local scaffolding where needed.
+  - **ui-dialogs-settings:** `ActionOnCoverPreferenceDialog`, `ClearQueueActionPreferenceDialog`, `SingleSelectionDialog`, `SongClickActionPreferenceDialog` (ChoiceModal); `CategoriesPreferenceDialog`, `ExtraInfoPreferenceDialog`, `HeadsetButtonMappingDialog`, `HeadsetDeviceFilterDialog`, `IgnoreKeywordsPreferenceDialog`, `MenuCustomizationDialog`, `NaturalSortFieldsDialog`, `NavigationCustomizationDialog`, `NotificationBackgroundColorDialog`, `NotificationButtonLayoutDialog`, `NowPlayingScreenPreferenceDialog`, `QuickAccessPreferenceDialog` (AuroraSheet); `TagSplitCustomSeparatorsDialog` (AuroraModalContent); `AccentColorDialog`, `SettingsSearchDialog`, `ThemeColorPickerDialog`, backup/statistics sheets, `SoundSettingsFragment`, `ScrobblingServiceLoginFragment`, `AboutScreen`, `SongDetailFragment` (Aurora sheets); `PreferencesScreenFragment` (`SettingsConfirmDialog`), `RemoveMissingSongsDialog`, `GhostSettingsScreen`, `EqualizerScreen`, `UpdateDialog`, `SetupFolderPicker` (shared modal/sheet).
+- `ui/component/preferences/dialog/PreferenceDialogComponents.kt` - settings-local `PreferenceSheetScaffold` (drag handle, shared header, optional scroll, shared button row, IME padding; it no longer installs its own nested-scroll bridge) plus `PreferenceReorderRow` and `PreferenceCheckRow` built on the shared Aurora rows.
+- `ui/screen/settings/SettingsConfirmDialog.kt` - generic `ConfirmModal` View bridge with a FragmentResult confirm.
+- `ui/dialogs/SimpleConfirmDialogFragment.kt` - generic shared confirmation modal for View/Activity hosts; returns confirmed true/false through FragmentResult, guards duplicate results and ignores cancel-after-result.
+- `ui/dialogs/playlists/PlaylistEditorModal.kt` - shared create/edit playlist form built on `AuroraModalContent`; cover preview/action modal, name/description fields with IME Next/Done and inline name error.
+- `ui/screen/tageditor/MusicBrainzSearchDialogFragment.kt` - two-field title/artist Aurora modal search form returning the query through FragmentResult; Search stays disabled until both fields are filled.
+- Updated `ui/dialogs/MultiCheckDialog.kt`, `SongListInfoDialog.kt`, `library/FolderChooserDialog.kt`, `playlists/ImportPlaylistDialog.kt`: long lists are AuroraSheetDialogFragment/AuroraSheetSurface sheets with `AuroraChoiceRow`; MultiCheck keeps its `Builder`/`MultiCheckConfig`/`MultiCheckCallback2` API; the folder chooser uses the header back arrow instead of a `..` row; the import song picker is `ChoiceModal`.
+- Updated platform sheet contents `ui/screen/queue/QueueScreen.kt`, `ui/screen/sound/SoundSettingsScreen.kt`, `ui/screen/info/SongDetailFragment.kt`, `ui/dialogs/playlists/AddToPlaylistDialog.kt`, `ui/screen/scrobbling/ScrobblingServiceLoginFragment.kt` and `ui/screen/other/ShuffleModeBottomSheet.kt`: removed the per-content nested-scroll bridge; the shared `AuroraSheetDialogFragment` host installs it once through `SheetSwipeToDismiss`, so rows, headers and non-scrollable content drag the sheet and inner lists scroll first.
+
+#### Feedback, state and touch primitives
+
+- `ui/component/feedback/AuroraFeedback.kt` - App-wide feedback entry point.
+  - **Purpose:** Route user-action results to the shared Aurora host with a Toast fallback.
+  - **Responsibilities:** `show(text)`, `show(@StringRes, args)`, `showAction(...)` with Undo label and a preformatted `showAction(text, actionLabelRes, action)` overload; thread-safe dispatch through the host registry; resource resolution at display time.
+  - **Inputs:** message text/resource + args, long flag, action label, action callback.
+  - **Outputs:** enqueued snackbar or platform Toast.
+  - **Dependencies:** `FeedbackHostRegistry`, `AuroraSnackbarHost`, Android Toast.
+  - **Consumed by:** `extensions/ContextExt.kt`, `LibraryViewModel`, `PlayerViewModel`, `ProfileViewModel`, queue/profile/player surfaces.
+  - **Related files:** `FeedbackHostRegistry.kt`, `AuroraSnackbar.kt`, `FeedbackPlacement.kt`, `AbsSlidingMusicPanelActivity.kt`.
+  - **Notes:** Toast is reserved for no resumed activity or the invisible picker activity; visible DialogFragments get a dialog-window overlay and Compose modals/sheets get an in-window host. No Room/background work.
+- `ui/component/feedback/FeedbackHostRegistry.kt` - Activity/dialog/window host owner.
+  - **Purpose:** Track the resumed activity, the topmost Compose dialog/sheet host and one transparent feedback overlay per activity/dialog window.
+  - **Responsibilities:** application lifecycle callbacks, `registerWindowHost`/`unregisterWindowHost` stack for Compose modal/sheet hosts (topmost wins before activity/dialog overlays), topmost visible-dialog lookup, on-demand activity/dialog `FeedbackOverlayView` creation/removal, ViewTree owner setup.
+  - **Inputs:** `Application`, `FeedbackMessage`, `FeedbackSink`, activity lifecycle events.
+  - **Outputs:** host enqueue or Toast fallback.
+  - **Dependencies:** `ComponentActivity`, `DialogFragment`, `ViewTreeLifecycleOwner`, `AuroraSnackbarOverlay`, `AbsSlidingMusicPanelActivity`.
+  - **Consumed by:** `AuroraFeedback`, `AuroraFeedbackWindowHost`, `App.kt`.
+  - **Related files:** `AuroraSnackbar.kt`, `AuroraFeedback.kt`, `FeedbackPlacement.kt`.
+  - **Notes:** overlays are added only on first message and released with the activity/dialog window; Compose dialog/sheet hosts unregister and release their sink on disposal; no polling or retained Compose tree.
+- `ui/component/feedback/AuroraSnackbar.kt` - Shared snackbar surface, feedback sink and placement hosts.
+  - **Purpose:** Render the Aurora snackbar and host it 8 dp above the topmost visible bottom chrome in activity, dialog and sheet windows.
+  - **Responsibilities:** `FeedbackSink` (channel drain, dedupe/cap), `AuroraSnackbarOverlay`, `AuroraFeedbackWindowHost` (registers a Compose dialog/sheet sink), `AuroraFeedbackHost` (aligned bottom placement using `FeedbackChromeAnchors`, the shell chrome calculation for navigation/More, mini player, bottom search, IME and expanded player, and the window navigation-bar/IME baseline; reads IME/anchor/margin state in layout so no per-frame recomposition is needed), `AuroraSnackbarHost(hostState)`, glass/tonal surface with 16 dp corners, action button and polite live region.
+  - **Inputs:** `SnackbarHostState`, `FeedbackMessage`, shell activity state (`navigationHeightWithInsets`, `navigationHeight`, `imeChromeBottomInset`, `floatingChromeMargin`, `bottomSearchAccessoryHeight`, `panelState`, `isBottomNavVisible`), window anchors.
+  - **Outputs:** visible snackbar; queue-local undo host uses the same surface.
+  - **Dependencies:** Material3 SnackbarHost/SnackbarData, Compose animation/layout/livedata, `LibraryMargin`, `BottomSheetBehavior`, `AbsSlidingMusicPanelActivity`, `SsilencceTheme`, `AuroraDesign`, `Preferences.isAuroraAppearance`.
+  - **Consumed by:** `AuroraFeedback`, `AuroraModalContent`, `AuroraSheet`, `AuroraSheetDialogFragment`, custom Compose dialogs, `QueueScreen`.
+  - **Related files:** `FeedbackPlacement.kt`, `AuroraFeedback.kt`, `FeedbackHostRegistry.kt`.
+  - **Notes:** the overlay is full-window but not clickable outside the snackbar; hidden until its window bottom is measured to avoid a first-frame jump; local queue host uses the same anchor resolver (run-12 fw12e).
+- `ui/component/compose/AuroraStateViews.kt` - Shared state primitives.
+  - **Purpose:** One loading glyph and one empty state.
+  - **Responsibilities:** `AuroraLoadingIndicator` (18–48 dp, shared stroke/color) and `AuroraEmptyState` (icon/title/summary/action).
+  - **Inputs:** modifier, size, color, title, subtitle, icon res, action.
+  - **Outputs:** Compose progress/empty composables.
+  - **Dependencies:** Material3 indicator APIs, `EmptyView`, painterResource.
+  - **Consumed by:** list/detail/profile/queue/editor screens, `SongNotesScreen`, `SetupFolderPicker`, `FolderChooserDialog`, `BlacklistWhitelistDialog`, `DeleteSongsDialog`, `ImportPlaylistDialog`.
+  - **Related files:** `EmptyView.kt`, `ui/component/views/AuroraEmptyStateView.kt`.
+  - **Notes:** determinate linear progress remains distinct from loading.
+- `ui/component/compose/AuroraIconButton.kt` - 48 dp icon-only control.
+  - **Purpose:** Keep the compact visual circle while guaranteeing the Material touch target and an accessible name.
+  - **Responsibilities:** 48 dp minimum clickable box, 36/40 dp visual circle, required `contentDescription`, enabled tint/alpha, optional container color.
+  - **Inputs:** onClick, description, icon res, visual/icon size, colors, enabled.
+  - **Outputs:** Compose icon button.
+  - **Dependencies:** Compose clickable/semantics, Material3 Icon.
+  - **Consumed by:** `ProfileFavoriteLyricCarousel`, `ProfileRecapStory`, `QuickSearchBar`, `MiniPlayerScreen`, `AuroraPlayerScreen`, `LockScreenPlayerScreen`, `AuroraNavigation`, `UiCustomizerScreen`, `LyricsSyncEditor`.
+  - **Related files:** `ProfileFavoriteLyricCarousel.kt`, `ProfileRecapStory.kt`.
+  - **Notes:** the visual size never doubles as the hit target.
+- `ui/component/views/AuroraEmptyStateView.kt` - View/XML empty state.
+  - **Purpose:** Mirror `AuroraEmptyState` for RecyclerView/list layouts.
+  - **Responsibilities:** 72 dp tonal icon circle, title, optional summary and primary action; `setTitle`/`setText` (source-compatible), `setMessage`, `setAction`, XML attrs `emptyIcon`/`emptyTitle`.
+  - **Inputs:** XML attrs or setters.
+  - **Outputs:** empty-state View.
+  - **Dependencies:** `GradientDrawable`, MaterialColors, MaterialButton, `dp`.
+  - **Consumed by:** `fragment_main_recycler.xml`, `fragment_detail_list.xml` (port/land), `fragment_search.xml`, `fragment_playlist_detail.xml`, `home_content.xml`, `item_playlist_empty.xml`, `AbsRecyclerViewFragment`.
+  - **Related files:** `AuroraStateViews.kt`, `EmptyView.kt`.
+  - **Notes:** keeps the old binding ids (`@android:id/empty`) and `setText` source compatibility.
+- Updated `extensions/ContextExt.kt`: `showToast` routes UI results to `AuroraFeedback` and falls back to a platform Toast only when no activity host can be shown; visible DialogFragments host the same snackbar in their own window.
+- Updated `ui/component/base/AbsSlidingMusicPanelActivity.kt`: `feedbackBottomInsetPx()` used the shared synchronous chrome foundation, not a second peek/navigation calculation (superseded in run-12 fw12e: the bridge was removed in favor of `FeedbackPlacement` window anchors and `AuroraFeedbackHost` shell metrics).
+- Updated `ui/component/base/AbsRecyclerViewFragment.kt`: `checkIsEmpty` sets the shared `AuroraEmptyStateView` title instead of the old `emptyText`.
+- Updated `data/local/repository/NamedQueueRepository.kt`, `ui/screen/library/LibraryViewModel.kt`, `ui/screen/profile/ProfileViewModel.kt`, `ui/screen/player/PlayerViewModel.kt`: Undo restore contracts (saved queue without reactivation, exact playlist rows, pinned lyric re-added at the front). `ui/component/compose/EmptyView.kt` is the base used by both empty-state surfaces.
+- Updated touch targets: `AuroraIconButton` on profile lyric/recap/quick-search/cancel-seek/drawer-edit/banner controls, 48 dp lyrics-sync hold box, 48 dp expressive-player layout with 4 dp insets, 48 dp notification color dots/UI-customizer preview, 48 dp queue and queue-manager drag handles, `heightIn(48)` on shared switch/action rows and the scheduled-repeat chip. `AddToPlaylistDialog`'s clear icon gained a content description.
+
+#### Verification
+
+- Documentation/source reconciliation only. The integrated run-9 tree is compile-green per the worker/merger STATUS records; docs-sync ran only the compile-only `.orchestra/build-gate.ps1` gate. No lint, emulator, device, screenshot or APK run was performed by this docs worker; runtime QA of the queue selector/order, lyrics selection sheet, whole-song translation, export sharpness, folder header/play-all, accent tinting, modal/sheet migrations, search Back, feedback/Undo, empty/loading states and 48 dp targets remains for the assigned QA worker.
+
+### 2026-12 run12 additions and integration updates
+
+Applied the final deltas of `dl-contracts`, `dl-contracts2`, `dl-lame-encoder`, `dl-metadata`,
+`dl-tags-lyrics`, `dl-youtube`, `dl-pipeline`, `dl-ui` and `dl-wiring` plus `fixer-lame-size12`,
+`fixer-lint12-encoder`, `merger-pipeline12`, `merger-ui12` and `merger-yt12` (the merged behavior
+wins where a merger/wiring pass corrects its parent). Contract revision 2 supersedes the wave-0
+`SpotifyCatalog` credential design: metadata is the public Deezer API plus throttled/cached
+song.link, Spotify links are inputs/cross-links only, and no Spotify Web API or credential exists
+anywhere. Room bumps v11 -> v12 (the only run-12 schema change). ADR-085 owns the decision; no
+ROADMAP7A document exists. Wiring-pass contract additions on top of revision 2 are
+`DownloadJob.candidates`, `DownloadTrackMetadata.localCoverPath` and the shared
+`DownloadOutputPaths` rule.
+
+#### Download contract models (`core/model/download/`, src/main)
+
+- `core/model/download/DownloadTrackMetadata.kt` - Track metadata for downloads (revision 2).
+  - **Purpose:** Carry one downloadable track from catalog/YouTube suggestion to tagging.
+  - **Responsibilities:** Serializable fields in revision-2 order — nullable `spotifyId`/`deezerId`/`spotifyUrl`/`deezerUrl`/`youtubeMusicUrl`, title, artists, album artist, album, track/disc numbers and totals, year, cover URL, label, ISRC, `durationMs`, plus the wiring-pass `localCoverPath` (bounded internal picked-cover JPEG under `filesDir/download_covers/`, precedence over `coverUrl` for tagging; catalog metadata always leaves it null).
+  - **Inputs:** Deezer catalog results, song.link cross-links, embed fallback, or the YouTube form.
+  - **Outputs:** Persisted in `download_job` rows as JSON.
+  - **Dependencies:** kotlinx.serialization.
+  - **Consumed by:** `MusicCatalog`, `WorkDownloadManager`, `Id3DownloadTagWriter`, downloads UI.
+  - **Related files:** `DownloadCollection.kt`, `DownloadJob.kt`, ADR-085.
+- `core/model/download/DownloadCollection.kt` - Collection kinds, search pages and summaries.
+  - **Purpose:** Represent a track/album/playlist to enqueue and paged catalog search results.
+  - **Responsibilities:** `DownloadCollectionKind {Track, Album, Playlist}`, `DownloadCollection`, `SpotifySearchPage<T>` with computed `hasMore`, `SpotifyAlbumSummary`, `SpotifyPlaylistSummary` (revision 2 kept these type names; search itself is Deezer-catalog search, collections may originate from a resolved Spotify link).
+  - **Consumed by:** `MusicCatalog`, `WorkDownloadManager.enqueue`, downloads UI.
+- `core/model/download/YtModels.kt` - YouTube matching and stream models.
+  - **Purpose:** Carry match candidates and resolvable audio streams between matcher, pipeline and UI.
+  - **Responsibilities:** `YtCandidate(videoId, url, title, channel, durationMs, isSong, score, thumbnailUrl)`, `YtMatch(best, candidates, confident)`, `YtUrlResolution(candidate, suggestedMetadata)`, `AudioStreamInfo(url, mimeType, bitrate, contentLength, headers)`.
+  - **Consumed by:** `YouTubeMusicMatcher`, `WorkDownloadManager`, choose-version sheet.
+- `core/model/download/LyricsStatus.kt` - Per-song lyrics status with `TXXX:LYRICS_STATUS` tag mapping and legacy `TCON` marker helpers.
+  - **Purpose:** Store the guide section-5 lyrics outcome and derive its ID3 marker verbatim.
+  - **Responsibilities:** `LyricsStatus {Synced, Unsynced, None, ToFix, Instrumental, Error}` and `tagValue` (`Synced`/`Instrumental`/`Error` -> `""` with no frame written; `Unsynced`/`None` -> `"No sincronizado"`; `ToFix` -> `"Letra a corregir"`), written to `TXXX:LYRICS_STATUS` since run-12 fw2, plus `writesTagFrame`, `fromTagValue` (trimmed, case-insensitive; the not-synced marker resolves to `None`), constants `LYRICS_STATUS_DESCRIPTION`, `MARKER_TO_FIX`, `MARKER_NOT_SYNCED` and `isLyricsStatusMarker` for legacy whole-`TCON` markers.
+  - **Consumed by:** `Id3DownloadTagWriter`, `OnlineDownloadLyricsResolver`, `WorkDownloadManager`, `lyrics_status` table.
+- `core/model/download/DownloadJob.kt` - Persisted queue job state plus live wait state.
+  - **Purpose:** One queued download from enqueue to Done/Skipped/Failed.
+  - **Responsibilities:** `DownloadStage` (12 values from `Queued` to `Cancelled`), `DownloadSource {Spotify, YouTubeUrl}`, `DownloadWaitReason {Network, Wifi, Retry, Paused}`, `LibraryPresence {Missing, Present, Queued}`, and `DownloadJob(..., candidates, waitingReason = null)` whose wiring-pass `candidates` persist the choose-version list across relaunch without re-matching and whose live non-persisted `waitingReason` is derived by the pipeline from the persisted stage/error plus the pause/network gate (ignored by `DownloadJobEntity.fromDomain`; no Room column or schema change).
+  - **Consumed by:** `DownloadManager`, `WorkDownloadManager`, `DownloadJobEntity`, downloads UI flows.
+- `core/model/download/DownloadOutputPaths.kt` - Shared output-path rule (wiring pass).
+  - **Purpose:** One sanitize/main-artist/relative-path rule for every download entry point.
+  - **Responsibilities:** Replace illegal filename characters with `-`, take the main artist as the first artist's first segment before `/` or `,` (album-artist fallback), and build `<artist>/<album>/<title>.mp3`.
+  - **Consumed by:** `WorkDownloadManager.computeOutputPath`, `DownloadsViewModel` YouTube-form preview.
+
+#### Download interfaces and src/main implementations (`data/download/`)
+
+- `data/download/MusicCatalog.kt` - Catalog interface (revision 2, no credential members).
+  - **Purpose:** Search and resolve downloadable metadata without any key or account.
+  - **Responsibilities:** Suspend `searchTracks`/`searchAlbums`/`searchPlaylists(query, offset)`, `resolve(url)` for Spotify/Deezer links, `album(id)`, `playlist(id)`.
+  - **Consumed by:** Downloads UI, `WorkDownloadManager` enrichment.
+- `data/download/YouTubeMusicMatcher.kt` - YouTube Music match/resolve/stream interface.
+  - **Responsibilities:** `match(metadata)`, `resolveUrl(url)` (candidate + suggested metadata), `audioStream(videoId)`, `previewStream(videoId)`.
+- `data/download/Mp3Transcoder.kt` - MP3 transcoding interface.
+  - **Responsibilities:** `transcode(input, output, onProgress): Boolean` (MP3 128 kbps CBR 44.1 kHz; `false` = failed with no output produced).
+- `data/download/DownloadTagWriter.kt` - ID3 tag write/verify interface.
+  - **Responsibilities:** `write(mp3, metadata, ytUrl, coverJpeg, lyricsStatus)` throws on failure; `verify(mp3, metadata, lyricsStatus = null)` re-reads and compares, optionally checking the expected `LyricsStatus` frame; `TCON` is the real genre and lyrics status lives only in `TXXX:LYRICS_STATUS`.
+- `data/download/DownloadLyricsResolver.kt` - Lyrics resolve/embed interface.
+  - **Responsibilities:** `LyricsResult(lrcText, status)`; `resolve(meta)`; `embed(mp3, lrcFile, lrcText)` including `.lrc` repair and read-back verification.
+- `data/download/DownloadManager.kt` - Download queue/pipeline interface.
+  - **Responsibilities:** `jobs` (rows carry live non-persisted `DownloadJob.waitingReason`) / `recent` flows; suspend enqueue (collection/track/YouTube), `choose`/`chooseUrl`, skip/cancel/retry/retryFailed, `clearDone`, `pauseAll`/`resumeAll`; `presence(metadata)` flow.
+- `data/download/DownloadsFeature.kt` - Feature-availability flag.
+  - **Responsibilities:** `isAvailable` — true in github/fdroid, false in playstore where UI entry points hide.
+- `data/download/DeezerMusicCatalog.kt` - Deezer + song.link `MusicCatalog` (bound in `MainModule.networkModule`).
+  - **Purpose:** All catalog metadata for downloads from the public Deezer API (no key) plus song.link cross-links.
+  - **Responsibilities:** Offset-paged track/album/playlist search (browse-level; cross-links from the persistent song.link cache only); paged album/playlist track fetch until `total` is covered; `resolve()` for Spotify links (song.link first, then the public embed fallback matched to Deezer by ISRC — Deezer exposes no working ISRC search, so artist+title search + duration is the operative path — or artist/title/duration) and Deezer links (manual short-link redirect follow); full enrichment of album/playlist/resolve flows (contributors Main-first, label, release year, track/disc totals, `cover_xl`); Deezer quota error code 4 retries once after 5 s; playlist disc totals from each distinct album's track list (wiring pass); embed collections at the probed 100-track SSR cap fail with a clear `MusicCatalogException` limitation instead of a partial import. Collection identity is the Deezer id for Deezer-backed collections and the Spotify id for embed-only playlists; unmatched embed tracks are kept with embed-only metadata. Enrichment failures degrade single fields, never the whole call; `CancellationException` always propagates.
+  - **Inputs:** Queries and Spotify/Deezer URLs; the shared Ktor `HttpClient` and `Context` (song.link cache file).
+  - **Outputs:** `DownloadCollection`/`DownloadTrackMetadata`/search pages; `MusicCatalogException` for recoverable failures, `IllegalArgumentException` for unsupported links.
+  - **Dependencies:** `DeezerDtos.kt`, `SongLinkClient.kt`, `SpotifyEmbedParser.kt`.
+  - **Consumed by:** Downloads UI (search/resolve), `WorkDownloadManager` enrichment via `resolve(deezerUrl)`.
+  - **Notes:** Search rows are browse-level (label/year/positions may be null there); the pipeline enriches sparse search metadata before matching.
+- `data/download/DeezerDtos.kt` - Private kotlinx.serialization wire models for `api.deezer.com` (one track model covering the search/list/detail shapes).
+- `data/download/SongLinkClient.kt` - Throttled, persistently cached song.link client.
+  - **Purpose:** Resolve Spotify/YouTube Music cross-links for Deezer ids without a key.
+  - **Responsibilities:** Serialised lookups with >= 6 s spacing (<= 10/min), persistent JSON cache keyed `track:`/`album:`/`playlist:<deezerId>` in `filesDir/downloads/songlink_cache.json` (only successes persisted); failures return null. Keyless access currently answers HTTP 401 `PUBLIC_API_ACCESS_DEPRECATED` (probed live 2026-12-10/11), so the client records that confirmed retirement (401 or 410) as permanently unavailable (`serviceUnavailable`) and short-circuits every later lookup to null with no network traffic; a valid 200 no-match still reads as no cross-links.
+  - **Consumed by:** `DeezerMusicCatalog`.
+- `data/download/SpotifyEmbedParser.kt` - Isolated parser for public `open.spotify.com/embed/...` pages.
+  - **Purpose:** Extract track/album/playlist entities from `__NEXT_DATA__` without any Spotify account or Web API.
+  - **Responsibilities:** Parse `entity.trackList` (track, album and playlist shapes; the album embed shape was verified live in the wiring pass, with the visual-identity cover), canonical/embed URIs, title/artist string and duration (no ISRC in current payloads); `ParsedEmbed.possiblyTruncated` flags lists at the probed 100-track SSR rendering cap (a 200-track public playlist renders exactly 100 tracks with no total in the payload), which the catalog turns into a clear limitation failure; format changes and 404 pages produce clear `MusicCatalogException` errors.
+  - **Consumed by:** `DeezerMusicCatalog`.
+- `data/download/Id3v23TagCodec.kt` - Hand-written ID3v2.3 codec for downloads.
+  - **Purpose:** Guarantee the guide section 3/4.6 byte-exact frames that neither library can write.
+  - **Responsibilities:** Strip/replace existing ID3v2/v2.4 headers and trailing ID3v1 while copying audio bytes untouched through a temporary sibling; v2.3 frame encode/parse (also reads v2.4); UTF-16-with-BOM text bodies; `COMM`, `APIC`, UTF-8 `USLT`/`SYLT` (language `XXX`) builders/parsers and LRC line timestamps.
+  - **Dependencies:** None beyond java.io/nio.
+  - **Consumed by:** `Id3DownloadTagWriter`, `OnlineDownloadLyricsResolver`.
+  - **Related files:** ADR-085.
+  - **Notes:** The kyant TagLib wrapper exposes no raw `USLT`/`SYLT` frame API and Jaudiotagger's SYLT payload is an opaque datatype byte array, so the v2.3 header (plain uint32 frame sizes, synchsafe header size) is written by hand.
+- `data/download/Id3DownloadTagWriter.kt` - `DownloadTagWriter` (bound in `MainModule.dataModule`).
+  - **Purpose:** Write and verify the guide section-3 ID3v2.3 tag set on downloaded MP3s.
+  - **Responsibilities:** `TIT2`, `TPE1`, `TPE2`, `TCOM` (composer when non-blank) and `TCON` (real English genre from catalog `genres`/review-edited `genre`; omitted when blank/marker) all joined with the configured multi-value separator via one helper (default `; `), `TALB`, `TRCK`, `TPOS`, `TDRC`, `APIC` (type 3, `image/jpeg`), `WOAS` only when `spotifyUrl` is non-null/non-blank (verify fails if a `WOAS` frame exists while it is null), `COMM` (UTF-8, `eng`, empty description; the `ytUrl` argument wins, then `metadata.youtubeMusicUrl`), `TENC`, `TSSE Lavf58.76.100`, and `TXXX:LYRICS_STATUS` only for statuses with a non-empty `tagValue` (Synced/Instrumental/Error/null write no frame). Cover bytes come from the `coverJpeg` argument or are fetched from `coverUrl` (JPEG magic required; failure omits `APIC`); `verify` re-reads the file, checks TPE1/TPE2/TCOM/TCON/TXXX/APIC, requires the exact genre `TCON` (never a marker) and exact status frame (or absence), and requires `APIC` when `coverUrl` or `localCoverPath` is set.
+  - **Dependencies:** `Id3v23TagCodec`, Ktor `HttpClient`.
+- `data/download/OnlineDownloadLyricsResolver.kt` - `DownloadLyricsResolver` (bound in `MainModule.dataModule`).
+  - **Purpose:** Resolve synced/plain/instrumental lyrics and embed them byte-identically.
+  - **Responsibilities:** LRCLIB `/api/get` (artist/track/album/duration), then LRCLIB `/api/search` accepting only candidates within ±2 s, then NetEase (`api/cloudsearch/pc` + `api/song/lyric/v1`, with the no-lyrics/pure-music placeholders filtered and YRC JSON lyric lines converted to `[mm:ss.xx]` LRC); the first plain-only result is kept as fallback while later providers may upgrade it to synced; LRCLIB `instrumental: true` yields exactly `[au: instrumental]`; no lyrics anywhere -> `None`, every provider unreachable -> `Error`. Deezer lyrics are skipped because the public API exposes no lyrics endpoint usable without a user login. `embed` deletes previous `USLT`/`SYLT`, writes/repairs the `.lrc` file UTF-8 from `lrcText`, embeds `USLT == SYLT == .lrc` in ID3v2.3 while preserving all other frames raw, and verifies by reading back.
+  - **Dependencies:** `Id3v23TagCodec`, `LRCLibResponse`, Ktor `HttpClient`.
+
+#### Persistence (Room v12)
+
+- `data/local/room/DownloadJobEntity.kt` - Persisted `download_job` row.
+  - **Purpose:** Survive process death for every queued download without losing stage or progress.
+  - **Responsibilities:** Every `DownloadJob` persisted field, metadata (and, via `candidates_json`, the match candidates) as JSON through a shared `Json { ignoreUnknownKeys = true }` codec; internal columns `collection_name`, `attempts`, `next_attempt_at`, `updated_at`; domain round-trip `toDomain()`/`fromDomain(...)` (explicit candidates win, else `job.candidates`); `waitingReason` is live-derived and never stored.
+  - **Consumed by:** `DownloadJobDao`, `WorkDownloadManager`.
+- `data/local/room/DownloadLyricsStatusEntity.kt` - Per-song lyrics outcome (`lyrics_status`).
+  - **Responsibilities:** `song_path` primary key, nullable `song_id` (filled after the targeted rescan), status name, `updated_at`.
+  - **Consumed by:** `DownloadLyricsStatusDao`, `WorkDownloadManager`.
+- `data/local/room/DownloadJobDao.kt` / `DownloadLyricsStatusDao.kt` - Queue and lyrics-status access.
+  - **Responsibilities:** Observe/all/byId/byCollection/collectionIds flows, idempotent insert-ignore enqueue, upsert, deleteFinished; recent = `Done` ordered by `updated_at` desc limited to 10; lyrics upsert/byPath/bySongId.
+- Updated `core/SsilencceDatabase.kt`: Room **v12**, 16 entities / 14 DAOs, `MIGRATION_11_12` creating `download_job` + `lyrics_status` (new tables only; existing data preserved). The v10 `song_appearance` and v11 `user_profile` notes above still apply.
+
+#### Flavor implementations (`src/downloads`, `src/nodownloads`, `lib-encoder-lame`)
+
+- `app/src/downloads/java/com/ssilencce/data/download/NewPipeYouTubeMusicMatcher.kt` - NewPipeExtractor-backed `YouTubeMusicMatcher` (github/fdroid only).
+  - **Purpose:** Find the YouTube Music audio candidate for a track, or resolve a pasted YouTube URL.
+  - **Responsibilities:** Song.link `youtubeMusicUrl` fast path with ±10 s duration verification (score floored at 0.9, skips search); otherwise YouTube Music Songs filter, then Videos, plus an ISRC Songs search when present, and a title-only Songs search only when nothing was found. Score = 0.45·title similarity + 0.25·artist match + 0.30·duration closeness (±10 s window, unknown = 0.5) + 0.03 Song bonus; confidence requires score >= 0.75, title similarity >= 0.55 and |duration diff| <= 10 s when both are known. Returns at most 3 deduped candidates (Song variant wins ties) with `candidates.first()` also `best`. `resolveUrl` accepts watch/music/youtu.be/shorts/live/embed links (and bare ids leniently) and suggests metadata (title parsed with bracketed/official suffixes stripped and `Artist - Title` split, channel ` - Topic` stripped as artist, year from upload date, square `=w720-h720` cover rewrite). `audioStream`/`previewStream` return the best progressive-HTTP stream only (m4a > opus > webm-opus > webma > mp3 > ogg > mp4, then highest bitrate; `contentLength` null, headers empty). All calls run on `Dispatchers.IO`; `NewPipe.init` is guarded once per process; the last 4 `StreamInfo` results are cached by videoId so preview and download share one extraction; failures degrade to empty/null, never throw into the pipeline.
+  - **Inputs:** `Downloader`, catalog `DownloadTrackMetadata`.
+  - **Outputs:** `YtMatch`/`YtUrlResolution`/`AudioStreamInfo`.
+  - **Consumed by:** `WorkDownloadManager`, downloads UI (via Koin `downloadsKoinModule()`).
+  - **Related files:** `OkHttpDownloader.kt`, `gradle/libs.versions.toml` (`newPipeExtractor v0.27.1`).
+- `app/src/downloads/java/com/ssilencce/data/download/OkHttpDownloader.kt` - NewPipeExtractor `Downloader` over the app `provideOkHttp` OkHttpClient.
+  - **Responsibilities:** Existing cache/interceptors inherited with timeouts raised to 15/20/20 s (the app-wide 5 s is too tight for YouTube pages); extractor headers forwarded as-is, desktop Firefox UA added only when the extractor set none.
+- `app/src/downloads/java/com/ssilencce/data/download/LameMp3Transcoder.kt` - Streaming `Mp3Transcoder` (github/fdroid only).
+  - **Purpose:** Transcode downloaded m4a/opus/webm audio to MP3 128 kbps CBR 44.1 kHz.
+  - **Responsibilities:** MediaExtractor audio track -> MediaCodec decode (PCM16 or PCM_FLOAT) -> stereo PCM16 staging in 8192-frame chunks (mono duplicated, multichannel keeps the first two channels) -> `LameEncoder` at the decoded sample rate (LAME resamples internally to 44.1 kHz) -> buffered MP3 file. Progress from presentation timestamps vs track duration (1% throttle, final 1f); `Dispatchers.IO`; no full-file buffering; cancellation checked every chunk and cleans up the partial file before rethrowing. Any failure returns `false` and deletes the output only if this call opened it (`input == output` rejected up front); format keys are read through `containsKey` guards so the code runs on API 26. The encoder parameters freeze at the first output format, so a genuine mid-stream format change would keep the initial parameters (pipeline inputs are single-format tracks).
+  - **Consumed by:** `WorkDownloadManager` (via Koin).
+  - **Related files:** `:lib-encoder-lame`, ADR-085.
+- `app/src/downloads/java/com/ssilencce/data/download/WorkDownloadManager.kt` - The downloads pipeline (github/fdroid only, 2051 lines).
+  - **Purpose:** Run the persisted, resumable background queue behind `DownloadManager`.
+  - **Responsibilities:** At most 2 concurrent jobs in a singleton scope; stage persisted after every step (duplicate check -> catalog enrichment of sparse metadata -> match, with `NeedsChoice` + persisted candidates when not confident -> Range-resumable download -> transcode -> tags -> lyrics -> verify -> no-clobber publish -> targeted `MediaScannerConnection` rescan -> `Done`, with 3 attempts and 10 s/20 s backoff persisted in `next_attempt_at`). Enrichment merges `MusicCatalog.resolve(deezerUrl)` field-wise into sparse catalog-sourced jobs only (YouTube-sourced/user-edited jobs are never rewritten) and recomputes the output path; catalog, matcher, transcoder, tag writer and lyrics resolver are resolved directly from Koin (wiring pass). A job reaches `Done` only when required tags verified, a supplied cover was fetched and embedded, the sibling `.lrc` was written and the `USLT`/`SYLT` embed read-back succeeded; run-12 fw3 also requires a readable staged-MP3 duration not grossly truncated (< 75 % of catalog duration) and follows guide §5 so a resolver `Error` outcome completes the job with status Error (no TCON frame, empty sidecar embedded/verified, lyrics row recorded) while a resolver exception/embed `false`, cover-fetch failure or missing resolver still fail retryably (see the run-12 fw2/fw3 section for full hardening). Staging under `cacheDir/downloads/<sanitized jobId>/` (`audio.bin`, `track.mp3`, `track.lrc`, `cover.jpg`), then mutex-serialized no-clobber publication (direct `.part-` sibling or SAF temporary document renamed into place; an existing different destination -> `Skipped`, byte-identical content completes idempotently, mid-pair failure deletes only that attempt's files). Output paths use `DownloadOutputPaths` under `Preferences.startDirectory` with canonical root containment re-validated before use; local picked covers are read only when canonically inside `filesDir/download_covers/` (bounded, JPEG-magic-checked) before any HTTP fetch. Duplicates are detected by path/MediaStore `DATA`/SAF tree, done/skipped history ids (Deezer/Spotify/ISRC/path) and a bounded TTL-cached library index (normalized title/main-artist prefetch, then cached `WOAS`/ISRC tag reads; the strong title+artist+album+duration key within 2 s also counts for Deezer identity) — the same caches back `presence()`. A cached `GateSnapshot` (pause preference, Wi-Fi-only preference, `NET_CAPABILITY_INTERNET` online check, Wi-Fi/Ethernet transport) mirrors the WorkManager CONNECTED/Wi-Fi-only constraint: `tryClaim`/`refreshIdle`/`reconcileActiveStages` never claim or fail offline/network-blocked jobs, blocked or paused running jobs are cancelled resumably (stages/files/attempts kept; connectivity `onAvailable`/`onCapabilitiesChanged(restoreHost = true)` and preference changes kick the pump and re-host pending work, `onLost` re-evaluates, no polling), `nextWakeDelayMs()` reads authoritative `jobDao.all()` rows for the earliest persisted `nextAttemptAt` so backoff wakes reliably in the same process, the live `jobs` flow combines `jobDao.observeAll()` with the gate and maps each row through `toUiDomain(gate)` to a non-persisted `DownloadWaitReason` (terminal/`NeedsChoice` null, paused -> `Paused`, network blocked -> `Wifi`/`Network`, `Queued` -> null, active stage with non-blank error -> `Retry`), `pauseAll` persists `downloadsPaused`, a lost WorkManager host closes claims, pauses resumably and explicitly appends a successor host, and progress persists at most every 500 ms. When every job of a collection is terminal and the toggle is on, the same-name app playlist is found-or-created and rebuilt in enqueue order (Done+Skipped; unrelated existing songs kept ahead), idempotently and also on manager init. Errors are stable codes (`match_failed`, `download_failed`, `transcode_failed`, `tagging_failed`, `cover_fetch_failed`, `lyrics_failed`, `lyrics_embed_failed`, `verify_failed`, `storage_access_required`, `library_write_failed`, ...), never URLs/headers/exception text. Deterministic job ids (`dz-`/`sp-`/`isrc-`/slug, `<collectionId>#` prefix, `yt-v-<videoId>` for YouTube jobs with `yt-<trackKey>` fallback) make enqueue idempotent (see the run-12 fw2/fw3 section for revive/reconcile/deadline/completeness/presence hardening). `reconcileActiveStages` when paused/network-blocked (offline or Wi-Fi-blocked)/host-lost resets all orphaned active stages (including rows with future `nextAttemptAt` retry backoff) to `Queued` with `progress=0`, `error=null`, `nextAttemptAt=0`, keeping partial cache files and attempts; re-checks and persists each under `claimMutex` skipping ids in `runningJobs`.
+  - **Inputs:** `Context`, both download DAOs, matcher, transcoder, tag writer, lyrics resolver, catalog, song/playlist repositories.
+  - **Outputs:** `jobs`/`recent` flows, `present`/`queued` presence, files in the library, playlist rebuilds.
+  - **Consumed by:** Downloads UI, `DownloadWorker`, `DownloadActionReceiver` (all via the concrete + `DownloadManager` Koin bindings).
+  - **Related files:** `DownloadWorker.kt`, `DownloadNotifications.kt`, ADR-085.
+- `app/src/downloads/java/com/ssilencce/data/download/DownloadWorker.kt` - Unique WorkManager host (`downloads_pipeline`, dataSync foreground).
+  - **Responsibilities:** Wake the manager, post the foreground notification via `setForegroundAsync`, suspend in `awaitIdle()`; on cancellation (constraint loss/REPLACE/system stop) call `onHostLost()` under `NonCancellable` so running jobs pause resumably and a successor host is appended.
+- `app/src/downloads/java/com/ssilencce/data/download/DownloadNotifications.kt` / `DownloadActionReceiver.kt` - Foreground notification (overall progress, current title, waiting-for-Wi-Fi/paused text, Pause/Cancel actions) and its non-exported broadcast actions (`pauseAll` / cancel-all).
+- `app/src/downloads/java/com/ssilencce/data/download/DownloadsKoinModule.kt` - github/fdroid `downloadsKoinModule()`.
+  - **Responsibilities:** Binds `DownloadsFeature` available, `NewPipeYouTubeMusicMatcher(OkHttpDownloader(get()))`, `LameMp3Transcoder()`, and the `WorkDownloadManager` singleton bound both concretely and as `DownloadManager` (worker/receiver resolve the concrete type; the manager takes tag writer, lyrics resolver and catalog directly from the graph).
+- `app/src/nodownloads/java/com/ssilencce/data/download/DownloadsKoinModule.kt` - playstore no-op `downloadsKoinModule()`.
+  - **Responsibilities:** `DownloadsFeature` unavailable plus empty/null matcher and transcoder and an empty-flow no-op `DownloadManager`, so playstore injection stays safe with the feature hidden and no NewPipe/LAME dependency.
+- `app/src/downloads/AndroidManifest.xml` - fdroid downloads manifest.
+  - **Responsibilities:** `FOREGROUND_SERVICE_DATA_SYNC` permission, the dataSync-typed `SystemForegroundService` declaration, the non-exported `DownloadActionReceiver`, and the `DownloadsActivity` alias (SEND text/plain; VIEW open.spotify.com/deezer.com/www.deezer.com/deezer.page.link) targeting `MainActivity`. Merged for fdroid only.
+- `app/src/github/AndroidManifest.xml` - github flavor manifest (cast plus downloads).
+  - **Responsibilities:** The same downloads permission/service/receiver/alias as the fdroid manifest alongside the cast meta-data: AGP merges one manifest file per flavor in this DSL (the last `manifest.srcFile` wins, verified in the merged manifest), so github merges only this file (merger-ui12). Playstore keeps `src/cast/AndroidManifest.xml` with no downloads entry.
+- `lib-encoder-lame/build.gradle.kts` - Local LAME encoder library module (run-12 downloads).
+  - **Purpose:** Build `libssilencce-lame.so` for the downloads transcoder in github/fdroid only.
+  - **Responsibilities:** Namespace `com.ssilencce.encoder.lame`, NDK `26.1.10909125` pinned, CMake `externalNativeBuild`, ABIs arm64-v8a/armeabi-v7a/x86/x86_64; consumer ProGuard rules keep the JNI class/methods. Included by `settings.gradle.kts` and depended on only as `githubImplementation`/`fdroidImplementation`.
+- `lib-encoder-lame/src/main/cpp/CMakeLists.txt` - Builds `libssilencce-lame.so` from the JNI bridge + vendored `libmp3lame` sources; forces `-O2` (AGP Debug would otherwise be `-O0`); 16 KB ELF page alignment (`-Wl,-z,max-page-size=16384`).
+- `lib-encoder-lame/src/main/cpp/lame_jni.cpp` - JNI bridge to LAME 3.100: CBR init (128 kbps default, quality 2, joint stereo/mono, automatic ID3 disabled), interleaved PCM16 chunk encode with a bitrate-sized scratch buffer, flush/close/version.
+- `lib-encoder-lame/src/main/cpp/lame/` - Vendored unmodified LAME 3.100 release files (`lame.h`, `libmp3lame` encoder sources minus `mpglib_interface.c`, header-only `vector/lame_intrin.h`, LGPL `COPYING` verbatim) plus the authored Android `config.h` stand-in; see the module README for provenance (tarball URL + SHA-256 `ddfe36ca...`) and exclusions.
+- `lib-encoder-lame/src/main/java/com/ssilencce/encoder/lame/LameEncoder.java` - Java encoder API (init/encode/flush/close, `isAvailable`/`getVersion`); native-load failure degrades to false/null instead of throwing.
+- `lib-encoder-lame/README.md` - Provenance, build recipe, measured per-ABI library sizes and LGPL notes for the vendored encoder.
+- `lib-encoder-lame/.gitignore` - Excludes `/.cxx/` (AGP/CMake intermediates) and `/build/`; generated native intermediates must never be committed (fixer-lame-size12 also proved the apparent +16-17 MB APK growth was in-place-rebuild ZIP padding, not encoder content; no encoder source change was needed).
+
+#### Downloads UI (`ui/screen/download/`, src/main)
+
+- `ui/screen/download/DownloadsFragment.kt` - Plain Fragment host of the Downloads flow (ComposeView, GhostSearch shape).
+  - **Responsibilities:** Consumes one-shot share links (`DownloadShareLinks`), forwards Recent playback to the activity `PlayerViewModel` and pauses the main player for previews through the fragment hook.
+- `ui/screen/download/DownloadsViewModel.kt` - Downloads page state machine (931 lines).
+  - **Responsibilities:** Internal pages (home/search/detail/queue/YouTube form) in one nav destination; catalog search paging at 350 ms debounce over `MusicCatalog` fetched lazily/null-safely; presence subscriptions per page plus job matching by Deezer/Spotify id, ISRC, then title+artist for queued-%/cancel/choose-version row states; "Finished today" filters by `DownloadJob.createdAt`; choose-version matching (persisted `DownloadJob.candidates` after relaunch, re-match fallback only when a job has none); YouTube form incl. the shared `DownloadOutputPaths` final-path preview; gallery picks copied at pick time into `filesDir/download_covers/cover-<ts>.jpg` (8 MiB source cap; JPEG passthrough, otherwise sampled decode <= 1024 px re-encoded JPEG q85) and enqueued as `localCoverPath`; and `withNoticeGate` wrapping every NEW enqueue (search row, detail row/button, catalog-link track, YouTube form; share-intent links flow through the same paths) so nothing is enqueued before the one-time notice is accepted. Recent tap resolves `job.outputPath` through `SongRepository.songByFilePath` and opens it as a one-song queue; downloads never auto-play.
+  - **Consumed by:** `DownloadsFragment` and the download screens.
+- `ui/screen/download/DownloadsScreen.kt` - Screen 1 (home): link card with Paste, live progress strip into the queue (prefers an active job without wait reason, otherwise a waiting job showing the wait-reason label with static persisted progress and never animating while waiting), Recent 10 with lyrics-status chips, queue/settings 56 dp floating circles, shared header and the one-time responsibility notice ("I understand" persists `downloads_notice_shown`; "Not now" dismisses for the session only).
+- `ui/screen/download/DownloadsSearch.kt` - Screen 2: Songs/Albums/Playlists tabs over the Deezer catalog, bottom `QuickSearchBar` pill with `searchPillChromeOffset`, presence row actions (download / queued ring with % and tap-to-cancel / in-library).
+- `ui/screen/download/DownloadsDetail.kt` - Screen 3: cover header, "Download N new", already-in-library count, create-playlist `AuroraSwitchRow` (default on), per-track states including Choose version.
+- `ui/screen/download/DownloadsChooseVersionSheet.kt` - Screen 4: shared `AuroraSheet` with radio candidates (Song/Video tag, duration diff, score %), paste-YouTube-URL, Skip/Download this; owns a plain focus-free `ExoPlayer` playing the 15 s preview from `previewStream` (fallback `audioStream`) and released on disposal.
+- `ui/screen/download/DownloadsQueue.kt` - Screen 5: In progress / Needs attention / Queued / Finished today sections, Pause all/Resume all/Clear finished/Retry errors, per-row cancel/retry/choose; waiting jobs (`waitingReason != null`) leave In progress and join the Queued section (no progress animation) showing `downloadsJobStatusLabel` (Waiting for network / Waiting for Wi-Fi / Waiting to retry / Paused) plus the localized short failure reason for non-paused waits with a stored error while Cancel stays available; renders the storage-access grant card (`OpenDocumentTree`, persisted via `SafVolumeAccess.add`, then retries the affected jobs; the configured library root/path are never changed) when a job reports `storage_access_required`.
+- `ui/screen/download/DownloadsYouTubeForm.kt` - Screen 6: candidate preview card, editable title/artists/album/year/cover-URL fields, cover picker (run-12 fw12e through `rememberImageCropPickerLauncher(spec = ImageCropPresets.DownloadCover, legacyGetContent = true)`, preview prefers `ytLocalCoverPath`, copied by the ViewModel to a bounded internal JPEG), sanitized final-path preview via the shared `DownloadOutputPaths`.
+- `ui/screen/download/DownloadsComponents.kt` - Shared 56 dp floating circles with the queue badge, covers, presence action (download / queued ring with % / in-library), lyrics-status chips, stage labels and wait-reason labels (`downloadsWaitingReasonLabel(reason)`, `downloadsJobStatusLabel(job)` preferring `waitingReason` over the persisted stage).
+- `ui/screen/download/DownloadShareLinks.kt` - One-shot holder handing a shared Spotify/Deezer/YouTube link from `MainActivity` to `DownloadsFragment`.
+- `ui/screen/download/DownloadPackage.kt` - Package-only marker so the empty package survives patch extraction; declares nothing.
+
+#### Updated existing entries (run-12 responsibilities)
+
+- `app/build.gradle.kts`, `settings.gradle.kts`, `gradle/libs.versions.toml` - Flavor wiring for downloads: github adds `src/downloads/java` + `src/github/AndroidManifest.xml`, fdroid adds `src/downloads/java` + `src/downloads/AndroidManifest.xml`, playstore adds `src/nodownloads/java` + `src/cast/AndroidManifest.xml`; `:lib-encoder-lame` and NewPipeExtractor `v0.27.1` are `githubImplementation`/`fdroidImplementation` only (playstore compiles the contract with neither dependency); `settings.gradle.kts` includes `:lib-encoder-lame`.
+- `MainModule.kt` - Registers `MIGRATION_11_12` and the `DownloadJobDao`/`DownloadLyricsStatusDao` factories (roomModule), binds `MusicCatalog` to `DeezerMusicCatalog(client, context)` (networkModule) and `DownloadTagWriter`/`DownloadLyricsResolver` to `Id3DownloadTagWriter`/`OnlineDownloadLyricsResolver` (dataModule), and appends the once-wired flavor `downloadsKoinModule()` to `appModules`.
+- `util/Preferences.kt` - Run-12 downloads keys: `downloadsWifiOnly` (`downloads_wifi_only`, default true), pipeline-owned `downloadsPaused` (`downloads_paused`), UI-owned `downloadsNoticeShown` (`downloads_notice_shown`, default false) and the `downloads_reset_notice` reset key.
+- `core/model/navigation/NavigationCustomization.kt` - `NavigationCustomizationItem.downloadsOnly` gating (hidden from the ribbon, More, the drawer Discover group and the navigation editor when `DownloadsFeature` is unavailable), with Downloads entries (`downloads`/`drawer_downloads`, `ic_download_24dp`) in all three groups; the legacy tab bar has no Downloads entry (the destination, share intent and Settings screen remain reachable).
+- `ui/component/compose/aurora/AuroraNavigation.kt` - Routes the `downloads` ribbon/More entries and the `drawer_downloads` drawer entry to `R.id.nav_downloads` with the selected state following the destination.
+- `ui/screen/MainActivity.kt` - `openDownloadsLink(intent)` intercepts only SEND/VIEW intents carrying a Spotify/Deezer/YouTube link while `DownloadsFeature.isAvailable`, offers the link to `DownloadShareLinks` and opens the Downloads destination; all other VIEW/SEND handling is untouched.
+- `ui/screen/settings/SettingsScreen.kt`, `PreferencesScreenFragment.kt`, `SettingsSearchIndex.kt` - New `SettingsScreen.Downloads` destination with a root row hidden when downloads are unavailable (`DownloadsPreferencesFragment` resets `downloadsNoticeShown` with a confirmation toast) and a settings-search filter that hides the screen on playstore.
+- `res/xml/preferences_screen_downloads.xml` + `res/xml/preferences.xml` - Settings › Downloads: Wi-Fi-only switch (default on), fixed "2 songs at a time" info row, and the notice-reset preference.
+- `res/navigation/graph_main.xml` / `graph_settings.xml` - `nav_downloads` (`DownloadsFragment`, one destination hosting the internal pages) and `nav_downloads_preferences` destinations.
+- `res/values/strings.xml` + `res/drawable/ic_download_24dp.xml` - The `downloads_*` UI/notification strings (English values file only; other locales fall back until translated) and the Downloads glyph used by navigation and settings surfaces; run-12 fw12c adds `downloads_stage_waiting_retry`, `downloads_stage_waiting_network`, `downloads_stage_waiting_wifi` and `downloads_stage_paused` next to the stage keys.
+
+#### Verification
+
+- Documentation/source reconciliation only. The integrated run-12 tree is compile-green per the worker/merger/wiring STATUS records; docs-sync ran only the compile-only `.orchestra/build-gate.ps1` gate. No lint, assemble, emulator, device, screenshot or APK run was performed by this docs worker, and no runtime PASS is claimed: on-device YouTube extraction, a real m4a/opus LAME transcode with MP3 header verification, the exact fresh-build APK delta, catalog/UI runtime behavior, and the currently-retired keyless song.link cross-links (401 probed live, degrading to null) remain for the assigned parent/QA pass.
+
+### 2026-12 run12 fw2/fw3 additions and integration updates
+
+Applied the final deltas of the run-12 fix waves after `docs-sync12`: the ten
+`*-fw12c` workers (`fgs-crash-fw12c`, `dl-fixes-fw12c`, `genre-split-fw12c`,
+`lyrics-lang-fw12c`, `np-cover-seek-fw12c`, `queue-drag-fw12c`,
+`queue-menu-fw12c`, `queue-repeat-fw12c`, `song-video-fw12c`,
+`tags-index-fw12c`) plus `merger-np-fw12c`, `fixer-review12`, `fixer-r8-12`,
+the earlier fw2 deltas they build on (`artist-split-fw12b`,
+`lyrics-status-fw12b`/`merger-lyrics12b`, `dl-edit-fw12`, `dl-owned-fw12b`,
+`dl-pick-fw12b`, `dl-stuck-fw12`, `nav-fw12`). Room stays **v12** (no schema
+change; all new state is preferences, JSON files or serialized
+`DownloadTrackMetadata` fields). ADR-085 is amended for the download changes,
+ADR-072 for foreground-start hardening, and the new ADR-086 owns the shared
+extra-tags index. The contract additions are: `DownloadTrackMetadata` gains
+`composer`, `genres`, `genre`, `outputRootPath`, `createAlbumFolder=true`,
+`createArtistFolder=null` (with `effectiveCreateArtistFolder`) and
+`ownedLibraryPath`, `editedFields` + `DownloadEditedField` (incl. `COMPOSER`) +
+`withCatalogEnrichment`, plus the `downloadsPresenceKey()` extension;
+`DownloadOutputPaths.relativePath/absolutePath` accept independent artist/album
+folder switches and prefer album artist for the main-artist segment;
+`DownloadManager` gains `reconcileActiveStages()`, `presenceByKey` and
+`trackPresenceQueries(metadatas)`; `YouTubeMusicMatcher` gains default
+`clearExtractionCache()`; `AudioStreamInfo` gains `durationMs`;
+`LyricsStatus.tconValue` becomes `tagValue` with `writesTagFrame`,
+`fromTagValue`, `isLyricsStatusMarker` and marker constants;
+`DownloadTagWriter.verify` takes an optional `lyricsStatus`; `TagEditPlan` /
+`BatchTagEditPlan` gain `customTags`, `TagWriteVerifier` gains `verifyCustom`,
+`FileWriteReport.customTags` / `BatchWriteReport.requestedCustomTags` track
+them, `MetadataWriter` gains `customTagOperations(...)`, and `TagEditorResult`
+carries `customTags`. The temporary `LyricsStatusIndexStore.kt` and
+`ui/screen/lyricsstatus/*` from `lyrics-status-fw12b` were removed by
+`tags-index-fw12c` before this docs pass and are intentionally absent from
+this map; saved `lyrics_status` drawer tokens migrate to `tags`.
+
+#### New files
+
+##### Tags, shared extra-tags index and custom-tag editing
+
+- `core/model/tag/CustomTagRules.kt` - Custom tag rules and validation.
+  - **Purpose:** One shared classifier/validator for custom user text tags.
+  - **Responsibilities:** Documented denylist (standard schema keys, brand/encoder technical keys, iTunes normalization/SMPB, ReplayGain/R128, MusicBrainz/AcoustID/MusicIP, picture/complex keys, `COMMENT:`/`LYRICS:`/`URL:`/`PERFORMER:` variants); `normalizeName`, `canonicalName` (strips `TXXX:` / MP4 freeform `----:...:` prefixes), `isCustomTagKey`, `nameError` (required, max 64 ASCII 0x20–0x7D except `=`/`:`, not reserved) and `valueError` (required, max 1024 characters); models `CustomTagValue`, `CustomTagOperation` (`Set`/`Clear`) and `CustomTagValidationError`; `DISPLAY_VALUE_SEPARATOR = "; "`.
+  - **Consumed by:** `ExtraTagsReader`, tag editors, `TagEditPlan`, `TagWriteVerifier`, `MetadataWriter`.
+  - **Related files:** `core/model/tag/TagEditField.kt`, ADR-086.
+- `data/local/tags/ExtraTagsReader.kt` - Per-file extra-tags reader.
+  - **Responsibilities:** `SongExtraTags` (four sort-name fields + custom-tags map), `ExtraTagsNormalizer` (case/accent-insensitive NFD matching), and `ExtraTagsReader.read/fromPropertyMap/customTags` over `MetadataReader` (TagLib property map), canonicalizing keys and sorting names; alias handling for `TITLESORT`/`TSOT`, `ARTISTSORT`/`TSOP`, `ALBUMSORT`/`TSOA`, `ALBUMARTISTSORT`/`TSO2`.
+  - **Consumed by:** `ExtraTagsIndex`, `TagEditorViewModel`, `BatchTagEditorViewModel`.
+  - **Related files:** `CustomTagRules.kt`, `data/local/MetadataReader.kt`.
+- `data/local/tags/ExtraTagsIndex.kt` - Shared per-song extra-tags index for the Tags section and sort-name search.
+  - **Purpose:** Avoid reading audio files per query and rescanning the whole library on every change.
+  - **Responsibilities:** Single Koin instance; `snapshot()`, `refresh()` (loads once, then incrementally re-reads only songs whose `dateModified`/`size` changed or were force-invalidated via `invalidateSongs`), `refreshWithSongs(): RefreshResult(snapshot, songs)` returning the fresh snapshot plus the library song list already loaded on IO (`refresh(): Snapshot` delegates to it; one `repository.value.allSongs()` query per refresh, cancellation checked every 32 songs), `invalidateAll()`; persists compact versioned JSON cache `files/extra_tags_index.json` (`ExtraTagsCacheFile`/`CachedSongExtraTags`); keeps bounded in-memory `Snapshot` (max 64 custom tags/song, 16 values/tag, 1024-character values, 256-character sort fields; pre-normalized sort names) with `customTags`, `matchedSongIds`, `matchesSortQuery`/`matchesSortNormalized`; cancellation checked every 32 songs; never reads disk or audio on query paths.
+  - **Inputs/Dependencies:** Constructor `ExtraTagsIndex(context, repository: Lazy<Repository>)`; `repository` is resolved lazily only inside `refreshWithSongs()` (loads the persisted cache first, then calls `repository.value.allSongs()` on IO under `refreshMutex`), so construction never resolves `Repository` and the Koin singleton graph stays acyclic (`RealSongRepository` depends on `ExtraTagsIndex`; the index does not resolve `Repository` during construction). `MainModule` wires `ExtraTagsIndex(context = androidContext(), repository = lazy { get<Repository>() })`.
+  - **Consumed by:** `App` (startup + process MediaStore observer), `MainActivity` (first create), `RealSongRepository`/album/artist/search repositories, tag-editor view models (invalidation after save), `TagsViewModel`, `MainModule`.
+  - **Related files:** `ExtraTagsReader.kt`, `data/local/MetadataReader.kt`, ADR-086.
+- `ui/screen/tags/TagsFragment.kt` - Fragment host for the Tags section.
+  - **Responsibilities:** ComposeView route; refreshes on resume and `MediaEvent.MediaContentChanged`; `navigateBack` (internal level then nav up); row click play through `PlayerViewModel.openSongs` with `Preferences.songClickAction` (same tap-on-song action as `SongAdapter` rows; run-12 fw12e); play-all through `playAllFromHeader`; normal session song menu anchored at the row; queue source `Tags_<tag>_<valueHash>`.
+  - **Consumed by:** `nav_tags` in `graph_main.xml` and the Aurora drawer Discover `tags` entry.
+  - **Related files:** `TagsScreen.kt`, `TagsViewModel.kt`.
+- `ui/screen/tags/TagsScreen.kt` - Compose UI for the three Tags levels: tag names with value/song counts, distinct values with song counts, and songs with the shared `LibraryPlayAllHeader` and `TagSongRow` (cover, title, artist/album, long-press/overflow `menu_item_song`); `BackHandler` steps internal levels; shared loading/empty states; `CollapsibleAppBarScaffold`.
+- `ui/screen/tags/TagsViewModel.kt` - Calls `extraTagsIndex.refreshWithSongs()` and `buildGroups()` inside `withContext(Dispatchers.Default)` with cancellation checks, then publishes `_state` on Main; no `repository.allSongs()` call on Main. Builds sorted `TagNameSongs`/`TagValueSongs` (distinct values, counts per value, distinct-song count per tag, songs sorted by `SongSortMode.AllSongs`); owns internal selection/back stack and per-tag/value `PlayAllMode` via `Preferences.tagPlayAllMode` (hashed `play_all_mode_tag_<hex>` keys); never polls.
+- `ui/screen/tageditor/CustomTagEditorUi.kt` - Shared Compose custom-tag editor section for both tag editors.
+  - **Responsibilities:** `SingleCustomTagRow` model/initialization/validation/operations (`validateSingleCustomTagRows`, `singleCustomTagOperations`), `CustomTagsHeader` (title, Add tag, empty text) and `CustomTagEditorCard` (name/value fields, error supporting text, remove/restore icon buttons, "will be removed" state, "Varies across files" support text, uppercase hint and Uppercase action).
+  - **Consumed by:** `SongTagEditorActivity`, `BatchTagEditorScreen`, `BatchTagEditorViewModel`.
+  - **Related files:** `CustomTagRules.kt`, `TagEditPlan.kt`, `TagEditReport.kt`.
+
+##### Split genre snapshot
+
+- `data/local/repository/GenreSplitIndex.kt` - Builds one immutable split-genre snapshot from a library song scan.
+  - **Purpose:** Replace per-genre rescans/stale per-genre caches with one shared cached snapshot.
+  - **Responsibilities:** `GenreSplitIndexBuilder.build(...)` splits each song's genre tag through `TagSplitResolver.genreNames()` (legacy lyrics-status markers filtered out), groups by normalized key (case-insensitive, first display name wins), keys each genre by deterministic synthetic `TagSplitPolicy.genreIdForName()` id (`40_000_000_000L + normalized hash`), puts a song in each of its genres (duplicates across genres expected), sorts each genre's songs with `SongSortMode.GenreSongs`, merges hash-collision ids safely, remembers genre names; `GenreSplitSnapshot` holds `genresById`, first-occurrence `genres`, `songsById`, signature and build timestamp.
+  - **Consumed by:** `GenreRepository` (Genres list, genre search, genre detail and subcategories, covers/Auto through `songsByGenre`).
+  - **Related files:** `core/model/TagSplitPolicy.kt`, `data/local/repository/TagSplitResolver.kt`, `GenreRepository.kt`.
+
+##### Per-song lyrics language and favorites
+
+- `ui/component/preferences/dialog/LyricsFavoriteLanguagesDialog.kt` - Compose `AuroraSheetDialogFragment` for Settings > Lyrics favorite translation languages.
+  - **Purpose:** Manage the ordered favorite translation languages pinned first in the translation language picker.
+  - **Responsibilities:** `PreferenceSheetScaffold` list with up/down reorder and remove per favorite, **Add language** `ChoiceModal` listing supported non-favorite languages sorted by display name, immediate persistence through `Preferences.lyricsTranslationFavoriteLanguages`, empty-state text.
+  - **Inputs:** `LyricsTranslationLanguages`, `Preferences`.
+  - **Outputs:** Updated ordered favorites preference.
+  - **Dependencies:** Compose Material 3, `AuroraSheetDialogFragment`, `PreferenceSheetScaffold`, `AuroraActionRow`, `ChoiceModal`.
+  - **Consumed by:** `PreferencesScreenFragment` via the `lyrics_translation_favorite_languages` preference click.
+  - **Related files:** `util/Preferences.kt`, `ui/screen/lyrics/translation/LyricsTranslationEditorDialog.kt`, `res/xml/preferences_screen_lyrics.xml`, `res/values/strings.xml`.
+
+##### Now Playing, queue, seek-cancel and song-video
+
+- `core/model/video/SongVideoDisplayMode.kt` - Song-video placement enum.
+  - **Purpose:** Persist the Now Playing clip placement (`InCover`, `FullscreenBackground`).
+  - **Responsibilities:** `fromPreference` parsing, default `InCover`.
+  - **Consumed by:** `Preferences.songVideoDisplayMode`, `ImageFragment`, `CoverPagerFragment`, `AbsPlayerFragment`, `AuroraPlayerScreen`.
+  - **Related files:** ADR-080.
+- `ui/screen/player/video/SongVideoBackgroundHost.kt` - Full-panel song-video host.
+  - **Purpose:** Draw the current song's clip behind the whole Now Playing panel in fullscreen mode without changing UI layout bounds.
+  - **Responsibilities:** Inserts a fresh `FrameLayout` container at the bottom of the fragment root (or the gradient style's `colorBackground` container), hosts a corner-less `SongVideoView` plus soft surface-colour top/bottom gradients anchored to the measured visible controls block on legacy styles (transparent centre; anchors `playbackControlsContainer`, `playbackControlsFragment`, `actionContainer`, `bottomActionContainer`, `actionGroup`, `titleContainer` with layout-change measurement; compact/landscape variants), hides the blur backdrop while attached and restores it on release; `show(file, transform)` applies the saved fullscreen transform; `setChromeVisible(visible, animate = true)` fades the soft scrim 200 ms (instant when animator scale is 0) with the auto-hiding chrome; `setSoftBlur(active)` applies a `RenderEffect` blur (~10 dp) to the video on API 31+ and clears it on close/release (API < 31 uses `VideoOverlayLyrics`' light radial vignette); `setPlaybackActive`, `setSongPlaybackState`, `setSurfaceColor`; `visibleHostView()` returns the attached container; adds legacy TextView shadows (radius 3 dp, dy 1.5 dp, black 82 %) while attached and clears them on `releaseAndHide`; no `setLyricsMode` or dark lyrics scrim (run-12 fw12f, superseding fw12e wording).
+  - **Inputs:** Player fragment root `ViewGroup`, legacy scrim flag, clip `File`, fullscreen `SongVideoTransform`, playback and song position state.
+  - **Outputs:** Full-panel muted video + soft gradient backdrop + optional API 31+ blur; release/detach on hide.
+  - **Dependencies:** `SongVideoView`, `SongVideoTransform`, `AbsPlayerFragment` root/`colorBackground`, `R.id.blur`, `VideoChromeAutoHide` constants/`areAnimationsEnabled`.
+  - **Consumed by:** `CoverPagerFragment.updateFullscreenVideo`.
+  - **Related files:** `ui/screen/player/cover/CoverPagerFragment.kt`, `ui/screen/player/cover/page/ImageFragment.kt`.
+- `ui/screen/player/aurora/AuroraSongVideoScrim.kt` - Aurora fullscreen-video backdrop and icon shadow helpers.
+  - **Purpose:** Keep Aurora header/controls and lyrics readable over arbitrary video without darkening the whole panel (light UI, run-12 fw12e/fw12f).
+  - **Responsibilities:** `SongVideoScrimState`/`songVideoScrimRoot`/`songVideoScrimAnchor`/`SongVideoScrimMode` (Peek/Portrait/Landscape) measure the player root and actual control column; `Modifier.songVideoBackdrop(state, alpha = { 1f })` draws measured soft black top strip (128 dp, .88→.80→transparent) and bottom/right anchored control bands (40 dp soft fade above the measured top/left edge, strong .88–.94 bands, transparent centre; Peek .86–.92) multiplied by the `alpha` lambda so gradients fade with the auto-hiding chrome; `LocalSongVideoBackdrop` composition local (true while player chrome sits over an active fullscreen clip); `Modifier.songVideoIconShadow(enabled)` soft black halo via `graphicsLayer` 6 dp circle elevation shadow; no `lyrics` scrim branch and no uniform full-panel scrim.
+  - **Consumed by:** `AuroraPlayerScreen`, `InlineLyricsFullscreen`, `LyricsTopControls`.
+  - **Related files:** `AuroraPlayerScreen.kt`, `SongVideoBackgroundHost.kt`, `InlineLyricsFullscreen.kt`.
+- `ui/component/compose/SeekCancelPill.kt` - Shared Compose seek-drag cancel affordance.
+  - **Purpose:** Replace the unreachable circular X target with a pill reachable by the dragging pointer.
+  - **Responsibilities:** `SeekCancelState` (visible/armed pill state, pending-cancel handshake between pointer observer and `onValueChangeFinished`, `consumeCancel`, `hide`), `rememberSeekCancelState`, `SeekCancelableSliderRow` observing pointer events in the initial pass, drawing the centred "Release here to cancel" pill above the slider row, arming only after a move enters the pill, setting pending cancel on release over it and performing haptic + "Seek cancelled" accessibility announcement; pill is decorative (`clearAndSetSemantics`). Run 13 (`np-video-seek-r13`): `SeekCancelableSliderRow` gains optional `pillCenterShift: Dp = 0.dp`; the armed hit test uses `boxWidth / 2f + centerShiftPx` and the pill offset applies the same X shift so a touch region inset from the bar start keeps the pill centred on the full bar; default callers unchanged.
+  - **Consumed by:** `AuroraPlayerScreen`, `LockScreenPlayerScreen`, `MiniPlayerScreen`.
+  - **Related files:** `ui/component/views/SeekCancelPillOverlay.kt`, `MusicSlider.kt`.
+- `ui/component/views/SeekCancelPillOverlay.kt` - Window-level cancel pill overlay for `MusicSlider`.
+  - **Purpose:** Show a non-touchable pill above a View-based seek bar during drag.
+  - **Responsibilities:** Builds a non-clickable/non-focusable rounded "Release here to cancel" TextView with X icon, adds it to the activity content frame above the seek bar, positions it centred over the anchor with 10 dp row overlap clamped to content bounds, exposes `containsScreenPoint` (hit-tested against `MotionEvent.rawX/rawY`), `setTargeted` highlight, `showAbove`/`hide` and `View.performSeekCancelFeedback()` haptic helper; removes on stop/cancel/detach.
+  - **Consumed by:** `MusicSlider`, `SeekCancelPill`.
+  - **Related files:** `MusicSlider.kt`, `res/values/strings.xml` (`seek_release_to_cancel`, `seek_cancelled`).
+- `ui/component/compose/playagain/ScheduledRepeatStepperModal.kt` - Compose exact-count editor for scheduled repeats.
+  - **Purpose:** Let the user set the exact "Play again" count of one queue row without repeated +1 taps.
+  - **Responsibilities:** `ScheduledRepeatTarget(mediaId, title, initialCount)`; centred `AuroraModal` with a `− [n] +` stepper clamped to 0..99, quick chips 1/2/3/5/10, Remove all, Cancel/Confirm and accessibility descriptions for every control and the current value.
+  - **Inputs:** target row, `onConfirm(count)`, `onDismissRequest`.
+  - **Outputs:** Compose modal UI.
+  - **Dependencies:** Compose Material 3, `AuroraModal`, `AuroraIconButton`, `AuroraDesign`, `PlayAgainStore.MAX_REPEATS`, play-again strings.
+  - **Consumed by:** `QueueScreen`, `AuroraPlayerScreen`.
+  - **Related files:** `ScheduledRepeatIndicators.kt`, `PlayAgainStore.kt`, `PlayerViewModel.kt`.
+- `ui/component/compose/menu/MenuItemLongPress.kt` - Dropdown menu row with tap and long-press callbacks.
+  - **Purpose:** Support a secondary long-press action on a dropdown menu row (Play again exact-count editor).
+  - **Responsibilities:** `LongPressMenuItem` row with Material 3 menu sizing, optional icon, dangerous colour, disabled state, `combinedClickable` tap/long-click callbacks and an optional long-click accessibility label.
+  - **Inputs:** text, icon, showIcon, dangerous, enabled, onClick, onLongClick, onLongClickLabel.
+  - **Outputs:** Compose menu row.
+  - **Dependencies:** Compose Foundation/Material 3.
+  - **Consumed by:** `OverflowMenu` (classic queue row menu), `QueueScreen` (Aurora queue row menu), `AuroraPlayerScreen` (Now Playing overflow).
+  - **Related files:** `MenuItem.kt`, `OverflowMenu.kt`.
+
+##### Playback foreground-start hardening
+
+- `playback/notification/SafeMediaNotificationProvider.kt` - Wraps a Media3 `MediaNotification.Provider` so asynchronous notification callbacks cannot crash the process or bypass the service notification gate.
+  - **Purpose:** Close the Media3 1.10.1 gap where provider callbacks reach `MediaNotificationManager.onNotificationUpdated()` directly and call `startForeground()` without a catch.
+  - **Responsibilities:** `createNotification` wraps the provider callback with an active-generation check; forwards callbacks on the main thread; caches the latest built `MediaNotification` via `onNotificationBuilt`; drops callbacks while `shouldSuppressCallback()` is true (visible UI/closed/paused background); catches a `ForegroundServiceStartNotAllowedException` (`ForegroundStartGuard`/API 31+ `@RequiresApi`) and routes it to `onForegroundStartNotAllowed`; delegates `handleCustomCommand` and channel info.
+  - **Inputs:** delegate provider, active-generation check, suppression predicate, latest-built and promotion-blocked callbacks.
+  - **Outputs:** wrapped `MediaNotification.Provider`.
+  - **Dependencies:** Media3 `MediaNotification.Provider`, `android.app.ForegroundServiceStartNotAllowedException` (API 31+ guarded).
+  - **Consumed by:** `PlaybackService.installNotificationProvider()`.
+  - **Related files:** `playback/PlaybackService.kt`, `playback/notification/SsilencceMediaNotificationProvider.kt`, `CustomLayoutMediaNotificationProvider.kt`, `ClassicMediaNotificationProvider.kt`, ADR-072.
+  - **Notes:** used for all three providers (System, Classic, Custom); a style switch bumps the generation so old callbacks are ignored.
+
+##### Downloads review, library browsing, owned library, snapshot and URL parser
+
+- `ui/screen/download/DownloadsReviewEdit.kt` - Review & edit Aurora sheet and destination/folder/owned-cover widgets.
+  - **Purpose:** Single pre-enqueue editing step for catalog tracks, collections and links (and shared widgets for the YouTube form).
+  - **Responsibilities:** `DownloadsReviewSheet` (shared album/album-artist/year/genre/cover/destination/folder controls plus per-track title/artists/track number/composer edits, confirm disabled while any title is blank, per-track owned badge + Download anyway checkbox, side-by-side owned/catalog cover chooser, cover pick through `rememberImageCropPickerLauncher(spec = ImageCropPresets.DownloadCover, legacyGetContent = true)` with preview preferring `coverLocalPath` over the picked URI (run-12 fw12e), Browse library buttons for Artist/Album artist/Album/Genre); `DownloadsDestinationSection`/`DownloadsFolderRow` (two independent folder checkboxes, SAF folder picker, Use library folder); `downloadDestinationPathFromTreeUri` (SAF tree URI -> absolute path, primary -> external storage root, other volumes -> `/storage/<volume>`, dot segments rejected); review draft/collection helpers.
+  - **Inputs:** `DownloadsReviewDraft`, `Preferences`, `SafVolumeAccess`, `OwnedLibrary`.
+  - **Outputs:** Edited metadata/destination/folder/owned decisions forwarded to `DownloadsViewModel` confirm.
+  - **Consumed by:** `DownloadsScreen`/`DownloadsViewModel`; shares `DownloadsFolderRow`/`DownloadsDestinationSection` with `DownloadsYouTubeForm`.
+  - **Related files:** `DownloadsViewModel.kt`, `OwnedLibrary.kt`, `DownloadsLibraryPick.kt`, `DownloadOutputPaths.kt`, `util/Preferences.kt`.
+- `ui/screen/download/DownloadsLibraryPick.kt` - Downloads-side picker glue.
+  - **Responsibilities:** field context keys (`review-artists-<n>`, `review-album`, `review-albumArtist`, `review-genre`, `yt-*`); `downloadsJoinedPickValues` (joins with the first configured tag-split separator from `Preferences.tagSplitSettings`, default `;`, word separators kept padded); Compose `DownloadsBrowseLibraryButton` (library icon + "Browse library", spoken label names the section).
+  - **Consumed by:** `DownloadsReviewEdit`, `DownloadsYouTubeForm`, `DownloadsViewModel`.
+- `ui/screen/download/DownloadsDraftSnapshot.kt` - Process-recreation persistence of the editable downloads state.
+  - **Responsibilities:** `@Serializable DownloadsDraftSnapshot` (review draft, YouTube resolution + form fields, incl. `ytComposer`, `ytCreateArtistFolder`); `DownloadsUiState.toDraftSnapshot()`; `DownloadsDraftSnapshotStore` reads/writes/deletes `download_review_snapshot.json` in `filesDir` (null/empty deletes); ordered channel writer on an independent IO scope with `enqueueWrite` and suspending `writeNow` so debounced writes and immediate clears stay ordered and clearing cannot be lost to ViewModel cancellation.
+  - **Consumed by:** `DownloadsViewModel`, `DownloadsFragment`, `DownloadsScreen`, `DownloadsReviewEdit`/`DownloadsYouTubeForm` state restore.
+- `ui/screen/download/OwnedLibrary.kt` - Detection and cover comparison for songs already in the library.
+  - **Responsibilities:** normalized title/primary-artist index helpers (`buildOwnedIndex`, `findOwnedSong`, `catalogPrimaryArtist`, `libraryPrimaryArtist`, `normalizeOwnedTitle`, `normalizeOwnedArtist`); owned match requires both durations known and within `OWNED_DURATION_TOLERANCE_MS = 3000` ms; `compareOwnedCover` bounded sampled decode + 8x8 average hash (threshold > 10/64 differing bits), returns a bounded `download_covers/` JPEG copy only when covers differ; library files read-only.
+  - **Consumed by:** `DownloadsViewModel`, `DownloadsReviewEdit`.
+  - **Related files:** `DownloadTrackMetadata.kt`, `data/model/Song.kt`, `MetadataReader.kt`.
+- `ui/screen/library/LibraryPickContract.kt` - Shared contract for opening a library list as a value picker.
+  - **Responsibilities:** `DownloadsPickTarget` enum (artists, album artists, albums, genres); nav-arg keys `downloads_pick_mode`/`downloads_pick_context`; fragment-result keys and `pickResult(...)` bundle builder (values, album id/artist/year/genre/cover URI); `Bundle.isPickMode()`/`pickContext()` extensions; toolbar confirm menu item (`PICK_CONFIRM_ITEM_ID`, check icon, always shown) via `Menu.addPickConfirmItem`.
+  - **Consumed by:** Album/Artist/AlbumArtist/Genre list fragments (pick mode) and `DownloadsFragment` (navigate + result listener).
+  - **Related files:** `res/navigation/graph_main.xml`, `DownloadsFragment.kt`, `DownloadsLibraryPick.kt`.
+- `app/src/downloads/java/com/ssilencce/data/download/YouTubeUrlParser.kt` - Shared YouTube URL/id parser (github/fdroid only).
+  - **Purpose:** One all-shape parser for every link extraction path.
+  - **Responsibilities:** `extractVideoId`, `canonicalWatchUrl`, `canonicalMusicUrl`; accepts youtu.be (incl. `?si=`/fragments), youtube.com/www./m./music./youtube-nocookie.com, `/watch?v=` with `list`/`start_radio` in any query order, `/shorts/`, `/embed/`, `/live/`, `/v/`, `/e/`, scheme-less links, shared text and bare ids; ids keep leading `_`/`-`.
+  - **Consumed by:** `NewPipeYouTubeMusicMatcher`, `WorkDownloadManager`.
+  - **Related files:** `NewPipeYouTubeMusicMatcher.kt`, `WorkDownloadManager.kt`, downloads manifests.
+- `app/proguard-rules.pro` - Shared release R8 rules for all flavors (root file, not under `app/src/main/java`).
+  - **Purpose:** Keep reflective/JNI entry points and suppress optional desktop-JDK references for release builds.
+  - **Responsibilities:** Pre-existing OkHttp, Ktor, Jaudiotagger, Coil and `com.ssilencce.core.model.**` serialization keeps; NewPipeExtractor/Rhino block (`-keep class org.mozilla.javascript.** { *; }`, `ClassFileWriter`, `org.schabi.newpipe.extractor.timeago.patterns.**`, `-keep class org.schabi.newpipe.extractor.** { *; }`, dontwarn `java.beans.**`, `javax.script.**`, `org.mozilla.javascript.tools.**`, `jdk.dynalink.**`). No-op on `playstore`, which ships neither NewPipe nor Rhino; LAME JNI rules stay in `lib-encoder-lame/consumer-rules.pro`.
+  - **Consumed by:** R8 minification of github/fdroid release builds.
+  - **Related files:** `app/build.gradle.kts`, `lib-encoder-lame/consumer-rules.pro`, ADR-085.
+
+#### Updated existing entries (run-12 fw2/fw3 responsibilities)
+
+##### Core, data and resources
+
+- `core/model/TagSplitPolicy.kt` - Adds `joinedForDisplay()` (`, ` join for single-line display) and `joinForWriting()` (first configured separator, `; ` default for downloads); split artist/genre name maps are bounded (`MAX_SPLIT_NAME_ENTRIES = 8192`, cleared on overflow); synthetic id scheme unchanged (artist 30×10⁹, genre 40×10⁹).
+- `core/model/navigation/NavigationCustomization.kt` - `NavigationCustomizationItem.isDefault`; Aurora ribbon has six default entries (home, queue, player, folders, albums, more) plus the opt-in `downloads` entry (`isDefault = false`, promoter-only, never auto-appended to older saved states); parsing a ribbon state forces `more` enabled and `orderedItems` keeps `more` within the first six visible slots (`AURORA_RIBBON_MAX_VISIBLE_SLOTS`, `AURORA_RIBBON_MORE_KEY`); Discover catalog replaces `lyrics_status` with `tags` (`tags_label`, `ic_tag_24dp`) and `migrateLegacyNavigationKey` maps saved `lyrics_status`/`-lyrics_status` tokens to `tags`; `withEnabled(key, true)` appends absent keys so the editor can promote downloads.
+- `core/model/menu/MenuCustomizationGroup.kt` - Song group no longer contains `play_after_current`; enum gained `legacyKeyAliases` mapping `play_after_current -> play_next`; `fromPreference` migrates aliases, keeps the first saved order position and hides a merged key only when every saved occurrence was hidden; saving writes only new keys.
+- `core/model/tag/TagEditPlan.kt` / `TagEditReport.kt` - Plans include `customTags: Map<String, CustomTagOperation>` (`BatchTagEditPlan.changedCustomTags`, `planFor` propagates); `TagEditReport` adds `CustomTagWriteResult(name, operation, status)`, `FileWriteReport.customTags`, `BatchWriteReport.requestedCustomTags` included in `isFullSuccess`; `FileWriteReport.bytesChanged` (default false) also marks `FAILED && bytesChanged` as `holdsChanges`.
+- `data/local/MetadataReader.kt` - Adds `LYRICS_STATUS = "LYRICS_STATUS"` property key (TXXX description).
+- `data/local/MetadataWriter.kt` / `TagWriteVerifier.kt` - `customTagOperations(...)` supplies custom operations to the single write path (verified by read-back, file fails on mismatch); `verifyCustom(operations, after)` checks Set written/unsupported/mismatch and Clear cleared/mismatch; batch writes include custom tags in early-empty check, property overrides, verification, cancelled/failed/skipped reports and `BatchWriteReport`; existing journal backup/rollback/session undo preserved. A batch `FAILED` text/custom read-back after bytes were written auto-restores the journal backup (`rolled_back`; `rollback_failed` keeps the backup/undo entry; verification results retained; cover status reset after restore); `WroteFile.bytesChanged` flows into `FileWriteReport.bytesChanged`, and single `WriteResult` exposes `touched` (files whose descriptor was opened, including failure paths).
+- `data/local/lyrics/LyricsTranslationStore.kt` - Adds per-song language selection map `files/lyrics_translations/song_languages.json` (mutex-protected JSON object keyed by stable song id; null removes override), read/write methods, backup file listing includes it, validated restore accepts that reserved file name and merges selections with existing choices; documents remain per song/language JSON, atomic temp replace, delete-empty, negative extra-format ids; text entries exempt from 20 MiB media guard.
+- `data/local/repository/SongRepository.kt` (`RealSongRepository`) - Constructor takes `ExtraTagsIndex`; adds `songsBySortMatch(query)`; `songs(query)` and `ghostSongs(query)` include sort-name matches using only the in-memory snapshot; album/artist/search repositories also append sort matches (artist/album-artist name filtering keeps artists with sort-matched songs; basic-filter genre/playlist/year/folder searches append sort-only matches).
+- `data/local/repository/AlbumRepository.kt`, `ArtistRepository.kt`, `GenreRepository.kt`, `SearchRepository.kt`, `Repository.kt` - Album/artist/album-artist/search queries include `ExtraTagsIndex` sort matches; `SearchRepository.searchByTag(tagType, tagValue, mode, query)` does raw-column LIKE prefilter + split-aware membership check; `GenreRepository` uses one cached `GenreSplitSnapshot` (signature + 10 s TTL, IO dispatchers, `invalidateCache()`), supports `genres()`, `genres(query)`, `genre(song)`, `songs(id)`, `songs(id, query)`, `song(id)`, new `genreName(id)`, keeps legacy MediaStore path when splitting is off/API < 30, filters legacy lyrics-status markers in both paths; `Repository` adds `genreNameById` and `invalidateGenreCache()`; `TagSplitResolver.genreNames` filters markers.
+- `data/local/repository/BasicSearchFilter` (`data/local/search/BasicSearchFilter.kt`) / `data/mapper/SearchFilterMapper.kt` - New `Argument` types `ARTIST` (5), `ALBUM_ARTIST` (6), `COMPOSER` (7) (Songs+Albums compatible), routing to `SearchRepository.searchByTag`; `Artist.searchFilter()` returns `BasicSearchFilter` carrying split display name instead of raw `ARTIST_ID=?`/`ALBUM_ARTIST=?`; composer path skipped below API 30.
+- `data/local/room/PlayEventDao.kt` - Adds `distinctArtistNames()`/`allArtistFirstPlays()`/`artistFirstPlays(artistNames)` raw-name queries (kept as legacy, no longer used for profile attribution after run-12 fw12e) and per-song attribution queries `songArtistPlayCountsSince(cutoff)`, `songArtistPlayCountsBetween(start, end)` and `artistFirstPlaysBySong()` (`ArtistEventSongPlayCount`, `ArtistFirstPlayBySong`) resolved by song id through `ProfileArtistResolver`.
+- `data/local/repository/SmartRepository.kt`, `data/local/profile/ListeningInsightsStore.kt`, `ui/screen/profile/ProfileStatistics.kt` - Run-12 fw12e replaces raw-name split expansion with `ProfileArtistResolver`: per-song DAO rows are resolved by song id to current-library artists through `TagSplitResolver` (legacy stored-string fallback `/`+`\` only for missing songs), and artist totals/discoveries/first plays flow through `ProfileArtistAggregate`/`ArtistFirstPlay`; genres still split via `TagSplitSettings`.
+- `extensions/media/ArtistNameExt.kt`, `data/model/Song.kt`, `playback/PlaybackService.kt` (widget state) - `String.displayArtistName()` and `Song.toMediaItem()` display-join split artists with `, ` when artist/album-artist splitting is enabled; `resolvedArtistName()` stays raw for identity/navigation.
+- `data/local/repository/PlayAgainStore.kt` - Adds `setCount` exact 0..99 count (0 removes row, absent queues not created); exact counts still consume only at a natural end.
+- `data/local/repository/NamedQueueRepository.kt`, `data/model/NamedQueueBrowserEntry.kt` - Adds `moveItemAfterResume(queueId, fromIndex): Boolean` (single Room transaction moving stored item directly after stored resume item, preserving resume media id, no-op/false for resume row or already-next row, never activating queue) and `NamedQueueBrowser(entries, resumeIndex)`.
+- `data/remote/deezer/model/DeezerAlbum.kt`, `DeezerTrack.kt` - Parse optional `cover_xl` and prefer it for `ImageSize.LARGE` before `cover_big`; `coil/fetcher/AudioCoverFetcher.kt` requests `ImageSize.LARGE` for large requests (threshold 256 px per fw12d, previously 600 px) even when the preferred image-size preference is smaller.
+- `util/Preferences.kt` - New keys/helpers: `lyricsTranslationFavoriteLanguages` (`lyrics_translation_favorite_languages`, ordered normalized unique tags comma-separated, key removed when empty); `downloadsOutputRoot`, `downloadsCreateAlbumFolder` (default true), `downloadsCreateArtistFolder` mirroring legacy album-folder value until set plus `migrateDownloadsFolderPreferences()`; `songVideoDisplayMode` (`song_video_display_mode`, default `InCover`); `tagPlayAllMode`/`setTagPlayAllMode` (hashed `play_all_mode_tag_<hex>`); `tagSplitSettings` absent `tag_split_*` = enabled, one-time `tag_split_defaults_migrated` writing all four fields true in `migrateLegacyPlaybackPreferences()`; marker-gated `navigation_ribbon_downloads_migrated` migration hiding downloads in an untouched run-12 default ribbon and enabling it in the More row.
+- `util/BackupHelper.kt` - `lyrics_translations/*.json` backup/restore includes the reserved `song_languages.json` (same bounded JSON entry rules, no new content type); restore merges per-song language choices with existing map; UI customization, profile, song videos unchanged.
+- `res/navigation/graph_main.xml` - `nav_lyrics_status` replaced by `nav_tags` (`TagsFragment`, `@string/tags_label`); `nav_albums`, `nav_artists`, `nav_album_artists`, `nav_genres` gain optional `downloads_pick_mode` (boolean default false) and `downloads_pick_context` (nullable string); `nav_downloads` keeps internal pages.
+- `res/values/strings.xml` + `res/drawable/ic_tag_24dp.xml` - English-only `tags_*`/`custom_tags_*`/`batch_tag_editor_custom_changes`, `downloads_browse_library`, `downloads_browse_artists`, `downloads_browse_album_artists`, `downloads_browse_albums`, `downloads_browse_genres`, `downloads_pick_confirm`, `downloads_pick_selected`, `downloads_field_composer`, `downloads_error_network`, `downloads_error_no_match`, `downloads_error_extraction`, `downloads_error_storage_write`, `downloads_copy_details`, `downloads_error_details_copied`, `downloads_download_action`, `seek_release_to_cancel`, `seek_cancelled`; old `lyrics_status_*` removed (no other locale had them); `action_queue_next` English changed to "Play next"; obsolete `put_after_current_track`/`queue_action_play_after_current` remain defined for locale coverage; new tag glyph `ic_tag_24dp` used by drawer/editor/empty state; song/playlist-song menus keep only `action_play_next`.
+- `res/xml/preferences_screen_appearance.xml`, `preferences_screen_lyrics.xml`, `preferences_screen_library.xml`, `arrays.xml`, `menu_now_playing.xml`, `layout/fragment_peek_player.xml` - Song video display-mode list (depends on `song_videos_enabled`), favorite translation-languages preference, four `tag_split_*` switches `defaultValue="true"`, `action_song_video_display` overflow item, legacy Peek root wrapped in a `FrameLayout` for the fullscreen background host; `strings.xml` English labels added next to related keys.
+- `MainActivity.kt` / `MainModule.kt` / `App.kt` - `MainActivity` launches incremental `ExtraTagsIndex.refresh()` on first create after permissions/setup; `MainModule` replaces the temporary lyrics-status single/viewmodel with `ExtraTagsIndex(context = androidContext(), repository = lazy { get<Repository>() })` (lazy provider resolved only inside `refreshWithSongs()` on IO after the cache load; never an eager `get()` at construction, avoiding the `RealSongRepository -> ExtraTagsIndex -> Repository -> RealSongRepository` Koin cycle) and `TagsViewModel(extraTagsIndex = get())` (no unused `repository` argument; `refreshWithSongs()` supplies songs), injects `extraTagsIndex` into `RealSongRepository`/`TagEditorViewModel`/`BatchTagEditorViewModel`, and playstore no-op `DownloadManager` implements `reconcileActiveStages`/`presenceByKey`/`trackPresenceQueries`; `App` starts an IO `ExtraTagsIndex` refresh at startup and registers a process `MediaStoreObserver` for incremental refreshes on audio MediaStore changes.
+- `ui/screen/lyrics/LyricsViewModel.kt` - Translation state now has an effective per-song language flow, default-language flow and using-default flag (plus document, busy, messages, model-download events); per-song language loaded from `LyricsTranslationStore` on song load and stored by `setTranslationLanguage` (null clears to global default; no global preference write), with a load-generation guard against stale reloads; manual save and automatic translation pin the song's language; `LYRICS_TRANSLATION_LANGUAGE` changes only affect songs without a per-song choice.
+- `ui/screen/lyrics/translation/LyricsTranslationEditorDialog.kt` - Language picker gains `Default (<global target>)` first entry (clears per-song override), 58 ML Kit languages with a star toggle per row, pinned **Favorites** section first in saved order, then **All languages**; keeps per-line fields, Paste block splitter, Clear translations, Save, busy state, explicit model-download dialog with Wi-Fi-only switch/size estimate, auto-translate hidden when unavailable.
+- `ui/screen/settings/PreferencesScreenFragment.kt` - Routes `lyrics_translation_favorite_languages` to Compose `LyricsFavoriteLanguagesDialog` sheet and refreshes its summary on open/change (default summary or pinned display names); `DownloadsPreferencesFragment` keeps the Settings > Downloads Wi-Fi/notice rows and adds the two folder switches (`downloads_create_artist_folder`/`downloads_create_album_folder`), calling `Preferences.migrateDownloadsFolderPreferences()` before inflation; legacy `downloads_create_album_folder(_summary)` strings stay defined but are unused by the two-switch UI.
+- `ui/screen/tageditor/SongTagEditorActivity.kt`, `TagEditorResult.kt`, `TagEditorViewModel.kt`, `AbsTagEditorActivity.kt`, `BatchTagEditorViewModel.kt`, `BatchTagEditorScreen.kt`, `BatchTagEditorActivity.kt` - Single-song editor appends the Compose custom-tags section after song fields (`SingleCustomTagRow` state from `TagEditorResult.customTags`), validates on save, merges custom operations into `propertyMap` and returns `customTagOperations()`; `TagEditorViewModel` takes `ExtraTagsIndex`, writes custom operations through `MetadataWriter`, collects `customTags` through `ExtraTagsReader`, and after any write attempt invalidates/refreshes `writeResult.touched` song ids in `ExtraTagsIndex` regardless of `isSuccess`; `AbsTagEditorActivity.writeTags` passes `customTagOperations()`; batch editor adds `BatchCustomTagRow`, `validateBatchCustomTagRows`, `batchCustomTagOperations`, `Ready` exposes `customTags`/`customTagErrors`/`changedCustomTagCount`/gates `canSave`, aggregates common vs "Varies" rows across readable files, wires add/edit/remove/restore callbacks, includes custom ops in `BatchTagEditPlan`, refreshes `ExtraTagsIndex` for ids with `holdsChanges || bytesChanged` after save (and readable selection ids on cancellation/error), and reports custom tag verification statuses (skipped files carry custom `NOT_ATTEMPTED`).
+- `res/xml/preferences_screen_downloads.xml` + `PreferencesScreenFragment.DownloadsPreferencesFragment` - Settings > Downloads adds Artist folder and Album folder switches (both default on; legacy single switch migrated once), alongside Wi-Fi only, fixed-2 info row and notice reset.
+- `ui/component/base/AbsPlayerFragment.kt` - Now Playing menu item `action_song_video_display` toggles the persisted display mode and keeps title/checked state in sync (Aurora reuses handler); blurred backdrop memory-cache key renamed to `nowplaying:blur:<songId>:<radius>` so it cannot share a prefix with the sharp cover key.
+- `ui/component/base/AbsRecyclerViewFragment.kt`, `ui/component/base/QuickSearchSupport.kt` (`QuickSearchHost`), `ui/screen/library/search/SearchFragment.kt` - Attached-view/`isAdded`/activity/`_binding` guards and safe host resolution around posted margin runnables, LiveData observers, `snapshotFlow` and IME frame/inset callbacks; no behavior change while attached.
+- `ui/component/compose/FloatingChrome.kt` - Adds `Modifier.floatingChromeStackOffset(gap = 8.dp)` placing a bottom-pinned element (queue Locate pill) 8 dp above the topmost floating chrome element: anchors on `max(animated navigation height, frame IME height)` using the same `auroraNavigationTween()` and layout-phase `imeChromeBottomInset` read as `searchPillChromeOffset`, uses live mini-player margin (`mini + search accessory`) when shown or `bottomSearchAccessoryHeight - gap` otherwise, no per-frame recomposition.
+- `ui/component/compose/MediaImage.kt` - Root Box carries `rememberConstraintsSizeResolver` in placeholder/loading/success states; request remembered on `(model, context, sizeResolver)`; bounded thumbnail decode at the row's laid-out size (see run-12 fw3 fix above).
+- `ui/component/compose/menu/MenuItem.kt`, `OverflowMenu.kt` - `MenuItem.Button.DropDown` gains optional `onLongClick` (null default); `OverflowMenu` renders rows with `DropDown.onLongClick` through `LongPressMenuItem` and dismisses on either action.
+- `ui/component/compose/playagain/ScheduledRepeatIndicators.kt` - `ScheduledRepeatBadge` 30 dp ring with 3 dp white stroke on 82 % black fill, 11–12 sp tabular digits, `9+` above nine; `ScheduledRepeatBadgeSize` shared diameter; `ScheduledRepeatChip` adds `onLongClick` for the exact-count modal while tap keeps the remove-one/all dropdown.
+- `ui/screen/queue/QueueScreen.kt` - Compact queue drag: when any drag starts (`reorderInfo != null` or `blockDragActive`) all rows render compact one-line 28 dp rows (title only, no cover/artist/album/duration/menu) with 180 ms `animateContentSize` transition and transition-only clipping, stable drag-handle node, uniform compact height/current-song inset omitted; on drop rows animate back and a 220 ms `LaunchedEffect` reveals the dropped row via minimal `animateScrollBy`/fallback `animateScrollToItem`; block-drag loop frame-time based with proximity + hold multiplier, single-row custom `rememberScroller` hold provider and pointer-driven `QueueEdgeHoldTracker`; unfiltered queue passed directly to `itemsIndexed` (no per-swap `IndexedValue` wrapper), `queueKeyOrder` remembered on `playQueue`; `QueueRowSurface` renders shape/background/border/shadow/content colour without clipping children; Locate pill uses `floatingChromeStackOffset(8.dp)` in shell and `searchBottomPadding + 48.dp + 8.dp` in dialog-hosted queue; row overflow has one Play next entry using `action_queue_next` enabled for `itemIndex != queueRowCurrentIndex` (rows above current included), removed `onPlayAfterCurrentClick`/`onPutAfterCurrentTrackClick`; `viewedBrowser: NamedQueueBrowser` carries `resumeIndex` used as shown non-active queue's current row; `viewedQueueRows.indexByKey` maps each displayed row key to its stored `NamedQueueBrowserEntry.queueIndex`, and `playNextQueueSong` calls `playItemAfterCurrent` for the active queue (`queueIndexByKey`) or `playNextNamedQueueItem` for the shown saved queue (strictly `viewedQueueRows.indexByKey[songKey]`, no displayed-index fallback) and bumps `viewedQueueRevision`; row tap, menu Remove from queue and swipe remove/undo use the same stored key map; long-press Play again in Aurora/classic overflow opens `ScheduledRepeatStepperModal` (`setScheduledRepeats` on Confirm), tap still +1.
+- `ui/screen/queue/QueueReorderDrag.kt` - Adds `QueueDropReveal`, `QueueEdgeAutoScrollPolicy` (64 dp edge zone, 420 dp/s block base speed, 1.2 s hold ramp to 6× multiplier, proximity/hold/speed math) and `QueueEdgeHoldTracker` (non-Compose edge-hold tracker for the reorderable scroller).
+- `ui/screen/player/PlayerViewModel.kt` - `playItemAfterCurrent`/`playAfterCurrentSong` decide above/below from displayed positions (`position.current`, `position.getPositionForIndex`) and compute the move target with `position.getIndexForPosition(insertionDisplayPosition)` so Play next lands directly after current under fixed shuffle, normal and Randomize while every other row keeps its relative shuffled order; timeline fallback only when the position mapping is stale; `loadNamedQueueSongs` replaced by `loadNamedQueueBrowser(queueId): NamedQueueBrowser` (rows + stored `resumeIndex`); adds `playNextNamedQueueItem(queueId, fromIndex) -> Boolean`; removes `moveToNextPosition`; adds `setScheduledRepeats(mediaId, count)` setting exact count in active named queue via `PlayAgainStore.setCount`.
+- `playback/notification/SsilencceMediaNotificationProvider.kt`, `CustomLayoutMediaNotificationProvider.kt`, `ClassicMediaNotificationProvider.kt` - Installed through `SafeMediaNotificationProvider` wrappers in `PlaybackService`; async artwork/palette/per-song-color callbacks share the suppression gate and rejected foreground promotions degrade through the service fallback; Classic/Custom still suspend late rebuilds while hidden; no layout/provider behavior change.
+- `playback/PlaybackService.kt` - Installs `SafeMediaNotificationProvider` wrappers for all three providers with generation check, shared notification suppression gate, latest-notification cache and foreground-start rejection route; `onForegroundStartBlocked`/fallback is non-retrying (try direct typed `Util.setForegroundServiceNotification` when allowed, else `NotificationManager.notify()` with resumable MediaSession controls, throttled logs, progress refresh pauses retries while blocked, blocked state resets on visibility change); `onStartCommand` handshake covers all non-Media3-custom/self-start intents: promote with media notification when it may be shown and exists, otherwise deferred secret placeholder start/stop; `super.onStartCommand()` wrapped for rejected `stopSelfSafely()` promotion; Media3 custom-action and self-start intents skipped; manifest checks confirmed `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `android:foregroundServiceType="mediaPlayback"`. MediaStore observer also calls `repository.invalidateGenreCache()`; Auto/AAOS genre queue source display names use `genreDisplayName(id)` from `genreNameById`; scheduled Play again crossfade commits with `crossfadeController.isManualSkip` are never treated as natural end (Next never consumes a repeat); widget `PlaybackState.currentArtist` uses display-joined artists.
+- `playback/crossfade/CrossfadeController.kt` - Tracks `isManualSkip` for the in-flight preload/fade/commit started by explicit Next, reset on finish/abort; used by PlaybackService so manual crossfade skip does not consume scheduled repeats.
+- `playback/PlaybackService.kt` (repeat + genre notes) - Explicit stop, seek, previous and Cast no-consume behavior unchanged.
+- `ui/screen/player/cover/page/ImageFragment.kt` - Waits for `player_image` layout and reloads on size changes; requests exact square decode `side = max(view.width, view.height)` capped at `max(screenWidth, screenHeight)` and `MAX_PLAYER_COVER_SIZE_PX = 2048`; memory-cache key includes requested size + artwork identity; generation counter guards stale callbacks/palettes; fullscreen background mode releases the in-cover overlay, hides the cover image (alpha 0) while a clip exists, mirrors the actual `Shapeable` corner radius, and forwards song playing/position/duration state.
+- `ui/screen/player/cover/CoverPagerFragment.kt` - Collects `progressFlow`/`durationFlow`/`colorSchemeFlow`/`SongVideoStore.revision`, manages the fullscreen `SongVideoBackgroundHost` behind the player root (attach on resumed/visible, release on pause/edit/screen-off; fw12d keeps fullscreen video playing while In cover still releases on lyrics; run-12 fw12g plays fullscreen video behind the hosted inline one-line/Navigation lyrics, with no fullscreen-video lyrics surface), passes playback state to cover pages, calls `host.show(file, fullscreenTransform)`, notifies `onVideoBackdropChanged` via `backgroundVideoHostView()`/`host.visibleHostView()` (no `setLyricsMode`) and `currentCoverSize()` and handles per-song effective display mode/`song_video_display_mode`. Run-12 fw12f observes `videoChromeHidden`/`videoLyricsNavigation`/`lyricsFullscreen` and calls `applyVideoHostChromeState(animate)` -> `host.setChromeVisible(!(hidden || navigation || fullscreen), animate)` plus `host.setSoftBlur(navigation)` (Navigation-mode ~10 dp blur on API 31+), reapplied after `host.show`.
+- `ui/screen/player/aurora/AuroraPlayerScreen.kt` - `PlayerProgress` wraps its slider row in `SeekCancelableSliderRow`; non-squiggly Compose Slider updates `SeekCancelState` and skips `seekTo` when `consumeCancel()` is true; old X `AuroraIconButton` removed (squiggly `MusicSlider` keeps its own overlay); observes display mode/videos-enabled/`SongVideoStore.revision` and per-song `SongVideoStore.config` (effective mode, `showVideo`, override), uses `Modifier.songVideoBackdrop` measured soft gradients (transparent centre; no uniform panel scrim, no lyrics scrim branch; alpha multiplied by chrome fade) with `LocalTextStyle` text shadow and `LocalSongVideoBackdrop`/`songVideoIconShadow` icon halos while a fullscreen background clip is active, adds overflow quick toggle plus per-song Show cover/Show video, Adjust video and per-song display cycle items, skips Gradient cover mask in fullscreen mode; long-pressing `ScheduledRepeatChip` or overflow Play again action opens `ScheduledRepeatStepperModal`, tap behavior unchanged. Run-12 fw12f auto-hides the chrome over a fullscreen clip only: shown on entering/song/panel change and on any tap/gesture/button/seek/pointer/overflow/repeat/Play-again/overlay interaction; 4 s timer blocked while `!shown`, window unfocused, `videoSeeking` (PlayerProgress `onSeekingChanged` for Slider/MusicSlider), `videoPointerDown`, overflow menu, repeat-options modal, Play-again stepper, `videoLyricsNavigation` or touch exploration; `videoChromeAlpha` animates in 200 ms or instantly when `rememberAnimationsEnabled()` is false/scale 0 and multiplies the chrome `graphicsLayer` plus backdrop gradients; hidden state renders only the consuming `VideoHiddenTapCatcher` (the hidden bottom bar with play/pause button, optional title and 2 dp progress line is rendered once by `AbsPlayerFragment`'s shared over-video overlay); collects `PlayerViewModel.videoChromeInteraction` and publishes `setVideoChromeHidden`. Run-12 fw12g publishes the measured scrim root/anchor bounds as `VideoLyricsControlsBounds`, collects `videoChromeHideRequests` so a tap outside the lyric area hides visible chrome, remembers chrome visibility across lyrics Navigation and restores it on close, and makes the chrome Box inert (`clearAndSetSemantics {}` + consuming `pointerInput`) while `!videoControlsVisible || lyricsNavigationActive`; the player-root `LyricsTopControls` are hidden while `videoBackdropActive` and Navigation renders its own shared top-right row.
+- `ui/screen/lockscreen/LockScreenPlayerScreen.kt`, `ui/screen/miniplayer/MiniPlayerScreen.kt` - Compose seek rows use `SeekCancelableSliderRow`/`SeekCancelState`; dead X buttons removed; releasing on the pill cancels without calling `onSeekTo`/`onSeek`.
+- `ui/component/views/SongVideoView.kt` - `TextureView` transform fixed to ExoPlayer-style center-crop (only overflowing axis scaled around view centre: `scaleX = videoAspect/viewAspect` or `scaleY = viewAspect/videoAspect`, otherwise identity); exposes `setSongPlaybackState` syncing clips within ±3 s of song duration (`SYNC_MAX_DIFF_MS = 3000L`, `SYNC_TOLERANCE_MS = 400L`) for seek/pause/resume/screen-on resync while other clips/GIFs loop and synced clips pause/resume with music even when Pause video with music is off; keeps outline clipping for in-cover shape.
+- Note: `SongVideoBackgroundHost.kt` and `AuroraSongVideoScrim.kt` are new files documented above; `AudioCoverFetcher.kt`/`MediaImage.kt`/`ScheduledRepeatIndicators.kt`/`LyricsStatus.kt`/`Id3DownloadTagWriter.kt`/`WorkDownloadManager.kt` entries in the earlier run-12 sections were also updated in place for the final wording.
+
+##### Downloads (`src/main`, `src/downloads`, `src/nodownloads`)
+
+- `core/model/download/DownloadTrackMetadata.kt` - Adds defaulted serialization-compatible fields/helpers: `genre`, `outputRootPath`, `createAlbumFolder` (default true), `createArtistFolder` (nullable legacy mirror, `effectiveCreateArtistFolder`), `ownedLibraryPath`, `editedFields`; `DownloadEditedField` (TITLE, ARTISTS, ALBUM_ARTIST, COMPOSER, ALBUM, YEAR, TRACK_NUMBER, GENRE, COVER) and `withCatalogEnrichment` (completes missing fields, keeps edited/cleared values, preserves destination/owned path); `composer`, `genres`; `downloadsPresenceKey()` extension (presence key shared by UI/manager).
+- `core/model/download/DownloadOutputPaths.kt` - Independent artist/album folder segments; `mainArtistSegment` prefers album artist over track artist (first segment before `/`/`,`; album-artist fallback); signatures `relativePath/absolutePath(metadata, createArtistFolder = metadata.effectiveCreateArtistFolder, createAlbumFolder = metadata.createAlbumFolder)`; canonical root containment with unknown-segment fallback; preview equals real output path.
+- `core/model/download/LyricsStatus.kt` - `tagValue`/helpers/constants as described in the contract additions; legacy whole-TCON marker helpers only for reading old files.
+- `core/model/download/YtModels.kt` - `AudioStreamInfo` gains `durationMs`.
+- `data/download/YouTubeMusicMatcher.kt` - Adds default `clearExtractionCache() {}`.
+- `data/download/DownloadTagWriter.kt` - `write(mp3, metadata, ytUrl, coverJpeg, lyricsStatus)` and `verify(mp3, metadata, lyricsStatus = null)` (optional third expected status); TCON is real genre, status goes to `TXXX:LYRICS_STATUS`.
+- `data/download/DownloadManager.kt` - Adds `reconcileActiveStages()`, `presenceByKey: Flow<Map<String, LibraryPresence>>`, `trackPresenceQueries(metadatas)` (replace tracked set); `presence(metadata)` stays a thin distinct map over shared state.
+- `data/download/Id3v23TagCodec.kt` - Adds `txxxBody`/`parseTxxx` (UTF-16 with BOM) for `TXXX:LYRICS_STATUS`.
+- `data/download/Id3DownloadTagWriter.kt` - Configured-separator joining for TPE1/TPE2/TCOM/TCON (default `; `), real English genre TCON or review-edited genre (blank/marker omitted), `TXXX:LYRICS_STATUS` only for non-empty `tagValue`, composer TCOM, read-back verify TPE1/TPE2/TCOM/TCON/TXXX/APIC.
+- `data/download/DeezerMusicCatalog.kt`, `DeezerDtos.kt` - Sends `Accept-Language: en` on every Deezer request and `Cache-Control: no-cache` on album detail; album detail DTO keeps `genres` as raw `JsonElement`, `genreNames()` tolerantly parses `{"data":[{"name":...}]}`/bare arrays/strings; `metaFromListTrack` fills `genres` + `; `-joined `genre` preset for album/playlist/full-track flows (browse/search empty); extracts composer from contributor roles (`composer`/`writer`/`author`/`lyricist`, excluded from TPE1 artists); existing catalog behaviors unchanged.
+- `data/download/OnlineDownloadLyricsResolver.kt` - Keeps LRCLIB get/search ±2 s then NetEase, Deezer skipped, Error when all unreachable; root exceptions logged with `DownloadLyrics`.
+- `app/src/downloads/java/com/ssilencce/data/download/NewPipeYouTubeMusicMatcher.kt` - Uses `YouTubeUrlParser`; every extractor call runs on a daemon cached pool behind `boundedCall` (whole-match 180 s, resolve/stream 120 s; sliced waits keep cancellation responsive; top-level `MATCH_EXECUTOR` because companion property crashed lintVitalAnalyze FIR); deadline throws `YouTubeMatchTimeoutException` (plain Exception) while rogue thread interrupted/abandoned; `boundedCall` wait now on `Dispatchers.IO`; `streamInfo` retries once after `clearExtractionCache()` (stream cache + `YoutubeJavaScriptPlayerManager.clearAllCaches()`); `audioStream` forces fresh extraction; propagates `contentLength`/`durationMs`; failures degrade to empty/null and log root exceptions under `YouTubeMatcher`.
+- `app/src/downloads/java/com/ssilencce/data/download/OkHttpDownloader.kt` - Derived client clears inherited app interceptors (JSON Content-Type) and disk cache; keeps raised timeouts (15/20/20 s) and adds `callTimeout(60 s)`; extractor headers forwarded; desktop Firefox UA only when extractor set none.
+- `app/src/downloads/java/com/ssilencce/data/download/WorkDownloadManager.kt` - Adds/updates: stage deadlines (transcode 600 s, tagging write 180 s, verify 120 s, lyrics resolve/embed 180 s, catalog enrich 60 s, audio copy 120 s no-byte stall bound; `TimeoutCancellationException` caught before generic cancellation and routed to `failAttempt` with stage code + `timeout` detail); `chooseUrl` falls back to pasted URL on matcher timeouts; `recoverHostIfMissing()` on manager init and `resumeAll()` clears `hostLost`; direct-path publish failure falls back to SAF publish (no-clobber both paths); stage failure logs by tag `WorkDownloadManager`; `DownloadFailure` carries cause; `insertOrRevive` upserts fresh row for terminal/stale same-id jobs and revives terminal row on re-enqueue; YouTube job id `yt-v-<videoId>` (fallback `yt-<trackKey>`); extraction cache cleared on failed Matching/Downloading attempts and retries; `reconcileActiveStages()` re-hosts/resumes runnable jobs or resets all orphaned active stages (including rows with future `nextAttemptAt` retry backoff) to `Queued` with `progress=0`/`error=null`/`nextAttemptAt=0` when paused/Wi-Fi-blocked/host-lost (partial cache files kept, re-checked/persisted under `claimMutex` skipping running ids) and heals host gate/schedule; owned jobs early-persist as `Skipped` against `ownedLibraryPath` before path revalidation/enrichment; `computeOutputPath` delegates to `DownloadOutputPaths.absolutePath` under job root, accepts library root/chosen root/last-chosen downloads root in containment; enrichment delegates to `withCatalogEnrichment`; audio download enforces `maxAudioBytes` (duration-derived 512 kbps × 4 headroom, extractor size × 1.5 + 1 MiB, bitrate bound, 32 MiB floor / 512 MiB ceiling) and completeness against Content-Length/extractor size (206 appends resume offset) + stream duration tolerance max(10 s, 5 %), rejecting oversize/incomplete as retryable `download_failed`; shared presence recompute loop (`presenceRecomputeLoop` + `computePresenceMap`, coarse signals only: job id/stage/path set, library generation via `invalidateLibraryIndex`, tracked-key set; no MediaStore query/JSON decode on progress-only persists); cancel/skip `stopJob` persists terminal stage under `claimMutex`, `processJob` bails if entry stage unclaimable and re-checks `isStopped()` before stages/publish, `transition`/`persistProgress` never overwrite terminal stage; `openStreamConnection` manual redirect walk (max 5 hops, non-http(s) refused, https→http downgrade refused); `maybeRebuildPlaylist` resolves library songs incl. extra-format via `songByFilePath` in collection order; progress persists ≤ 500 ms; stable code errors; run-12 fw12c offline wait fix: `nextWakeDelayMs()` reads authoritative Room rows (not the async `entitiesState` cache) so persisted retry backoffs always arm the pump wake; `GateSnapshot` pause/network gate matches the WorkManager CONNECTED/Wi-Fi-only constraint (offline/Wi-Fi-blocked jobs never claimed or failed; running jobs cancelled resumably with stages/files/attempts untouched; network callbacks and preference listeners update the gate, kick and re-host; `reconcileActiveStages` treats network-blocked as not runnable), and the live jobs flow maps entities with `toUiDomain(gate)` to non-persisted `waitingReason` (`Paused`/`Network`/`Wifi`/`Retry`).
+- `app/src/downloads/java/com/ssilencce/data/download/DownloadWorker.kt` - Foreground-notification refresh failures swallowed per tick; non-cancellation host exception logs, calls `onHostLost()` (resumable successor) and returns `Result.retry()`; `awaitIdle`/`onHostLost` cancellation behavior unchanged.
+- `app/src/downloads/java/com/ssilencce/data/download/LameMp3Transcoder.kt` - Root exceptions logged with tag `LameMp3Transcoder`; existing streaming/decode/resample/failure behavior unchanged.
+- `app/src/downloads/AndroidManifest.xml`, `app/src/github/AndroidManifest.xml` - VIEW filters add youtu.be, youtube.com, www.youtube.com, m.youtube.com, music.youtube.com, youtube-nocookie.com, www.youtube-nocookie.com alongside Spotify/Deezer hosts; share alias and dataSync service/receiver unchanged.
+- `ui/screen/download/DownloadsViewModel.kt` - Adds review draft state (serializable `DownloadsTrackDraft`/`DownloadsReviewDraft`, restored on init from snapshot then persisted via 600 ms debounced collector), immediate ordered snapshot persistence helpers, `dismissReview`/`goHome`/`goBack`/YouTubeForm back/successful `enqueueYouTubeForm` clear pending draft/form state and persist, `persistDraftSnapshotNow(onDone)` awaited before picker navigation, `applyLibraryPick(...)` routes result by field context (album fills album artist/year/genre and cover via bounded JPEG path); `ytComposer` + review `composer`; `downloadsJobFor` prefers active/NeedsChoice and returns latest Failed, `finishedStages` includes Failed; `isYouTubeLink` host-based and `extractDownloadUrl` accepts scheme-less YouTube links/strips wrapping punctuation; `onScreenShown()` calls `reconcileActiveStages()`; `trackPresence` registers page metadatas once and collects shared `presenceByKey` map (no per-track collectors); `ownedByKey` UI state with 60 s TTL cached library index off IO; review draft `createArtistFolder`, `ownedIndices`, `downloadAnywayIndices`, `ownedCoverPath`, `useOwnedCover`; single owned confirm enqueues nothing and shows owned badge message; existing notice gate, cover copy, destination defaults, YouTube preview/output-path behavior retained.
+- `ui/screen/download/DownloadsFragment.kt` - Consumes live `DownloadShareLinks.links` SharedFlow plus pending-slot consume in `onCreate`/`onResume` (each offer handled once via `consumeOffer`); adds `browseLibrary(target, context)` navigation to `nav_artists`/`nav_album_artists`/`nav_albums`/`nav_genres` with pick args (`launchSingleTop`) and result listener forwarding results to `DownloadsViewModel.applyLibraryPick`.
+- `ui/screen/download/DownloadShareLinks.kt` - Adds conflated `links` SharedFlow alongside one-shot pending holder; `consumeOffer` marks an offer handled exactly once.
+- `ui/screen/download/DownloadsScreen.kt` - `LaunchedEffect(viewModel) { viewModel.onScreenShown() }`; `DownloadsRoute` takes `onBrowseLibrary` wrapped with `persistDraftSnapshotNow`, threads to review sheet/YouTube form; home/search/detail/queue unchanged visually; run-12 fw12c home strip selects an active job without wait reason first, otherwise a waiting job, showing `downloadsJobStatusLabel` with determinate/static persisted progress.
+- `ui/screen/download/DownloadsSearch.kt` - Presence only for active/NeedsChoice jobs (failed shows Retry, cancelled/finished falls through to Download, never spinner); zero-result search shows `AuroraEmptyState` with existing empty strings; bottom search pill/offset retained.
+- `ui/screen/download/DownloadsDetail.kt` - LazyColumn keys are `"<index>-<presenceKey>"` via `itemsIndexed` (playlist repeating a track cannot crash); per-track active-only presence/Retry/Download states; review path before enqueue.
+- `ui/screen/download/DownloadsComponents.kt` - Per-track download button announces `downloads_download_action` ("Download %1$s") with track title; failed jobs show Retry, cancelled/finished rows fall through to Download (no spinner); shared presence rendering; run-12 fw12c adds `downloadsWaitingReasonLabel`/`downloadsJobStatusLabel` for the `downloads_stage_waiting_*`/`downloads_stage_paused` labels.
+- `ui/screen/download/DownloadsQueue.kt` - In progress / Needs attention / Queued / Finished today sections; per-row cancel/retry/choose; failed rows show UI-derived category short reason (network `download_failed`, no match `match_failed`, extraction `invalid_youtube_url`/`no_audio_stream`, encode `transcode_failed`, storage `storage_access_required`/`library_write_failed`, tag `tagging_failed`/`cover_fetch_failed`/`tag_writer_unavailable`) and a **Copy details** clipboard action (`buildDownloadErrorDetails`: title/artists/album/job id/source/stage/error/reason/YouTube watch URL/output path/created time — never stream URLs/headers); raw error codes mapped to localized `downloads_error_*` strings; run-12 fw12c places waiting rows (`waitingReason != null`) in the Queued section with `downloadsJobStatusLabel` and, for non-paused waits with an error, the localized short reason, while Failed rows remain in Needs attention with Retry/Copy details.
+- `ui/screen/download/DownloadsReviewEdit.kt` (UI notes) - Shared fields prefill common values (blank when differing); on confirm blank shared album/album-artist/year/genre keeps each track's own value (non-blank overrides all; single track blank clears); picked shared cover applies to all, otherwise each track keeps own; destination section SAF tree flow persists last root.
+- `ui/screen/download/DownloadsYouTubeForm.kt` - Adds album artist, track number, composer (`downloads_field_composer`), genre, destination section, Album folder/Artist folder checkboxes, Browse library buttons for Artists/Album/Album artist/Genre, absolute final-path preview; field labels use `label` slot; editable form remains the YouTube review step behind notice gate.
+- `ui/screen/download/DownloadsChooseVersionSheet.kt` - Existing candidates/preview/paste/Skip/Download this flow; preview player unchanged (15 s preview from `previewStream`, fallback `audioStream`).
+- `ui/screen/library/LibraryViewModel.kt` - `forceReload(ReloadType.Genres)` and `reloadAll()` invalidate genre split cache before fetching.
+- `ui/screen/library/genres/GenreDetailViewModel.kt`, `GenreDetailFragment.kt` - `reloadAfterMediaChange()` invalidates genre cache before reloading content on `MediaEvent.MediaContentChanged`; uses snapshot genre names.
+- `ui/screen/library/albums/AlbumListFragment.kt` - Album pick returns most common split genre (when splitting enabled) instead of raw combined tag; pick mode hides play-all header/Play action, wires adapter pick mode, toolbar Use selection returns album name + album artist/year/most-common genre/cover URI, `albumClick` no-op while picking.
+- `ui/adapters/album/AlbumAdapter.kt`, `ui/adapters/artist/ArtistAdapter.kt`, `ui/adapters/GenreAdapter.kt` - Optional `pickMode` (default false): tap/long-press toggles adapter-owned selection (Album single-select by id; Artist/Genre multi-select by name), checked visuals (`isActivated` + "Selected" state description), play/overflow affordances hidden, `onPickSelectionChanged`, `pickSelection()`.
+- `ui/screen/library/artists/ArtistListFragment.kt` (Artists + Album artists) and `genres/GenresListFragment.kt` - Same pick plumbing; confirm returns selected names in selection order; nav args accept optional pick mode/context.
+- `app/src/main/java/com/ssilencce/ui/component/compose/aurora/AuroraNavigation.kt` - Routes Discover `tags` drawer key to `R.id.nav_tags` (replaces `lyrics_status`), `drawer_downloads` to `R.id.nav_downloads`; ribbon `downloads` remains opt-in via navigation customization; `MAX_FIXED_NAVIGATION_SLOTS` references `AURORA_RIBBON_MAX_VISIBLE_SLOTS`.
+- `ui/component/preferences/dialog/NavigationCustomizationDialog.kt` - Cannot hide ribbon `more`; opt-in entries absent from saved order render unchecked and are excluded from visible count; saved `lyrics_status` migrated on read.
+
+#### Verification
+
+- Documentation/source reconciliation only. Verified the new paths/symbols referenced above against the working tree (ExtraTagsIndex, TagsFragment/Screen/ViewModel, CustomTagRules/CustomTagEditorUi, GenreSplitIndex, LyricsFavoriteLanguagesDialog, SongVideoDisplayMode/BackgroundHost/Scrim, SeekCancelPill/Overlay, ScheduledRepeatStepperModal, MenuItemLongPress, SafeMediaNotificationProvider, DownloadsReviewEdit/LibraryPick/DraftSnapshot/OwnedLibrary, LibraryPickContract, YouTubeUrlParser, proguard-rules.pro), the integrated tree's compile-green worker STATUS records, and ADR numbering (ADR-085 was the last, ADR-086 added). No feature source, version, metadata, README, contributor, test or locale file was edited by this docs worker; no device/emulator was used. The docs-only compile gate (`.orchestra/build-gate.ps1`, all three flavors) is recorded in `openspec/changes/docs-sync-fw12c/DOCS_DELTA.md`.
+
+### 2026-12 run12 fw12d additions and integration updates
+
+Applied the final deltas of run-12 fix wave 4 after `docs-sync-fw12c`: the five source briefs
+`queue-select-shape-fw12d`, `queue-order-switch-fw12d` (merged by `merger-queue-fw12d`),
+`np-cover-quality-fw12d`, `song-video-v2-fw12d` (merged by `merger-video-fw12d`) and
+`artist-image-fw12d`. Room stays **v12** with no schema change, no new preference keys, no new
+permissions or dependencies; new state is the file-backed
+`files/song_media/song_video_config.json` (per-song video visibility/display override/mode
+transforms), while artist images keep the existing `custom_artist_images` files/prefs.
+English strings only in `res/values/strings.xml`: `queue_timeline_loading`, the four artist-image
+feedback strings next to `set_artist_image`/`reset_artist_image` plus the existing
+`there_is_nothing_to_reset`, and the song-video adjust/show/video-shown strings.
+ADR-087 owns the per-song video config/editor/fullscreen-lyrics architecture (amending
+ADR-080), and ADR-082 is clarified for selection mode on a shown saved queue and atomic queue
+timeline presentation; no other ADR. Preserves all fw12c fixes.
+
+#### New files (fw12d)
+
+- `core/model/video/SongVideoTransform.kt` - Per-song clip transform/config model and crop math.
+  - **Purpose:** Serialize per-song Show video, per-song display-mode override and per-mode transforms, and share center-crop/pan-range math between `SongVideoView` and the crop editor.
+  - **Responsibilities:** `SongVideoTransform` (`scale` default 1f clamped 1..4, `offsetX`/`offsetY` default 0f clamped -1..1 normalized to the max pan range; `sanitized()`, `isIdentity()`, `Identity`), `SongVideoConfig` (`showVideo = true`, nullable `displayMode` name where null follows global, `inCover`/`fullscreen` transforms; `sanitized()`, `requestedDisplayMode()`, `effectiveDisplayMode(global)`, `transformFor(mode)`, `withTransform(mode, transform)`, `isDefault()`, `Default`), `centerCropAxisScales(videoAspect, viewAspect)` (only overflowing axis scaled) and `SongVideoTransform.maxPanPx(viewWidth, viewHeight, videoAspect)`.
+  - **Consumed by:** `SongVideoStore`, `SongVideoView`, `SongVideoCropScreen`, `SongVideoBackgroundHost`, `ImageFragment`, `CoverPagerFragment`, `AuroraPlayerScreen`, `InlineLyrics*`, `AbsPlayerFragment`.
+  - **Related files:** `core/model/video/SongVideoDisplayMode.kt`, ADR-080, ADR-087.
+- `ui/screen/player/video/SongVideoCropActivity.kt` - Full-screen crop editor host.
+  - **Purpose:** Host the Compose crop/scale editor for one song/mode and persist on Done.
+  - **Responsibilities:** Reads song id/display mode/target aspect extras, exits if no clip; loads the stored transform (synchronously when `SongVideoStore.isConfigLoaded()`, otherwise awaits `SongVideoStore.transformForLoaded` on IO before showing the preview); applies edge-to-edge dark bars; `onDone` launches `SongVideoStore.setTransform` in an application-lifetime `CoroutineScope(SupervisorJob() + Dispatchers.IO)` so writes survive activity destruction/configuration change, awaits the Boolean result, finishes only on success, and on failure keeps the editor open and shows `song_video_save_failed` without reporting success; duplicate Done is single-flight (`saving`) and Cancel is ignored while saving; `onSaveInstanceState` stores the pending saving flag/transform and a recreated activity resumes the idempotent save; `onCancel` otherwise finishes without saving; `intent(context, songId, mode, aspectWidth, aspectHeight)`.
+  - **Inputs:** Intent extras `song_video_crop_song_id`, `song_video_crop_mode`, `song_video_crop_aspect_width`, `song_video_crop_aspect_height`; saved-instance pending saving flag/transform.
+  - **Consumed by:** `SongVideoActions`, `AndroidManifest.xml` (`Theme.Ssilencce.Dialog.Fullscreen`, `exported=false`, `excludeFromRecents=true`).
+  - **Related files:** `SongVideoCropScreen.kt`, `SongVideoStore.kt`, `SongVideoTransform.kt`, ADR-087.
+- `ui/screen/player/video/SongVideoCropScreen.kt` - Compose crop/scale picker.
+  - **Purpose:** Live preview and gesture editor for a song clip transform at the target aspect.
+  - **Responsibilities:** In-cover preview at cover bounds (rounded 22 dp preview shape) / fullscreen preview at player panel aspect; `SongVideoView` preview with `setVideoAspectListener`; pinch zoom 1x–4x around centroid, drag pan clamped to `maxPanPx`, double-tap reset (300 ms timeout), Reset/Cancel/Done bars and `Zoom %.1f×` label; accessible equivalents on the same `rememberSaveable` `scale`/`offsetX`/`offsetY` draft: six 48 dp `IconButton`s (zoom out, zoom in, pan left/up/down/right) with localized content descriptions (`song_video_adjust_zoom_out/_in`, `song_video_adjust_pan_left/_right/_up/_down`) and boundary-based enabling, preview semantics `contentDescription = song_video_adjust_preview`, `stateDescription = song_video_adjust_state` (zoom + horizontal/vertical normalized pan percentages), `liveRegion = Polite`, and custom accessibility actions zoom in/out (×1.25 step), pan four directions (0.2 normalized step) and reset, calling the same `applyGesture`/`panBy` helpers; Done persists only through activity callback, Cancel discards.
+  - **Inputs:** Clip `File`, `SongVideoDisplayMode`, initial `SongVideoTransform`, aspect ratio, callbacks.
+  - **Dependencies:** `SongVideoView`, `SongVideoTransform`/`maxPanPx`, Compose Material 3, semantics (`stateDescription`, `liveRegion`, `customActions`), string resources.
+  - **Consumed by:** `SongVideoCropActivity`.
+  - **Related files:** `SongVideoCropActivity.kt`, `SongVideoTransform.kt`, `res/values/strings.xml` (`action_song_video_adjust`, `song_video_adjust_hint`, `song_video_adjust_zoom`, `song_video_adjust_preview`, `song_video_adjust_state`, `song_video_adjust_zoom_in/_out`, `song_video_adjust_pan_left/_right/_up/_down`).
+- `coil/CoverArtworkRequests.kt` - Shared cover-quality request policy and cache-key identity.
+  - **Purpose:** One policy for crisp visible cover bitmaps and cache identity shared by large cover surfaces.
+  - **Responsibilities:** `HIGH_RES_COVER_REQUEST_PX = 256` (requests at/above this side use full embedded/folder artwork), `ImageRequest.Builder.crispCoverArtwork()` (`crossfade(false)`, `allowHardware(false)`, `allowRgb565(false)`, `bitmapConfig(ARGB_8888)`), `ghostArtworkCacheGeneration()` (shared deterministic generation `g` + 12-hex SHA-256 prefix of the Ghost enabled bit and sorted `GhostMode.folderPaths`, used by CoverProvider's disk-cache ghost suffix and explicit memory keys), `songArtworkCacheIdentity(context, song)` (song id, modified time, album id, path, folder-art/ignore-MediaStore/album-art-enabled preferences, and `:ghost=<generation>` so toggling Ghost mode or changing/renaming hidden folders invalidates explicit cover memory keys).
+  - **Consumed by:** `ImageFragment`, `LockScreenPlayerScreen`, `MiniPlayerScreen`, `MiniPlayerFragment`, `CoverProvider`, `AudioCoverFetcher` (threshold constant).
+  - **Related files:** `coil/fetcher/AudioCoverFetcher.kt`, `ui/screen/player/cover/page/ImageFragment.kt`, ADR-025, ADR-087.
+- `ui/component/menu/ArtistImageMenu.kt` - Shared visibility rules for artist custom image actions.
+  - **Purpose:** Keep Set/Reset artist image menu state consistent across artist surfaces.
+  - **Responsibilities:** `prepare(menu, artist)` shows `action_set_artist_image` only for a non-empty, non-composer artist with a valid name/song list (`id != Artist.empty.id`, name not blank/"-", `songs.isNotEmpty()`) and `action_reset_artist_image` only when `CustomArtistImageManager.hasCustomImage(target.id, target.name)` is true; `hide(menu)` clears both for adapters reusing the artist menu.
+  - **Inputs:** `Menu`, nullable `Artist`.
+  - **Dependencies:** `CustomArtistImageManager` via Koin `GlobalContext.getOrNull()`, `Artist`.
+  - **Consumed by:** `ArtistAdapter`, `SearchAdapter`, `YearAdapter`, `ArtistDetailFragment`.
+  - **Related files:** `res/menu/menu_item_artist.xml`, `menu_artist_detail.xml`, `menu_media_selection.xml`, `coil/CustomArtistImageManager.kt`.
+
+#### Updated existing entries (fw12d)
+
+##### Queue selection shape and atomic timeline presentation
+
+- `data/model/NamedQueueBrowserEntry.kt` - `NamedQueueBrowser` gains `shuffleEnabled: Boolean = false` alongside `entries` and `resumeIndex`; `PlayerViewModel.loadNamedQueueBrowser` fills it from the saved queue so `QueueScreen` knows whether the stored rows are the exact accepted playback order (unshuffled bridge) or a shuffled target must wait behind loading.
+- `ui/screen/player/PlayerViewModel.kt` - Exposes `queueTimelineQueueIdFlow` (the named queue id whose timeline produced `queueFlow`, advanced only when a generation publishes), holds a private `pendingQueueBinding` when `ACTIVE_NAMED_QUEUE_ID` changes to an id different from the published timeline id, skips `onGenerateQueue` passes while pending, captures the active queue id with the timeline snapshot, rejects any pass whose timeline identity/window count, shuffle enabled flag, resolved shuffle state/mode, active queue id changed during IO or that sees `pendingQueueBinding` before publishing, updates the bound id for empty timelines, clears the flag on `EVENT_TIMELINE_CHANGED` (or preference rollback to the bound id), returns `shuffleEnabled` from `loadNamedQueueBrowser`, and sends `MOVE_QUEUE_BLOCK` with `EXTRA_SHUFFLE_STATE=Off` (moves may be empty when only shuffle is cleared) as one service command in `applyQueueOrderInPlace`. Review-fw12d closure: preference-only active-queue rebinds settle immediately instead of waiting for a timeline event — `settleQueueBindingToLiveTimeline` publishes the new `queueTimelineQueueId` and clears `pendingQueueBinding`, then runs one `onGenerateQueue` pass when the binding or pending state changed; it is called after `saveCurrentQueueAs` binds the new/replaced queue and after a rename that replaces and removes the active queue (binding `null`). `openShuffle` creates its shuffle queue through `createSessionQueueForShuffle` without binding it active, binds `ACTIVE_NAMED_QUEUE_ID`/`activeNamedQueueIdFlow` only after `SET_UNSHUFFLED_ORDER` succeeds (true async switches still wait for the accepted timeline event), and on failure restores the previous shuffle mode, deletes the new queue on IO and emits `false`. Playback order, shuffle construction, `startIndex`, special play-all ordering and Replace/Merge semantics are unchanged.
+- `playback/PlaybackService.kt` - `MOVE_QUEUE_BLOCK` accepts an optional `Playback.EXTRA_SHUFFLE_STATE`; when present it applies `setShuffleState(...)` and the block moves in the same service command (an empty move list is valid when only shuffle state is requested), preserving the existing move/stop-after/current-position remap and persistence. In-place special shuffle no longer emits an intermediate unshuffled timeline between two commands.
+- `ui/screen/queue/QueueScreen.kt` - Collects `queueTimelineQueueIdFlow`; `activeTimelinePending = viewingActiveQueue && queueTimelineQueueId != activeNamedQueueId`; while pending active rows never fall back to departed `playQueue` (direct switches/shuffled targets show `Loading queue…` in the header via `queue_timeline_loading`, existing spinner and empty rows; an unshuffled browsed resume bridges its shown stored rows key-for-key until the accepted timeline replaces them); gates row actions, drag, selection, swipe, locate and auto-locate while pending; clears `viewedQueueId` once a browsed queue is accepted as active so later active switches follow the active timeline. Selection mode is enabled for both the active queue and a shown non-active saved queue (`selectionEnabled = !activeTimelinePending && !queueLocked && queueQuery.isBlank()`), selection/row interactions stay gated while pending, block drag remains active-queue only and the selection bar hides its move hint on a shown saved queue; a shown-queue change clears `selectedKeys`. Every row state uses `AuroraDesign.cornerRadius` (light/dark/AMOLED/Aurora); non-compact rows share `padding(horizontal = 6.dp).padding(top = 6.dp, bottom = 4.dp)` so selection never changes height; selected rows share the selected background, a selected currently playing row keeps a 2 dp `primary` stroke, other selected rows use a 1 dp 60 % accent stroke, and the selection bar uses `AuroraDesign.cornerRadius`. Also retains fw12c compact drag, 30 dp repeat ring/Play again row action, Locate pill and queue-source behavior.
+- `res/drawable/rect_selector_strong.xml` - Mask and activated item now use `@dimen/m3_card_corner_radius` corners, matching `rect_selector.xml` for legacy song/playlist-action/card rows.
+- `res/values/strings.xml` - Adds `queue_timeline_loading` = `Loading queue…` next to `queue_empty_title`.
+
+##### Cover quality, bounded sizing and cache isolation
+
+- `coil/fetcher/AudioCoverFetcher.kt` - Computes requested pixel side (`isOriginal`/undefined treated as large); requests `>= 256` px read the full embedded APIC or configured folder cover (`use_folder_art`), with MediaStore `audio/albumart` only as a fallback when not ignored; small thumbnails keep the fast MediaStore path; Deezer fallback requests `ImageSize.LARGE` for large requests (incl. ORIGINAL) so `cover_xl` is used. See the updated in-place entry above.
+- `coil/CoilExtension.kt` - Every `ImageView.songImage/albumImage/artistImage/playlistImage` helper defaults to `size(ViewSizeResolver(this))`; callers may override `size()` afterwards.
+- `coil/CoverProvider.kt` - Cache filenames include the `.q2.` schema version; pruning deletes entries from older schemas; decode uses `crispCoverArtwork()` with `Precision.EXACT`/`Scale.FIT`; max cached dimension stays 1024 px and Auto/AAOS 512 px route is unchanged. The Ghost-mode disk-cache suffix uses the shared `ghostArtworkCacheGeneration()` helper (enabled bit + sorted hidden folder set) instead of a private folder-only hash, matching explicit cover memory-cache identities.
+- `coil/CoilBitmapLoader.kt` - Explicit `Size(1024, 1024)`, EXACT/FIT, ARGB_8888, no hardware/RGB_565, crossfade off, memory cache disabled (notification/lock-screen system artwork path).
+- `ui/screen/player/cover/page/ImageFragment.kt` - Square decode side = `max(view.width, view.height)` capped at the longest screen side and `MAX_PLAYER_COVER_SIZE_PX = 2048`, reloaded on size change; `crispCoverArtwork()`, `Precision.EXACT`, `Scale.FILL`; memory key `nowplaying:song:<side>x<side>:<songArtworkCacheIdentity>`; generation guard/stale callback handling and icon placeholder retained; palette samples the full decoded bitmap through `PaletteProcessor`'s private 64 px copy. Fullscreen/In cover visibility and transforms use per-song `isFullscreenVideoActive`/`isInCoverVideoActive`/`showVideo`; `coverViewSize` exposes cover bounds; in-cover overlay applies `SongVideoStore.transformFor(InCover)`.
+- `ui/screen/lockscreen/LockScreenPlayerScreen.kt` - Cover uses measured square panel side in px with `crispCoverArtwork()`, EXACT/FILL and dedicated key `lockscreen:cover:<px>:<identity>`; blurred wallpaper requests bounded `Size(256, 256)` FILL/EXACT with key `lockscreen:wallpaper:256:<identity>`; reloads only on song/size/policy change.
+- `ui/screen/miniplayer/MiniPlayerScreen.kt` - Compose popup artwork uses `MINI_PLAYER_ARTWORK_SIZE = 96.dp` converted to px, `crispCoverArtwork()`, EXACT/FILL, dedicated `miniplayer:artwork:<px>:<identity>` key instead of unsized URI constraints.
+- `ui/screen/other/MiniPlayerFragment.kt` - Bottom mini-player artwork requests the laid-out image width/height in px with `crispCoverArtwork()`, EXACT/FILL and `miniplayer:bar:<px>:<identity>` key (no `Size.ORIGINAL`).
+- `ui/component/base/AbsPlayerFragment.kt` - Legacy blurred backdrop pins `allowHardware(false)`, `allowRgb565(false)`, ARGB_8888 while keeping the 256 px INEXACT key `nowplaying:blur:<songId>:<radius>`, blur transformation and crossfade; also sees the song-video updates below.
+- `core/palette/PaletteProcessor.kt` - Notes: sample behavior unchanged; palette input is the full decoded cover bitmap copied to a private 64 px bitmap (not a smaller cover source); Aurora backdrop/gradient consumes that palette.
+
+##### Song video v2 (per-song settings, editor, lyrics/lifecycle and full-resolution rendering)
+
+- `data/local/video/SongVideoStore.kt` - Adds `CONFIG_FILE_NAME = "song_video_config.json"`, `warmUp`, config cache/CRUD/transform get/set, `configBackupJson()`, config restore merge, 512 KiB config bound, config reset on import/delete; review-fw12d closure adds `GifPreflight` validation on GIF import/restore returning `SongVideoImportResult.UnsafeGif`/`false`, enforces `MAX_CONFIG_BYTES = 512 KiB` as UTF-8 bytes on write before temp creation (prior file/cache preserved on refusal) as well as bounded read/restore/backup payload, adds a `@Volatile` immutable config snapshot with lock-free non-blocking `config()` (Default until loaded) and first-load `revision` publish via IO `warmUp`, IO `configLoaded`/`transformForLoaded`, load-before-mutate IO mutations returning `Boolean` (`setShowVideo`/`setDisplayMode`/`setTransform`/`resetConfig`; `delete`/`import`/`restoreConfig` report failure); see updated in-place entry above.
+- `ui/screen/player/video/SongVideoActions.kt` - Adds `prepareSongMenu`, per-song visibility toggle, `adjust`, `cycleSongDisplayMode` and `openAdjustForActivity`; review-fw12d closure awaits loaded config (`configLoaded`) and checks Boolean persistence results — success toasts only on true, failure toast `song_video_settings_failed` and no editor launch on false, `remove` reports `song_video_remove_failed` on failure vs `song_video_none` when no clip; fixer-gif-budget-fw12d adds `openAdjustIfFullscreenActive` (awaits `configLoaded` when unloaded) and only sets the `prepareSongMenu` visibility title when `isConfigLoaded()`; see updated in-place entry above.
+- `ui/screen/player/video/SongVideoCropActivity.kt`, `SongVideoCropScreen.kt` - New crop editor host and Compose UI; see new-file entries above (review-fw12d closure: application-lifetime Done scope + saved-state resume + failure handling, loaded-transform wait, six accessible zoom/pan controls + preview stateDescription/live region/custom actions).
+- `ui/component/views/SongVideoView.kt` - Decoded-size Surface buffer, `SongVideoTransform` texture/GIF matrices, `setVideoAspectListener`, full-source GIF decode, filtered legacy `Movie`, live TextureView, sync state retained; review-fw12d closure preflights GIFs via `GifPreflight.isSafe` before API 28+ `ImageDecoder` (plus `OnHeaderDecodedListener` side/frame-pixel guard) and API 26–27 `Movie`; rejected clips hidden, never downsampled; see updated in-place entry above.
+- `playback/renderer/VideoOnlyTrackSelector.kt` - Max-resolution fixed video selection (area -> fps -> bitrate), cleared size/viewport constraints, tunneling off; see updated in-place entry above.
+- `ui/screen/player/video/SongVideoBackgroundHost.kt` - `show(file, transform)`, soft top/bottom surface-colour gradients anchored to the visible controls + TextView shadows, `visibleHostView()`, `setChromeVisible` 200 ms/instant fade with auto-hide chrome, `setSoftBlur` RenderEffect ~10 dp on API 31+ (cleared on release), no `setLyricsMode` (fw12f); see updated in-place entry above.
+- `ui/screen/player/aurora/AuroraSongVideoScrim.kt` - `Modifier.songVideoBackdrop(state, alpha)` measured soft gradients anchored to the controls with alpha multiplier for chrome fade, `LocalSongVideoBackdrop`, `songVideoIconShadow`; no `lyrics` scrim branch (fw12f); see updated in-place entry above.
+- `ui/screen/player/aurora/AuroraPlayerScreen.kt` - Reads per-song `SongVideoStore.config` (effective display mode, `showVideo`, requested override) and `SongVideoStore.revision`; fw12f auto-hides the chrome after 4 s over fullscreen clips (tap-to-reveal; menu/dialog/seek/pointer/navigation/TalkBack holds; 200 ms or instant fade), fades the measured `Modifier.songVideoBackdrop` gradients with chrome alpha, shows only the consuming `VideoHiddenTapCatcher` when hidden (hidden bottom bar/title/progress live in the shared `AbsPlayerFragment` over-video overlay) and publishes `videoChromeHidden`; overflow adds per-song Show cover/Show video, Adjust video and per-song display-cycle items plus the existing global display toggle; long-press Play again/stepper retained.
+- `ui/screen/player/cover/CoverPagerFragment.kt` - Per-song effective mode/visibility; fullscreen clip keeps playing behind the hosted inline over-video lyrics when `isFullscreenVideoActive` (no fullscreen-video lyrics surface), while In cover still releases on lyrics/edit overlays; tracks `videoBackdropNotified`, notifies `Callbacks.onVideoBackdropChanged(active)` when the fullscreen host becomes shown/released (and false on pause/destroy/release), exposes `backgroundVideoHostView()` via `host.visibleHostView()`; no `setLyricsMode`; passes saved fullscreen transform to `SongVideoBackgroundHost.show`, hosts behind player root and exposes `currentCoverSize()`; fw12f observes `videoChromeHidden`/`videoLyricsNavigation`/`lyricsFullscreen` to call `host.setChromeVisible` and `host.setSoftBlur(navigation)` (reapplied after show).
+- `ui/screen/player/cover/page/ImageFragment.kt` - Per-song effective mode/show flag in `bindSongVideo`/`updateVideoPlayback`/`updateCoverVisibility`; applies In cover transform; hides cover (alpha 0) only while fullscreen video is active; retains ±3 s sync state.
+- `ui/screen/lyrics/InlineLyricsFullscreen.kt` - Run-12 fw12g: non-video fullscreen lyrics only; the fw12f fullscreen-video surface (`FullscreenVideoLyricsSurface`, `videoBackdropExclusive`, transparent over-clip gradients, `videoControlsHidden`/`videoApplyWindowInsets`/`videoBottomInset`, `AnimatedVisibility` auto-hide, `VideoHiddenTitle`/`VideoThinProgressLine`/`VideoHiddenTapCatcher` and `FullscreenLyricsTransport.onSeekingChanged`) is removed. `PlayerLyricsFullscreenOverlay` takes no video-backdrop parameter; activating fullscreen video while fullscreen lyrics are open clears fullscreen and shows the inline one-line view via `AbsPlayerFragment`; normal cover-tinted fullscreen lyrics unchanged.
+- `ui/screen/lyrics/InlineLyrics.kt` - Run-12 fw12f: `InlineLyricsLayer` gains `videoLyrics` (renders `VideoOverlayLyrics` instead of `InlineLyricsContent`, forwarding `videoControlsHidden`/`videoApplyWindowInsets`/`videoBottomInset`, `onUserInteraction -> noteVideoChromeInteraction()`); `CoverLyricsScreen` renders nothing while a fullscreen background clip is active because `AbsPlayerFragment` hosts inline over-video lyrics full-screen for Aurora and legacy; normal no-video/In-cover path unchanged (`CoverLyricsScreen` keeps white text + 62 % inactive alpha for legacy themes only when not over fullscreen video).
+- `ui/component/base/AbsPlayerFragment.kt` - Observes `SongVideoStore.revision`; menu state for Show cover/Show video, Adjust video, per-song display cycle (`action_song_video_song_display`) and global display toggle (`action_song_video_display`); global display toggle to Fullscreen and Settings display change launch the crop editor for the current song via `SongVideoActions.openAdjustIfFullscreenActive` (awaiting `configLoaded` when unloaded) when it is fullscreen-active with a visible clip, and menu visibility/per-song display titles only read a loaded snapshot; `currentCoverSizeForVideo()` exposes cover bounds for the In cover editor; existing Set/Remove/Create edit/background-color actions retained.
+- `ui/screen/settings/PreferencesScreenFragment.kt` - `AppearancePreferencesFragment` display-mode change listener opens the crop editor through `SongVideoActions.openAdjustIfFullscreenActive` for the current song when its loaded config has a stored clip, `showVideo` is true and its effective mode becomes Fullscreen background.
+- `ui/adapters/SearchAdapter.kt` - In `onPreparePopup`, after removing `action_play`, prepares `ArtistImageMenu` on artist rows and `SongVideoActions.prepareSongMenu` on song rows (the artist branch returns for non-Song rows, so the two menu preparations are mutually exclusive per row type); artist-image lifecycle details are in the artist-images section below.
+- `ui/adapters/song/SongAdapter.kt`, `ui/adapters/FileAdapter.kt`, `ui/adapters/SearchAdapter.kt`, `ui/screen/tags/TagsFragment.kt`, `ui/component/menu/MenuItemClickExt.kt` - Prepare show-cover/video + adjust actions when a clip exists; `Song.onSongMenu` routes `action_song_video_visibility` to `SongVideoActions.toggleVisibility` and `action_song_video_adjust` to `SongVideoActions.adjust`; existing pick/remove entries remain. Visibility menu titles are set only when `SongVideoStore.isConfigLoaded()` (same in `TagsFragment` and `prepareSongMenu`).
+- `core/model/menu/MenuCustomizationGroup.kt` - Song menu catalog lists `song_video_visibility` (`action_song_video_visibility`) and `song_video_adjust` (`action_song_video_adjust`) next to set/remove song video; per-song display override stays uncatalogued on the Now Playing menu.
+- `res/menu/menu_now_playing.xml`, `res/menu/menu_item_song.xml` - Add hidden-by-default `action_song_video_visibility`, `action_song_video_adjust` and (Now Playing) `action_song_video_song_display`; existing global display toggle, set/remove entries retained.
+- `AndroidManifest.xml` - Registers `SongVideoCropActivity` (`exported=false`, `excludeFromRecents=true`, label `action_song_video_adjust`, `Theme.Ssilencce.Dialog.Fullscreen`) next to `SongVideoPickerActivity`.
+- `res/values/strings.xml` - Adds `action_song_video_show_cover`, `action_song_video_show_video`, `action_song_video_adjust`, the per-song display labels (`action_song_video_song_fullscreen`/`_cover`/`_default`), `song_video_adjust_hint`, `song_video_adjust_zoom`, `song_video_cover_shown`, `song_video_video_shown` near the existing song-video display strings (English base file only); review-fw12d closure adds `song_video_adjust_preview`, `song_video_adjust_state`, `song_video_adjust_zoom_in`/`_zoom_out`, `song_video_adjust_pan_left`/`_right`/`_up`/`_down`, `song_video_unsafe_gif`, `song_video_save_failed`, `song_video_settings_failed` and `song_video_remove_failed` in the same English base area.
+- `App.kt` - Launches `SongVideoStore.warmUp(this@App)` on the IO `applicationScope` at startup; review-fw12d closure makes this publish the immutable config snapshot and bump `revision` off-main (UI `config()` is lock-free/Default until then).
+- `util/BackupHelper.kt` - `getSongVideoZipItems` appends `songVideos/song_video_config.json` (`fileContent`, not `media`) when `SongVideoStore.configBackupJson` is non-null; restore passes both clip and config entries to `SongVideoStore.restore` under `RestoreEntryKind.SongVideos` (review-fw12d closure: restored GIF clips run `GifPreflight`, unsafe/failed entries count as failures; config payload write/parse/merge share the 512 KiB UTF-8 cap and failure keeps existing settings); the 50 MiB clip limit (SongVideoStore.MAX_BYTES) applies only to clips, not config; clips are STORED/uncompressed, clipped restore is atomic and free-space guarded. Artist-image restore updates are described below.
+
+##### Artist images (reachable actions, identity keying, refresh and backup)
+
+- `coil/CustomArtistImageManager.kt` - Normalized display-name suffix index + listener invalidation, exact-flag-first resolution, duplicate cleanup on set/reset, canonical-name signatures, `changes`/`revision`, `onArtistImagesRestored()`; review-fw12d closure normalizes filename and display keys identically (`displaySuffixKey` = `normalizedBaseKey(artistName.sanitize()) + ".jpeg"`; `fileNameSuffixKey` strips a trailing `.jpeg` case-insensitively from the raw suffix after `#<id>#`, applies the same trim/collapse/lowercase base normalization and re-appends `.jpeg`), so legacy whitespace/case variants match without renaming files; see updated in-place entry above.
+- `coil/fetcher/ArtistImageFetcher.kt` - Custom image lookup now resolves across surface IDs/normalized names via `CustomArtistImageManager`; see updated in-place entry above.
+- `coil/store/KeyerStore.kt` - `ArtistImageKeyer` key uses `hasCustomImage` + canonical signature + disable-album-art; see updated in-place entry above.
+- `ui/component/menu/ArtistImageMenu.kt` - New shared visibility helper; see new-file entry above.
+- `ui/component/base/AbsMainActivityFragment.kt` - Injects `CustomArtistImageManager`; registers `PickVisualMedia` launcher (API 30+) and permission-free `GetContent("image/*")` fallback (API < 30); saves/restores pending artist target in instance state; `requestArtistImagePick(artist)` and `requestArtistImageReset(artist)` validate a non-empty non-composer artist, reset shows `there_is_nothing_to_reset` when no image exists and AuroraFeedback success/failure (`artist_image_updated`/`artist_image_update_failed`/`artist_image_reset`/`artist_image_reset_failed`) for pick/reset results; a null/cancelled pick clears the pending target silently. Collects `CustomArtistImageManager.changes` while view STARTED (calling `onArtistImageChanged()`), rechecks `revision` in `onStart`, and exposes the protected `onArtistImageChanged()` hook.
+- `ui/component/menu/MenuItemClickExt.kt` - `Artist.onArtistMenu` routes `action_set_artist_image`/`action_reset_artist_image` to the host `AbsMainActivityFragment.requestArtistImagePick`/`requestArtistImageReset` (composers return false); also handles song-video visibility/adjust actions described above.
+- `ui/adapters/artist/ArtistAdapter.kt` - Row/grid popup prepares `ArtistImageMenu` in `onPreparePopup`; single-artist CAB `onPrepareActionModeMenu` prepares Set/Reset via `selectedItems().singleOrNull()` and `onMultipleItemAction` routes those action ids to `artistMenuItemClick` instead of multi-song actions; multi-selection behavior unchanged.
+- `ui/adapters/SearchAdapter.kt` - Artist-row popup prepares `ArtistImageMenu` (composer/empty/no-custom rules); song-row popup prepares `SongVideoActions.prepareSongMenu` after removing `action_play`; artist/song menu clicks still route to callbacks.
+- `ui/adapters/YearAdapter.kt` - Reused `menu_item_artist` popup hides both artist-image actions via `ArtistImageMenu.hide`.
+- `ui/component/base/AbsMultiSelectAdapter.kt` - Exposes `selectedItems()` and invalidates an existing ActionMode in `updateCab()` when selection changes so single-artist menu visibility refreshes after toggling.
+- `ui/screen/library/artists/ArtistDetailFragment.kt` - `onCreateMenu`/`onPrepareMenu` call `ArtistImageMenu.prepare(menu, getArtist())` (Aurora and legacy shared toolbar); `onArtistImageChanged()` invalidates the options menu and rebinds header item 0 plus the similar-artists `ArtistAdapter`; overflow clicks fall through to `getArtist().onArtistMenu`. `IArtistCallback.artistMenuItemClick` routes the clicked similar-artist row through `artist.onArtistMenu(this, menuItem)` when the fragment host is attached and at least STARTED (returns false otherwise), so Set/Reset and the other artist menu actions launch from similar-artist popups/CAB.
+- `ui/screen/library/artists/ArtistListFragment.kt` (Artists + Album artists + Composers), `ui/screen/library/home/HomeFragment.kt`, `ui/screen/library/search/SearchFragment.kt`, `ui/screen/library/genres/GenreDetailFragment.kt`, `ui/screen/other/DetailListFragment.kt` - Override `onArtistImageChanged()` to notify their artist adapters (Home also rebinds the `HomeAdapter` including the 112 dp Aurora artist rail; Genre detail refreshes artist/album-artist/composer adapters; Search refreshes the search adapter; detail lists refresh their artist adapter). Artist-list, Home, Search, Genre detail, `ArtistDetailFragment` (similar artists) and `DetailListFragment` `artistMenuItemClick` route the actual clicked artist through `artist.onArtistMenu(this, menuItem)`; `ArtistDetailFragment` and `DetailListFragment` guard on an attached/STARTED fragment host. Set/Reset artist image and the shared artist menu actions therefore launch from all `ArtistAdapter` and Search artist popups/CABs; composers hide both via `ArtistImageMenu`/`onArtistMenu`. There is no artist-image surface in the Aurora navigation drawer (its header is only the local profile avatar), so no drawer refresh hook exists.
+- `util/BackupHelper.kt` - `getCustomArtistZipItems` keeps existing `artistImages/custom_artist_images/<file>` media entries and `artistImages/prefs/custom_artist_images.xml` prefs entry. Restore of `artistImages/prefs/custom_artist_images.xml` parses/validates XML through the shared strict `parsePreferencesXml` path (rejects DTD/malformed/oversized/unknown types) and commits clear+values through the live `SharedPreferences` instance with rollback on failure; image entries restore atomically with safe names; after any successful ArtistImages entry `customArtistImageManager.onArtistImagesRestored()` bumps signatures and emits change, and `restoreBackup` returns a `RestoreBackupResult` whose `messageRes` carries the result feedback and whose `requiresRecreate` is true when settings, UI customization or artist images were restored so the Settings flow recreates the UI and shows the message after the recreate. Review-fw12d closure: if the restore is cancelled or fails after at least one ArtistImages entry succeeded, `onArtistImagesRestored()` also runs under `NonCancellable` (before the original `CancellationException` is rethrown or the error path reports), so live restored files/prefs still get signature bumps and change/revision notification; archive layout/classification unchanged.
+- `res/menu/menu_item_artist.xml`, `menu_artist_detail.xml`, `menu_media_selection.xml` - Add `action_set_artist_image` / `action_reset_artist_image` (hidden by default in the detail and selection menus) with `set_artist_image` / `reset_artist_image` titles.
+- `res/values/strings.xml` - Adds `artist_image_updated`, `artist_image_update_failed`, `artist_image_reset`, `artist_image_reset_failed` next to existing `set_artist_image`/`reset_artist_image`/`there_is_nothing_to_reset` (English base file only).
+
+#### Review-fw12d closure (source-only)
+
+Three focused fixers closed the `review-fw12d` findings after the initial fw12d docs sync; this
+section records only source-level closure and carries no device measurements or runtime PASS.
+
+- `fixer-queue-review-fw12d` (B1): preference-only active-queue rebinds settle immediately via
+  `settleQueueBindingToLiveTimeline` (called after `saveCurrentQueueAs` and after rename
+  replacing/removing the active queue, binding `null`) and regenerate from the same live
+  timeline; `openShuffle` binds its new queue only after `SET_UNSHUFFLED_ORDER` succeeds and on
+  failure restores shuffle mode, deletes the new queue on IO and emits `false`. Playback order
+  unchanged (`PlayerViewModel.kt`; details in the `PlayerViewModel` entries above).
+- `fixer-art-cover-fw12d` (F1/F2/F5): shared `ghostArtworkCacheGeneration()` (Ghost enabled bit
+  + sorted hidden folders) feeds both `CoverProvider`'s disk-cache suffix and
+  `songArtworkCacheIdentity` (`:ghost=<generation>`); cancelled/failed partial artist-image
+  backup restores run `onArtistImagesRestored()` under `NonCancellable` before propagating;
+  `CustomArtistImageManager` strips `.jpeg` before normalizing the base name on both filename
+  and display sides and re-appends it (no file renames).
+- `fixer-video-review-fw12d` (B2/B3/F3/F4/F6): new `data/local/video/GifPreflight.kt`
+  (streaming GIF metadata parser, 16 KiB buffer, 32-entry cache; limits 4096 px side,
+  4,194,304 frame pixels = 16 MiB ARGB_8888, 600 frames, 33,554,432 cumulative frame pixels =
+  32M pixels counted as max(logical, frame) per frame, 1024 extension records/sub-blocks and
+  1 MiB extension payload; rejects malformed/truncated
+  frames, frame rectangles outside the logical screen and invalid LZW code size) runs on GIF
+  import (`UnsafeGif` -> `song_video_unsafe_gif`), restore (entry failure) and before both
+  `SongVideoView` decode paths (plus API 28+ `OnHeaderDecodedListener` side/pixel guard), hiding
+  rejected clips without downsampling; `SongVideoCropScreen` exposes six 48 dp zoom/pan buttons,
+  preview `stateDescription`/polite live region and custom actions on the same saveable draft
+  state; `SongVideoCropActivity` Done persists in an application-lifetime IO scope, survives
+  recreation via saved pending state, stays open with `song_video_save_failed` on failure and
+  waits for `transformForLoaded` on cold start; `SongVideoStore` enforces the 512 KiB UTF-8 cap
+  on write before temp creation as well as read/restore/backup payload, preserves the prior
+  file/snapshot on refusal, returns `Boolean` mutation results with caller feedback
+  (`song_video_settings_failed`/`song_video_remove_failed`), publishes an immutable `@Volatile`
+  config snapshot with lock-free `config()` (Default until load) and a first-load `revision` via
+  the IO warm-up, and loads before mutating on IO.
+- `fixer-gif-budget-fw12d` (rereview-fw12d B2/F6 residual): `GifPreflight` adds an extension budget (1024 records, 1024 sub-blocks, 1 MiB payload) and revises caps to decoder-retention peaks (per-frame 4,194,304 px = 16 MiB ARGB_8888 so API 28+ 3-frame retention <= 48 MiB; cumulative 33,554,432 px = 32M pixels so legacy 32 MiB rasters + two N32 bitmaps <= 32 MiB; 1920x1080 accepted at full size up to 16 frames, never downsampled); F6 residual global display-mode actions await loaded config through `SongVideoActions.openAdjustIfFullscreenActive`, and `SongVideoActions.prepareSongMenu`, `SongAdapter`, `TagsFragment` and the Now Playing menu only label Show cover/Show video (and per-song display) from a loaded snapshot.
+- Remaining final-QA limits: all three fixers are source/compile only (no device/emulator
+  measurements after these fixes). The measured evidence bullets below predate the review
+  fixers; final QA on the integrated APKs still needs to confirm binding settlement after
+  Save/Rename/Replace and shuffle-command failure cleanup, Ghost-mode cache invalidation,
+  cancelled partial artist restore refresh, whitespace/case artist-key matching, oversized/
+  excessive-frame GIF rejection (import, legacy clip, restore) with valid GIFs unchanged,
+  accessible editor zoom/pan/reset/state, Done during rotation/write failure, over-cap config
+  refusal/backup merge and cold-start saved visibility/transform without main-thread disk wait.
+
+#### Verification (fw12d)
+
+- Documentation/source reconciliation against the integrated tree and the five source DOCS_DELTA/QA_REPORT records (`queue-select-shape-fw12d`, `queue-order-switch-fw12d`, `merger-queue-fw12d`, `np-cover-quality-fw12d`, `song-video-v2-fw12d`, `merger-video-fw12d`, `artist-image-fw12d`): new paths/symbols verified in source (`SongVideoTransform`, `SongVideoCropActivity`/`Screen`, `CoverArtworkRequests`, `ArtistImageMenu`, `queueTimelineQueueIdFlow`, `shuffleEnabled`, `MAX_CONFIG_BYTES`, `onArtistImagesRestored`, `parsePreferencesXml` restore, `crispCoverArtwork`, `.q2.`, `MaxResolutionVideoTrackSelectionFactory`); all source workers report ktlint + three-flavor compile green and their STATUS records. No feature source, version, metadata, README, contributor, test or locale file was edited by this docs worker; no device/emulator was used.
+- Queue evidence (from QA_REPORT.md): silent emulator traces after fix showed an unshuffled Alpha Album resume bridging stored rows `334,335` with no departed `138,348,337`; a shuffled All songs resume showing `loading=true` empty rows then only the final order `334,348,383,20,… pos=29`; and a Rock→Music chain switch showing `loading=true` then the final shuffled Music order `438,383,359,21,… pos=18` (pre-fix measurements had 0.44–0.88 s stale departed-row windows). Limits recorded there: Replace/Merge toggling and in-place special shuffle were not separately re-measured after the baseline restore; randomize play-all was traced pre-fix only; the selection-shape brief is source/compile only (no device lease). Baseline was restored raw-exact (tar SHA `2cbaf0ab…`, 29/29 file hashes, logical rows `e018b935…`, 58 MediaStore rows) and the emulator was stopped.
+- Cover-quality evidence (from QA_REPORT.md): silent API 36 x86_64 emulator at 720×1640 density 2.0 with a 1400×1400 embedded-APIC MP3 fixture (820,968 B; MediaStore albumart returned a 280×280/35,447 B thumbnail). Before→after logged sources/decodes: Aurora Now Playing view 608×608 source 280×280→608×608 vs embedded 1400×1400→608×608 ARGB_8888 EXACT/FILL; legacy Default 656×656, FullCover 1640×1640; lock-screen cover 608×608 (was 280×280), wallpaper bounded 256×256; notification `CoilBitmapLoader` 1024×1024 ARGB_8888 software and regenerated `.q2.` cache `1_1803.q2.jpg` 1024×1024 817,117 B (Laplacian 3,127.12→36,350.50); bottom mini-player 84/100 px and Compose 96 dp popup dedicated keys (no shared 300 px bitmap); widget 300×300; small 96 px thumbnails stay on the fast MediaStore path. Whole-frame Laplacian variance before→after: Aurora 9,442.86→17,782.53; legacy Default 10,043.80→18,784.39; FullCover 3,129.20→10,978.36; lock screen 9,070.40→20,529.63; mini popup 10,921.72→12,464.34; system media card frame 11,336.22→11,203.29 (nearly unchanged because the card renders small artwork; the underlying cached bitmap sharpness improved). Palette output changed from `#6C3410`/`#D86820` to `#60400E`/`#E09828`. Limits: measurement used debug-only probe APKs (probe removed from final source); one square 1400 APIC fixture on emulator, no physical-device run; adjacent fixture files absent logged `Unable to create a fetcher` for unrelated songs. Baseline restored raw-exact (`3d7d8fb0…`, 29/29 hashes, logical `4405379f…`, counts 11/129/2/56/52/220, 58 MediaStore rows) and emulator stopped.
+- Song-video evidence (from QA_REPORT.md): 1920×1080 MP4 (4,780,202 B, SHA-256 `13A437D9…`), 1920×1080 GIF (2,239,927 B, `AB8CF65D…`) and 640×360+1920×1080 container (1,952,553 B, `1422EE9F…`) fixtures imported byte-identically. Probe logs: In cover decoded/buffer 1920×1080 in view 466×466 (identity matrix 1.7778/1.0; saved scale 2.0 matrix 3.5556/2.0, view unchanged); fullscreen decoded/buffer 1920×1080 in view 540×1200 (base 3.9506/1.0; saved scale 1.5 matrix 5.9259/1.5); crop editor preview 406×902 fullscreen / 498×498 in-cover; GIF intrinsic 1920×1080; Done persisted the JSON transform, Cancel left it unchanged, double-tap/Reset reset to 1.0×. Show cover kept `434.mp4` at 4,780,202 B/original hash and rebound on Show video; per-song isolation verified; fullscreen lyrics stayed over a playing host (changed video pixels behind scrim), In cover released on lyrics; lifecycle released on panel collapse/screen off/Home. Limits: the multi-track fixture exposed one video selection format on the emulator, so the largest-area→fps→bitrate comparator across multiple candidates is source-reviewed; lyrics screenshots used the "No lyrics found" placeholder (final QA separately requires a real lyric-text fixture); baseline restore (raw tar `f5a97c3f…`, 29/29 hashes, logical `4405379f…`, counts 11/129/2/56/52/220, 58 MediaStore rows) had only an expected `shared_prefs/playback_state.xml` orphan `shuffle_order` rewrite by the app restore path (same six keys/values, logical DB/queues intact), emulator stopped.
+- Artist-image evidence: source/compile verification only (ktlint + three-flavor compile gate green); no device/emulator run and no runtime PASS is claimed for Photo Picker flows, surface refresh or backup restore. The final-scope wording named "drawer"; source inspection found no artist-image surface in the Aurora drawer (its header shows only the local profile avatar), so the documented refresh surfaces are the actual ones above. All `IArtistCallback` implementations (Artists list, Home, Genre detail, `ArtistDetailFragment` similar artists, `DetailListFragment`) and `SearchFragment`'s `ISearchCallback` route the actual clicked artist through `artist.onArtistMenu(this, menuItem)`; the former dead callbacks in `ArtistDetailFragment` and `DetailListFragment` are fixed with an attached/STARTED host guard, so the reachable launch paths are artist detail overflow, Artists/Album artists/Composers list popups and single-artist CAB, Home suggestions, genre detail artist lists, Search artist rows, detail-list artist grids (Top artists / Recent artists), similar-artist rows on artist detail and the single-artist selection menu on all `ArtistAdapter` surfaces.
+- Compile gate `.orchestra/build-gate.ps1` with `:app:compileGithubDebugKotlin`, `:app:compileFdroidDebugKotlin`, `:app:compilePlaystoreDebugKotlin` run for this docs-only pass; result recorded in `openspec/changes/docs-sync-fw12d/DOCS_DELTA.md`.
+- Review-fw12d closure was reconciled from the three fixer source diffs and DOCS_DELTA records by docs-review-fw12d; all three fixers report ktlint + three-flavor compile green (no device use), and this docs-only pass records its compile gate in `openspec/changes/docs-review-fw12d/DOCS_DELTA.md`. Historical `openspec/changes/review-fw12d/REVIEW.md` FAIL remains unchanged as the original review record.
+
+### 2026-12 run12 fw12e additions and integration updates
+
+Applied the final deltas of run-12 fix wave 5 after `docs-sync-fw12d`: `queue-persist-fw12e`,
+`play-from-list-fw12e`, `queue-drag-start-fw12e` + `fixer-drag-fw12e1`,
+`np-video-lyrics-fw12e`, `profile-artists-fw12e`, `image-crop-fw12e` +
+`fixer-crop-entry-fw12e` and `feedback-placement-fw12e` (via `merger-feedback-fw12e`);
+`fixer-lint-fw12e1` added only `@OptIn(UnstableApi::class)` on the `PlaybackStateWriter` object.
+Room stays **v12** with no schema change, no new preference keys, no new permissions and no new
+dependencies. New English base strings only: `image_crop_*` (19 strings) and `lyrics_video_*` (4 strings; the fw12e lyric strings were later removed by run-12 fw12g, while the four fw12f navigation strings documented below remain). Flavor source sets are unchanged (github: `src/shared`, `src/cast`, `src/mlkit`,
+`src/downloads`; fdroid: `src/shared`, `src/nocast`, `src/nomlkit`, `src/downloads`; playstore:
+default `src/playstore/java` stub, `src/cast`, `src/mlkit`, `src/nodownloads`; NewPipeExtractor
+and `:lib-encoder-lame` stay github/fdroid-only and playstore keeps no downloads entry point).
+ADR-088 owns durable coalesced queue persistence (amending ADR-012/038/045/046); ADR-076/082
+record single-song/saved-queue row-tap behavior, ADR-080/087 the light video-lyrics UI, ADR-084
+the anchored feedback placement and ADR-077 the current-library profile attribution. Preserves
+all fw12c/fw12d fixes.
+
+#### New files (fw12e)
+
+- `ui/component/feedback/FeedbackPlacement.kt` - Window-scoped bottom-chrome anchors for feedback placement.
+  - **Purpose:** Let the feedback host float 8 dp (`FEEDBACK_GAP_DP`) above whichever bottom chrome element is topmost in the current window.
+  - **Responsibilities:** `FeedbackChromeAnchors` (weak-keyed per window, snapshot-backed map of anchor top edges, `topEdgePx` minimum), Compose `Modifier.feedbackBottomChromeAnchor(enabled)` (reports `boundsInWindow().top`, clears on dispose/disable) and View `attachViewFeedbackAnchor(view)` (layout/attach listener plus detach lambda for XML bars/FABs).
+  - **Inputs:** Compose layout coordinates or View window location, root view.
+  - **Outputs:** anchor top state read in the host's placement scope; no recomposition of anchor callers.
+  - **Dependencies:** Compose runtime/snapshot state, `LocalView`, Android `View`.
+  - **Consumed by:** `AuroraSnackbar.kt` host, `AuroraModalButtonRow`, `AuroraPlayerScreen`, `InlineLyricsFullscreen`, `QueueScreen` (search/Locate pill + local undo host), `QuickSearchBar`/`QuickSearchSupport`/`AbsRecyclerViewFragment`, `ImageCropScreen`, `SongVideoCropScreen`, `ImageEditorScreen`, `AbsPlayerFragment`, `AbsTagEditorActivity`, `BatchTagEditorScreen`, `LockScreenPlayerScreen`, `FullScreenArtDialogFragment`, sheet action rows.
+  - **Related files:** `AuroraSnackbar.kt`, `FeedbackHostRegistry.kt`, `AuroraFeedback.kt`.
+  - **Notes:** window key is `LocalView.current.rootView` so activity and dialog/sheet windows resolve their own anchors; no polling, no retained window references (`WeakHashMap`).
+- `ui/screen/lyrics/VideoOverlayLyrics.kt` - Over-video lyrics (one-line synced/plain and Navigation).
+  - **Purpose:** Render lyrics over an active Fullscreen background clip as one always-identical one-line view or persistent Navigation mode (run-12 fw12g).
+  - **Responsibilities:** `VideoOverlayLyrics` dispatches `Synced` (`SyncedVideoLyrics` -> `SyncedOneLineLyrics` or `SyncedNavigationLyrics`), `Plain` (`PlainVideoLyrics`) and Empty/Loading/Instrumental (`VideoLyricsStatusPill`, white shadowed text/bars without a dark pill); `hasDisplayableLyrics()` (non-blank synced or plain lines); `rememberVideoLyricsTopLayout()` (legacy toolbar/quick-access top clearance); `VideoLyricsVisibilityButton` (48 dp floating circle, icon shadow, `action_show_lyrics`/`action_hide_lyrics`, same corner as lyrics top controls). Synced one-line view uses the real `LyricsViewState.currentLineIndex` only: blank active lines and the intro draw no text at all (no previous/next fallback, note or dots, no TalkBack content description). Current line is 30 sp ExtraBold white, `-0.01em`, centered, optional 16 sp SemiBold translation below when enabled; stronger double shadow (`tight` black .80/1.5 dp offset/4 dp blur + `wide` black .65/2.5 dp offset/26 dp blur on two stacked `Text` layers) on line/translation/Navigation list; the one-line lyric block has no `clipToBounds()` so the wide shadow fades on all sides, and translucency goes into the text and shadow colors for every line (translation, plain and non-current Navigation; no `graphicsLayer` alpha), so the 26 dp wide shadow is never clipped on any line; `VideoLyricLine` takes `shadowAlpha: Float = alpha` so non-current Navigation can keep a full-strength shadow while its fill is translucent; no box, pill, stroke or full-panel scrim. `rememberVideoLyricsPlacement` centers the block in the measured free band between the top-right button clearance and the visible controls top (`PlayerViewModel.videoLyricsControlsBounds` from Aurora scrim root/anchor or legacy measured XML control views, including `freeAreaOnly` for legacy side columns; accepts `bottomInsetPx`) when chrome is visible, at screen center when `controlsHidden`, animating the move in 250 ms (`rememberAuroraMotionScale`, instant at motion scale 0, never below 1 ms); landscape centers in the free area beside the side controls column or above a bottom controls block — legacy landscape classifies the free area from clamped geometry (`rightColumn`/`freeAreaOnly`), not layout-specific ids — and when the raw free band is shorter than `LYRIC_TAP_MIN_HEIGHT` the decorative top-button clearance is dropped (`effectiveVisibleTopPx`) so the band never collapses to 1 px; bounded height/clip prevents overlap; plain lyrics (`PlainVideoLyrics`) use a 160 dp `heightIn` viewport Box with `contentAlignment = Center` around a scrollable 20 sp SemiBold 88 % Column with optional 14 sp translation (short plain text is vertically centered; tap/onSizeChanged on the Box, verticalScroll on the Column), reserving the safe drawing bottom + navigation-ribbon inset + 50 dp hidden bottom bar (`HIDDEN_VIDEO_BAR_RESERVED_HEIGHT`) for hidden plain bands and keeping the visible plain block above the bottom inset in landscape side columns, with tap-to-Navigation (`detectTapGestures`) and drag-to-scroll only. A >=160 dp (`LYRIC_TAP_MIN_HEIGHT`) centered tap/clickable layer over the one-line block (even during gaps, visible or hidden chrome) opens Navigation (`lyrics_video_navigation_open`) without revealing chrome (full width in portrait/Aurora, confined horizontally to the free band in legacy side columns via `tapLeftPx`/`tapWidthDp` with `freeAreaOnly`, so it never covers the XML controls column); TalkBack gets the line/translation live region (none when blank) and click label. Navigation (`SyncedNavigationLyrics`/`PlainVideoLyrics`) renders `VideoNavigationLayout`: shared top-right `LyricsTopControls` (`iconShadow = true`, `overVideo = true` for the white Aurora foreground in legacy light/dark themes, `showFullscreenButton = false`, `closeContentDescriptionRes = R.string.lyrics_video_close_navigation`, no top-left close button) with list top padding `videoNavigationListTopPadding(topLayout) = topClearance + AuroraDesign.floatingCircleSize + 8 dp` (`NAVIGATION_TOP_GAP`) so lines never pass under the controls, a 32 dp top `DstIn` alpha fade (`NAVIGATION_TOP_FADE_HEIGHT`, `videoNavigationListFade()`, `CompositingStrategy.Offscreen`) on both navigation `LazyColumn`s so lines fade before the status bar, synced active-line scroll anchor compensated (`anchorOffsetPx = max(centerOffset - navTopPadding, 0)`) to keep the current line's vertical position and the plain top spacer reduced by the inset, minimal bottom bar (outer Box: Column row with shared `VideoPlaybackToggleButton` 48 dp play/pause + title + 2 dp spacer, same 50 dp height/52 dp list clearance, with shared `VideoThinSeekBar(progress, duration, onSeek = playerViewModel::seekTo)` overlaid bottom-start replacing `VideoThinProgressLine`), `Back to current line` pill when scrolled away from the anchor, follow-current until dragged, full list (`LazyColumn`, top/bottom spacers, current 26 sp ExtraBold full alpha, adjacent non-current 86 %, farther 70 %, 14 sp translation at 80 % of the line alpha, tap seeks `line.start - offset` clamped >=0, long-press selection/highlight; `anchorLineIndex` keeps the previous/next non-blank line only as scroll/highlight anchor during gaps); non-current synced Navigation lines use a dedicated full-strength soft local shadow (`NAV_SECONDARY_TIGHT_SHADOW_ALPHA = .95`, `NAV_SECONDARY_WIDE_SHADOW_ALPHA = .82`, same 1.5 dp/4 dp and 2.5 dp/26 dp offsets/radii) decoupled from the fill alpha via `shadowAlpha = 1f` (current line keeps the base `.80/.65` shadow and translation scaling), while plain Navigation, the plain block, one-line view and in-cover/non-video lyrics are unchanged; API < 31 draws a light 10→14→28 % radial black vignette (API 31+ host `RenderEffect` ~10 dp blur), light local top 120 dp/bottom 180 dp gradients, viewport clipped 52 dp above the bottom bar, consuming touch blocker behind content so outside touches never reach the player, Back/close returns to the one-line view and restores previous chrome visibility; publishes `PlayerViewModel.videoLyricsNavigation` while Navigation is open (when displayable lyrics exist) and clears on song change/dispose; TalkBack state/labels/live region; reduce-motion via `rememberAuroraMotionScale(..., ANIMATE_PLAYER_CONTROL)` disables position/scroll animation and smooth progress.
+  - **Inputs:** `PlayerViewModel`, `LyricsViewModel`, `LyricsUiState`, `LyricsViewSettings`, translations, `isPlaying`, `isPowerSaveMode`, `animateDecorations`, `controlsHidden`, `selectionMode`, `selectedLineIds`, line/plain-line callbacks, `onSeekTo`, `onEditClick`, `onSyncClick`, `applyWindowInsets`, `bottomInset`, `onUserInteraction`.
+  - **Outputs:** Rendered one-line/plain/Navigation over-video lyrics, visibility button labels and lyric navigation flag.
+  - **Dependencies:** `LyricsViewState`, `rememberSmoothPlaybackPosition`, `rememberAuroraMotionScale`, `VideoThinSeekBar`, `VideoPlaybackToggleButton` (`VideoHiddenControls.kt`), `songVideoIconShadow`, `lyricsSelectionHighlight`, `AnimatedEqBars`, Compose foundation/lazy/material3.
+  - **Consumed by:** `InlineLyrics.kt` (`InlineLyricsLayer(videoLyrics = true)`), `AbsPlayerFragment.kt` (full-screen hosted overlay and `VideoLyricsVisibilityButton`), `LyricsTopControls.kt` (Navigation menu).
+  - **Related files:** `InlineLyrics.kt`, `InlineLyricsContent.kt`, `InlineLyricsFullscreen.kt`, `LyricsTopControls.kt`, `VideoChromeAutoHide.kt`, `VideoHiddenControls.kt`, `AuroraPlayerScreen.kt`, `AbsPlayerFragment.kt`, `PlayerViewModel.kt`, `SongVideoBackgroundHost.kt`, `res/values/strings.xml` (`lyrics_video_navigation_open`, `lyrics_video_navigation_state`, `lyrics_video_back_to_current`, `lyrics_video_close_navigation`; dead fw12e `lyrics_video_expand`/`_collapse`/`_state_three_lines`/`_state_full` removed in fw12g), ADR-087.
+- `data/local/profile/ProfileArtistResolver.kt` - Current-library profile artist attribution.
+  - **Purpose:** Resolve profile artist credits and first-play dates from current library songs instead of stored Room snapshots.
+  - **Responsibilities:** `currentArtistNames` via `TagSplitResolver`; `legacyArtistNames` fallback split (configured separators + documented legacy `/` and `\` list, local split without touching the global split cache); `displayCurrentArtist`/`displayLegacyArtist` (`, ` display join); `artistForName` builds the Artists-list equivalent `Artist` identity (real untouched MediaStore id or synthetic `TagSplitPolicy.artistIdForName`, `nameOverride`, albums from credited songs); `aggregateArtistPlays` (per-song rows merged per split artist, ghost-mode filter keeping artists with visible library songs); `expandFirstPlays` (earliest play per split artist); `artistNamesForPlay` uses the current song when present else the stored recorded string.
+  - **Inputs:** current library `Song` list, `TagSplitSettings`, album-artist fallback flag, `ProfileArtistPlay` rows, `ArtistFirstPlayBySong` rows.
+  - **Outputs:** `ProfileArtistAggregate`, `ArtistFirstPlay`, display strings, `Artist`.
+  - **Dependencies:** `TagSplitResolver`, `TagSplitPolicy`, `ArtistNamePolicy`, `Artist`, `Album`, `Song`, `GhostMode`, `Preferences.ignoreSingles`.
+  - **Consumed by:** `ProfileViewModel`, `ListeningInsightsStore`.
+  - **Related files:** `data/local/room/PlayEventDao.kt`, `data/local/room/PlayCountDao.kt`, `ui/screen/profile/ProfileStatistics.kt`, `ui/screen/profile/ProfileViewModel.kt`.
+  - **Notes:** `/` and `\` are never added as global split separators; only stored strings of songs missing from the library use the legacy fallback list, and user tags are never modified.
+- `ui/screen/imagecrop/ImageCropActivity.kt` - Full-screen Compose host for the shared image crop/adjust editor.
+  - **Purpose:** Run the shared crop editor for any static-image picker and return a cache-file JPEG URI.
+  - **Responsibilities:** Registered as `Theme.Ssilencce.Dialog.Fullscreen`, not exported, excluded from recents; reads source URI from `intent.data` first with legacy `image_crop_source_uri` String-extra fallback and logs a warning if started without a source URI; reads default aspect, max dimension 16..4096, max bytes and circular preview extras; returns the cropped cache-file URI (`RESULT_OK` with `Intent.data`) on Done, plain `RESULT_CANCELED` on Cancel/back, or `RESULT_CANCELED` + `EXTRA_LOAD_FAILED=true` on load failure; shows load/save errors through the shared feedback `showToast` entry point (`image_crop_load_failed`/`image_crop_save_failed`) not raw Toast. Run-12 fw12f: `intent(...)` sets `Intent.data` + `ClipData.newRawUri("", uri)` + `FLAG_GRANT_READ_URI_PERMISSION` while keeping the String extra for compatibility so picker read grants reach the crop activity.
+  - **Inputs:** `Intent.data`/`ClipData` source URI (or legacy `image_crop_source_uri` extra), `image_crop_default_aspect`, `image_crop_max_dimension`, `image_crop_max_bytes`, `image_crop_circular_preview`; `ImageCropSpec`.
+  - **Outputs:** `RESULT_OK` cache-file URI or `RESULT_CANCELED` (with `image_crop_load_failed=true` on load failure).
+  - **Consumed by:** `ImageCropContract`, `ImageCropLaunchers`, `ImageCropRequest` callers, `AndroidManifest.xml`.
+  - **Related files:** `ImageCropScreen.kt`, `ImageCropModels.kt`, `ImageCropProcessing.kt`, `ImageCropLaunchers.kt`.
+- `ui/screen/imagecrop/ImageCropScreen.kt` - Shared editor UI.
+  - **Purpose:** Gesture and accessible crop/adjust preview with saveable state.
+  - **Responsibilities:** Pinch zoom (1x–8x via `ImageCropGeometry`), pan, rotate 90°, aspect chips Free/1:1/4:5/16:9 (Free keeps oriented source aspect at 1x zoom), reset, Done/Cancel, 48 dp zoom/pan/rotate/reset buttons with boundary-based enabling, preview `contentDescription`/`stateDescription` (`image_crop_state` zoom + rotation)/`liveRegion = Polite`/custom actions (zoom steps, normalized pan steps, rotate, reset), circular avatar preview (export remains square); `rememberSaveable` zoom/panX/panY/rotation/aspectName/saving restored across rotation/process recreation; decode on `Dispatchers.IO` with working side `max(spec.maxDimension, 1024).coerceAtMost(2048)`; export on `Dispatchers.IO` via `LaunchedEffect(saving, bitmap)` (saving retried after process recreation once the bitmap reloads; `saving` blocks Cancel/Back/other edits; failure resets saving, reports `image_crop_save_failed` and keeps the editor open; load failure reports `image_crop_load_failed` and cancels).
+  - **Inputs:** source `Uri`, `ImageCropSpec`, `onDone(File)`, `onCancel`, `onError(@StringRes)`.
+  - **Outputs:** exported cache-file `File` on success; error/cancel callbacks.
+  - **Dependencies:** `ImageCropGeometry`/`ImageCropProcessor`, Material3, semantics, `feedbackBottomChromeAnchor()` on the bottom controls.
+  - **Consumed by:** `ImageCropActivity`.
+  - **Related files:** `ImageCropActivity.kt`, `ImageCropProcessing.kt`, `ImageCropModels.kt`, `res/values/strings.xml`.
+- `ui/screen/imagecrop/ImageCropProcessing.kt` - Blocking bounded decode/export helpers and geometry.
+  - **Purpose:** Decode picked images safely off the main thread and produce one final JPEG per consumer preset.
+  - **Responsibilities:** `ImageCropGeometry` (MIN_ZOOM 1, MAX_ZOOM 8, oriented size by quarter turns, normalized max pan/clamp); `ImageCropProcessor.decodeBounded(context, uri, maxDimension)`: on API 28+ first decodes through `ImageDecoder` with `ALLOCATOR_SOFTWARE` and a target sample size derived from `ImageInfo.size` (longest side bounded to the limit; HEIC/AVIF/large images, platform EXIF orientation), falling back to the sampled `BitmapFactory` path on API 26-27 or when `ImageDecoder` throws/cannot open; the fallback reads EXIF orientation, uses `decodeStream` only to fill `inJustDecodeBounds` bounds (its expected `null` return is NOT treated as an open failure; fix from avatar-crop-load-fw12f), doubles `inSampleSize` up to `1<<20` until `maxSide / sampleSize <= limit`, decodes ARGB_8888 and applies full EXIF orientation (all flips/transposes/rotations); logs missing streams, invalid bounds, null decodes and exceptions under `ImageCropProcessor` and still returns null for genuinely undecodable/unreadable files; `export(...)`: single `Matrix` rotate/scale/crop/draw onto an ARGB_8888 output sized to `maxDimension` on the longer side, draws black behind, encodes JPEG quality 92 (for `maxBytes` falls back through qualities 84/76/68/60/50/40 then up to three 3/4 downscales with qualities 80/65/50 until under the cap; avatar cap under 300 KiB), writes temp `crop_*.jpg` under `cacheDir/image_crops` (`ImageEditStore.CROP_CACHE_SUBDIR`) and prunes entries older than 24 h / beyond 64 files; all blocking methods must run off Main.
+  - **Inputs:** Context, source `Uri`, bitmap + rotation/zoom/pan/aspect, maxDimension/maxBytes.
+  - **Outputs:** bounded oriented `Bitmap?`, exported cache JPEG `File?`.
+  - **Dependencies:** Android `ImageDecoder` (API 28+)/`Build`/`BitmapFactory`/`ExifInterface`/`Matrix`, `ImageEditStore` cache constants.
+  - **Consumed by:** `ImageCropScreen`, `ImageCropModels`.
+- `ui/screen/imagecrop/ImageCropModels.kt` - Shared crop specs, presets and contract.
+  - **Purpose:** Define the crop aspect/preset contract between entry points and the shared editor.
+  - **Responsibilities:** `ImageCropAspect` (Free 0/0 keeping oriented source aspect, Square 1:1, Ratio4x5, Ratio16x9 with `ratio(orientedWidth, orientedHeight)`), `ImageCropSpec(defaultAspect, maxDimension, maxBytes?, circularPreview)`, `ImageCropPresets` (`Avatar` 1:1/512/`UserProfileStore.MAX_AVATAR_BYTES`/circular preview, `PlaylistCover` 1:1/`CustomPlaylistImageManager.PLAYLIST_COVER_SIZE` = 1024, `ArtistImage` 1:1/2048, `TagCover` 1:1/1200, `DownloadCover` 1:1/1024, `LockScreenWallpaper` Free/2048, `EditBackground` Free/`ImageEditStore.MAX_IMAGE_SIZE` = 1600), `ImageCropRequest(sourceUri, spec)`, `ImageCropResult` (`Success(uri)`/`Cancelled`/`LoadFailed`), and `ImageCropContract : ActivityResultContract<ImageCropRequest, ImageCropResult>` whose `createIntent` delegates to `ImageCropActivity.intent` (source URI in `Intent.data` + `ClipData` + read grant + legacy String extra) and `parseResult` returns `Success` only for `RESULT_OK` with data, `LoadFailed` when `image_crop_load_failed` is true, else `Cancelled`.
+  - **Inputs:** Source URI + preset.
+  - **Outputs:** `Intent` for `ImageCropActivity` or `ImageCropResult`.
+  - **Dependencies:** Android `ActivityResultContract`, `UserProfileStore`, `CustomPlaylistImageManager`, `ImageEditStore`.
+  - **Consumed by:** `ImageCropActivity`, `ImageCropLaunchers`, all crop entry points.
+  - **Related files:** `ImageCropLaunchers.kt`, `ImageCropScreen.kt`.
+- `ui/screen/imagecrop/ImageCropLaunchers.kt` - Compose picker-to-crop helper.
+  - **Purpose:** Chain a system image picker into the shared crop editor with one call.
+  - **Responsibilities:** `rememberImageCropPickerLauncher(spec, legacyGetContent = false, onResult)`: registers `ImageCropContract`, `PickVisualMedia` and legacy `GetContent("image/*")` launchers; `PickVisualMedia` (ImageOnly) on API 30+ or `GetContent("image/*")` when `legacyGetContent`; invokes `onResult(uri)` only on `Success`; `LoadFailed` reports `image_crop_load_failed` ("Couldn't open the selected image.") through `AuroraFeedback.show(...)` after the crop editor closes; cancelling either stage is silent and never invokes `onResult`.
+  - **Inputs:** `ImageCropSpec`, optional legacy flag, result callback.
+  - **Outputs:** launch lambda `() -> Unit`.
+  - **Dependencies:** `androidx.activity.compose.rememberLauncherForActivityResult`, `ImageCropContract`/`ImageCropRequest`, `AuroraFeedback`.
+  - **Consumed by:** `ProfileEditSheet`, `SetupWizardScreen`, `DownloadsReviewEdit`, `DownloadsYouTubeForm`, `ImageEditorScreen`.
+  - **Related files:** `ImageCropModels.kt`, `ImageCropActivity.kt`.
+
+#### Updated existing entries (fw12e)
+
+##### Durable coalesced queue persistence (ADR-088)
+
+- `playback/PersistentStorage.kt` - Next-main-loop-turn coalesced `saveState` (no timer/per-frame writes), `persistStateNow`/`persistStateNowAsync` capture on Main; restore drains pending writes before legacy migration/reading, clears stale active bindings, reads the authoritative active named-queue rows/resume/repeat first and applies `queue_id`-scoped `shuffle_state`/`shuffle_order` only when the preference belongs to that active queue (otherwise falls back to the queue's saved `shuffleEnabled`), with legacy `QueueEntity`/global preferences only when no named queue is bound/without `queue_id`; named-queue switch/`MOVE_QUEUE_BLOCK` explicit persistence barriers. See updated in-place entry above.
+- `playback/PlaybackStateWriter.kt` - Serial IO writer: one Room transaction for active named-queue rows/resume + legacy `QueueEntity` mirror, synchronous playback-preferences commit (`queue_id` included), awaitable `Deferred` completion, `runOrdered`/`awaitPendingWrites`; late snapshots ignore deleted named queues; failures complete exceptionally and log; `@OptIn(UnstableApi::class)` on the object (fixer-lint-fw12e1). See updated in-place entry above.
+- `playback/PlaybackService.kt` - `MOVE_QUEUE_BLOCK` (with optional `EXTRA_SHUFFLE_STATE`) and `SWITCH_NAMED_QUEUE` complete their command futures only after `persistQueueStateCommand()`/`persistStateNowAsync(savePlaylist = true)` finishes the durable Room+prefs snapshot (`persistQueueStateCommand` always reports RESULT_SUCCESS after completion and logs failure; `switchNamedQueue` still aborts on outgoing-save failure per ADR-046 and awaits the incoming snapshot before success, logging a late failure without rolling back the binding).
+- `ui/screen/player/PlayerViewModel.kt` - `replaceActiveNamedQueueOrdered` runs direct active-queue replacements through `PlaybackStateWriter.runOrdered`; `activateQueue`/`createSessionQueueForShuffle` outgoing-save paths use `runOrdered` so they cannot race a queued playback snapshot (see updated tap-activation entry below).
+
+##### Single-song tap activation and shown saved-queue taps
+
+- `ui/screen/player/PlayerViewModel.kt` - `openQueue(..., startAtRequested: Boolean = false)` (also stored in `PendingQueue` and replayed after controller connection): when true, same-source Merge is skipped, `preserveCurrentPlayback` is forced false, and playback starts at `position` from 0 with `startPlaying`; `openSongs` (`PlayWholeList` and `PlayOnlyThisSong`) passes `OpenShuffleMode.Off` + `startAtRequested = true` (PlayWholeList opens the viewed list in shown order; PlayOnlyThisSong passes `listOf(selectedSong)`); `playNamedQueueSong(queueId, queueIndex)` passes `shuffleEnabledOverride = false` to `switchToNamedQueueInternal` (optional override; default still restores `target.queue.shuffleEnabled`). Bulk entry points (play-all header, `onSongsMenu` Play, DetailListFragment Play, album Play, shuffle actions, external/Auto) keep their existing Merge/Replace, preserve-current and typed shuffle behavior. `replaceActiveNamedQueueOrdered` and the outgoing shuffle-queue save use `PlaybackStateWriter.runOrdered`.
+- `ui/screen/queue/QueueScreen.kt` - A row tap on a shown non-active saved queue records `viewedTapQueueId`/`viewedTapRowIndex` and calls `playNamedQueueSong(queueId, storedIndex)`; while the accepted timeline is pending, `viewedTapActivation` bridges the already-shown stored rows key-for-key and highlights the tapped stored index even when the saved queue's `shuffleEnabled` was true (the tap switch forces shuffle off); state clears on shown-queue selection/identity change and when the active timeline settles.
+- `ui/screen/tags/TagsFragment.kt` - Row tap (`playSong`) uses `Preferences.songClickAction` consistently with `SongAdapter` rows.
+
+##### Compact drag pickup geometry
+
+- `ui/screen/queue/QueueReorderDrag.kt` - `compactDragGrabCompensationPx` offsets the compact row so its handle centre tracks the pre-slop viewport anchor (`press Y + touch slop`; rowTop/rowBottom include the queue list's 8 dp top content padding in viewport coordinates); `compactDragAnchorShiftPx` sums full-to-compact height reductions of visible rows above the drag anchor for the anchor scroll; `QueueEdgeAutoScrollPolicy`/`QueueEdgeHoldTracker`/`resolveQueueDropIndex`/`findBlockDropTarget` unchanged.
+- `ui/screen/queue/QueueScreen.kt` - `QueueListTopPadding` (8 dp) shared with `contentPadding` and item-offset-to-viewport conversion; drag start (single-row handle and block) anchor-scrolls backward by the compaction shift over the same 180 ms `FastOutSlowInEasing` curve (`animateScrollBy`, cancelled on preview swap/stop/cancel/selection clear/queue switch); `dragPressViewportY` captured at pointer DOWN feeds `dragAnchorPointerY()` (press Y + touchSlop, fallback live pointer); single-row compensation `graphicsLayer` wraps `clipToBounds()`/`animateContentSize(...)` so the picked compact row stays visible and centered from the first compact frame; block rows use the shared selected-row dynamic `graphicsLayer` with anchor-slot compensation and frozen fallback/edge-scroll offset; block drop target refreshes from layout passes; single-row release maps through `dragGrabCompensationPx`; zero-movement release guard; existing 28 dp compact height, commit-once drop, 220 ms reveal, live pointer tracking and active/non-active rules preserved.
+
+##### Light video-lyrics UI
+
+- `ui/screen/lyrics/InlineLyrics.kt` - `InlineLyricsLayer` gains `videoLyrics: Boolean = false`; when true renders `VideoOverlayLyrics` instead of `InlineLyricsContent` with `videoControlsHidden`, `videoApplyWindowInsets`, `videoBottomInset` and `onUserInteraction -> playerViewModel.noteVideoChromeInteraction()`. Run-12 fw12f/fw12g: `CoverLyricsScreen` renders nothing while a fullscreen background clip is active (inline over-video lyrics are hosted full-screen by `AbsPlayerFragment` as the one-line/Navigation view); normal no-video/In-cover path unchanged (legacy `CoverLyricsScreen` keeps white/62 % inactive text when not over fullscreen video).
+- `ui/screen/lyrics/InlineLyricsFullscreen.kt` - Run-12 fw12g: non-video fullscreen lyrics only; the fw12f fullscreen-video surface (`FullscreenVideoLyricsSurface`, `videoBackdropExclusive`) is removed (no over-video fullscreen surface; fullscreen-video lyrics entry points use the inline one-line view or Navigation, and activating fullscreen video while fullscreen lyrics are open clears fullscreen and shows inline one-line lyrics). `PlayerLyricsFullscreenOverlay` uses the normal cover-tinted backdrop with `InlineLyricsLayer` in fullscreen layout, `FullscreenLyricsTransport` and shared top-right `LyricsTopControls`; unchanged for non-video fullscreen lyrics.
+- `ui/screen/lyrics/LyricsTopControls.kt` - `LyricsTopControls`/`InlineLyricsControls`/`SubtleOverlayButton` accept `iconShadow = false` (`Modifier.songVideoIconShadow()` while over a fullscreen clip), `showFullscreenButton = true` (false for over-video Navigation), `closeContentDescriptionRes` (default `action_hide_lyrics`; `lyrics_video_close_navigation` for video Navigation) and `onInteraction` defaulting to `playerViewModel.noteVideoChromeInteraction()` so the separate ComposeView controls reset the auto-hide timer; menu includes lyrics editor, Sync, Translation…, Hide/Show translation, lyrics source and Select lyrics. Player-root top controls are hidden while `videoBackdropActive`; Navigation hosts its own shared top-right row (three dots then close, no fullscreen button) and dialogs/menus hold auto-hide through window focus loss.
+- `ui/screen/player/aurora/AuroraSongVideoScrim.kt` - Run-12 fw12f: `SongVideoScrimState`/`songVideoScrimRoot`/`songVideoScrimAnchor`/`SongVideoScrimMode` measure the root and actual control column; `Modifier.songVideoBackdrop(state, alpha)` draws measured soft black top strip and anchored bottom/right control bands (40 dp fade, strong .88–.94; Peek .86–.92) with transparent centre multiplied by `alpha` so gradients fade with the auto-hiding chrome; `LocalSongVideoBackdrop`, `Modifier.songVideoIconShadow()`; no scrim composable and no `lyrics` branch.
+- `ui/screen/player/aurora/AuroraPlayerScreen.kt` - Run-12 fw12f/fw12g: auto-hides player chrome after 4 s over a fullscreen clip (shown on enter/song/panel/tap/gesture/button/seek/pointer/menu/dialog/overlay interaction; blocked by `!shown`, window unfocus, `videoSeeking` via `PlayerProgress.onSeekingChanged` for Slider/MusicSlider, `videoPointerDown`, overflow menu, repeat modal, Play-again stepper, `videoLyricsNavigation`, touch exploration); 200 ms fade or instant via `rememberAnimationsEnabled`; `graphicsLayer` alpha on chrome and alpha lambda on `Modifier.songVideoBackdrop`; hidden overlay = consuming `VideoHiddenTapCatcher` only (the hidden bottom bar with play/pause button, optional title and `VideoThinProgressLine` is rendered once by `AbsPlayerFragment`'s shared over-video overlay); collects `videoChromeInteraction` (shows chrome) and `videoChromeHideRequests` (tap on visible video outside the lyric area hides chrome); remembers chrome visibility across lyrics Navigation and restores it on close; makes the chrome Box inert (`clearAndSetSemantics {}` + consuming `pointerInput`) while `!videoControlsVisible || lyricsNavigationActive`; publishes measured scrim root/anchor bounds as `PlayerViewModel.videoLyricsControlsBounds` and `setVideoChromeHidden`/`setVideoLyricsNavigation`; provides `LocalTextStyle` shadow (black 0.9, 2 px offset, 6 px blur) and `LocalSongVideoBackdrop`, gives `PlayerAction`/`PlayPauseButton` icons `songVideoIconShadow`; overflow retains per-song Show cover/Show video, Adjust video, display cycle and global display toggle (loaded snapshot).
+- `ui/screen/player/video/SongVideoBackgroundHost.kt` - Run-12 fw12f: soft surface-colour top/bottom gradients anchored to the measured visible controls block (transparent centre, 40 dp fade above the anchored band; compact/landscape variants), `setChromeVisible(visible, animate)` fades the scrim 200 ms/instant with the auto-hiding chrome, `setSoftBlur(active)` applies `RenderEffect` blur ~10 dp on API 31+ and clears on release (API < 31 uses `VideoOverlayLyrics` radial vignette); removes `setLyricsMode`; adds `visibleHostView()`; applies legacy TextView shadows (radius 3 dp, dy 1.5 dp, black 82 %) while attached and clears them on `releaseAndHide`.
+- `ui/screen/player/cover/CoverPagerFragment.kt` - Tracks `videoBackdropNotified` and calls `Callbacks.onVideoBackdropChanged(active)` when the fullscreen host becomes shown/released (and false on pause/destroy/release); adds `backgroundVideoHostView()` (`host.visibleHostView()`); removes `setLyricsMode`; run-12 fw12f collects `videoChromeHidden`/`videoLyricsNavigation`/`lyricsFullscreen` and calls `applyVideoHostChromeState(animate)` (`host.setChromeVisible(!(hidden || navigation || fullscreen), animate)` + `host.setSoftBlur(navigation)`), reapplied after `host.show`.
+- `ui/component/base/AbsPlayerFragment.kt` - Implements `onVideoBackdropChanged`: stores `videoBackdropActive`, updates `LegacyVideoChromeController`, clears non-video `lyricsFullscreen` and calls `ensureVideoLyricsInlineShown()` when a fullscreen background clip becomes active, clears `videoOnlyLyricsVisible` when it ends, and refreshes top-control/legacy-hidden visibility. `setupVideoLyricsOverlay` hosts the full-screen over-video lyrics `ComposeView` created after `setupLegacyHiddenOverlay` (so it stacks above the hidden tap catcher): `active = videoActive && (lyricsVisible || videoOnlyLyricsVisible) && !fullscreen` renders `InlineLyricsLayer(videoLyrics = true)` forwarding `videoControlsHidden = chromeHidden`, `videoApplyWindowInsets` and `videoBottomInset = navigationHeight`, and a top-right `VideoLyricsVisibilityButton` gated by `hasLyrics` (current song id matching lyrics state + `hasDisplayableLyrics()`): show button persistent even while chrome hidden, hide button inside `AnimatedVisibility(!chromeHidden)` fades with chrome. It also locks the panel drag through `AbsSlidingMusicPanelActivity.setVideoLyricsSheetDragLock(active)` while active and releases on leave/dispose. `lyricsShownForUi` (`lyricsVisible || videoOnlyLyricsVisible`) keeps the menu/action-row lyrics state in sync; `ensureVideoLyricsInlineShown`/`hideVideoLyrics`/`toggleVideoLyrics`; `showInlineLyricsFullscreen` falls back to showing the inline one-line view when a fullscreen video is active; `onVideoBackdropChanged(false)` clears video-only lyrics and resyncs. Non-video fullscreen lyrics still show `PlayerLyricsFullscreenOverlay` (accessibility of other root children set to `NO_HIDE_DESCENDANTS`, restored on close/destroy) without `videoBackdropExclusive`. Legacy path adds `LegacyVideoChromeController` (for players where `handlesVideoChromeInCompose` is false), `onSeekInteraction`, combined `videoChromeHidden`/`videoLyricsNavigation` collection driving `setNavigationActive` and top-control visibility, and `legacyHiddenOverlay` (consuming tap catcher only, suppressed during Navigation/fullscreen). `setupVideoLyricsOverlay` also renders the single hidden bottom bar (`VideoHiddenBottomBar` with `showTitle = !lyricsShown`, enabled only while `videoActive && chromeHidden && !videoNavigation && !fullscreen`, `onTogglePlayPause` calling `playerViewModel.togglePlayPause()`; title artist follows the Aurora hidden-title formula with album-artist preference + `TagWebsiteFilter`) in an `AnimatedVisibility` fade matching `fadeMillis` (200 ms or 0 when animations are disabled/reduced motion), inside a safe-drawing + navigation-ribbon inset Box after the lyrics layer/visibility button so the play/pause button has touch priority; old legacy/Aurora hidden title+progress duplicates were removed. `onDestroyView` disposes the controller and clears hidden/navigation/bounds flags. Also has bottom-chrome anchor (`findLegacyBottomChrome`/`attachViewFeedbackAnchor`) and balance hint `AuroraFeedback.showAction`; run-12 fw12g removed the fw12d video-backdrop sibling visibility hiding and `videoBackdropExclusive`/`lyricsVideoBackdropExclusive`.
+- `ui/screen/player/styles/fullcoverstyle/FullCoverPlayerFragment.kt` - Implements `onVideoBackdropChanged`; sets `mask` and `top_mask` alpha 0 while a fullscreen background clip is active and 1 otherwise (re-applied after binding).
+- `ui/screen/player/styles/gradientstyle/GradientPlayerFragment.kt` - Tracks `lyricsVisible` and `videoBackdropActive`; fades `mask` alpha to 0 while video backdrop is active or lyrics are visible and restores 1 otherwise.
+- `res/values/strings.xml` - Run-12 fw12e added `lyrics_video_expand` ("Show full lyrics"), `lyrics_video_collapse` ("Collapse lyrics"), `lyrics_video_state_three_lines` ("Three-line view"), `lyrics_video_state_full` ("Full lyrics") next to existing lyrics strings; run-12 fw12f superseded their usage with `lyrics_video_navigation_open`, `lyrics_video_navigation_state`, `lyrics_video_back_to_current`, `lyrics_video_close_navigation`; run-12 fw12g removes the dead fw12e four keys from the English base file (no remaining references) and keeps the four navigation strings.
+
+##### Profile current-song artist attribution and images
+
+- `data/local/room/PlayEventDao.kt` - Adds `ArtistEventSongPlayCount`, `ArtistFirstPlayBySong` and `songArtistPlayCountsSince(cutoff)`, `songArtistPlayCountsBetween(start, end)`, `artistFirstPlaysBySong()` per-song queries resolved through `ProfileArtistResolver`; raw-name helpers remain legacy/unused.
+- `data/local/room/PlayCountDao.kt` - Adds `ArtistPlayCountRow` and `artistPlayCountRows()` (per-song all-time count + stored artist snapshot).
+- `data/local/profile/ListeningInsightsStore.kt` - `yearOverview`, `periodOverview`, `recentDiscoveries`, `achievements`, `artistFirstPlays` take a `ProfileArtistResolver` (optional precomputed first plays) and resolve discoveries/artist counts/first-play dates by song id; raw-name `expandArtistNames`/`expandArtistFirstPlays`/`artistFirstPlayed` removed.
+- `ui/screen/profile/ProfileStatistics.kt` - Operates on `ProfilePlayedSong` (current or fallback song + resolved display artist) and `ProfileArtistAggregate`; ranked artists use the resolved aggregate artist identity, ranked albums use the resolved display artist, genres split as before.
+- `ui/screen/profile/ProfileViewModel.kt` - Injects `CustomArtistImageManager`; builds a per-load library snapshot + `ProfileArtistResolver` from `repository.allSongs()`; rebinds song-play stats to current songs, aggregates artists from per-song DAO rows, passes resolved first plays to insights, sets `artistImageRevision` on reload.
+- `ui/screen/profile/ProfileModels.kt` - `ProfilePlayedSong`, `ProfileRankedSong.artistName`, `ProfileRankedArtist.artist: Artist?`, `ProfileDiscovery.artist: Artist?`, `ProfileUiState.artistImageRevision`.
+- `ui/screen/profile/ProfileCommonUi.kt` - Adds `ProfileArtistImage` (Coil `Artist` model pipeline, constraints-size resolver attached to the root node in placeholder/loading/success, request remembered on `(artist, revision, context, sizeResolver)`).
+- `ui/screen/profile/ProfileScreen.kt`, `ProfileInsightsSections.kt`, `ProfileRecapStory.kt`, `ProfileShareCardSheet.kt`, `ProfileFragment.kt` - Artist images for favorite artist card, top-artist rows, discovery rows, recap top-artist/discovery rows, share-card top artist and top-three rail; `onArtistImageChanged()` reloads the profile; resolved display artists on song/album rows; share-card bottom action row anchors feedback.
+- `core/model/profile/RecapPeriod.kt` - Adds serializable `RecapArtistImageRef` and `RecapStoryRow.artistImage` with backward-compatible defaults.
+- `ui/component/compose/sharecard/ProfileShareCard.kt` - `ProfileShareCardSpec.topArtistImage`/`topArtistImages` (circular avatars + placeholder initials), `ProfileRecapPageSpec.artistImages`, recap rows drawn as circular avatars (`drawRecapListPage`, `drawCircleImageOrPlaceholder`).
+- `ui/component/compose/sharecard/RecapCoverBitmaps.kt` - Adds `profileArtistImageKey`, `loadRecapArtistBitmaps` (320 px default) and `loadArtistImageBitmap` (256 px default) through the Artists-list Coil pipeline with `allowHardware(false)` and `Precision.INEXACT` bounded software bitmaps.
+- `ui/component/compose/sharecard/ImageEditCard.kt`, `ui/screen/edits/ImageEditorViewModel.kt`, `ImageEditorScreen.kt` - `recapArtistImages` state/spec loaded from `RecapStoryRow.artistImage` for Recap template preview/export/drafts.
+- `MainModule.kt` - `ProfileViewModel` registration also passes `CustomArtistImageManager`.
+
+##### Shared image crop/adjust editor and entry points
+
+- `data/local/edits/ImageEditStore.kt` - `MAX_IMAGE_SIZE` (1600) and `CROP_CACHE_SUBDIR` (`image_crops`) public companion constants; `importGalleryImage` accepts the shared crop editor's final JPEG from `cacheDir/image_crops`: validates app-cache crop-dir containment, JPEG SOI/EOI markers and dimensions <= 1600 px, then copies directly (no second encode) into `files/edits/images/<id>_gallery.jpg` through temp-file atomic replace; any other URI keeps the bounded 1600 px decode + JPEG 92 path written atomically; invalid/failed crops fail without touching the previous gallery file; load/delete/prune unchanged.
+- `ui/screen/edits/ImageEditorScreen.kt` - Background → Gallery choose and Choose image/Replace launch `rememberImageCropPickerLauncher(spec = ImageCropPresets.EditBackground)` (Free default, 1600 px, JPEG 92) and pass the cropped URI to `ImageEditorViewModel.importGalleryImage`; also renders `state.recapArtistImages`.
+- `ui/screen/profile/ProfileEditSheet.kt`, `ui/screen/setup/SetupWizardScreen.kt` - Avatar picks route through `rememberImageCropPickerLauncher(spec = ImageCropPresets.Avatar)`; the cropped URI is saved through `UserProfileStore` on save.
+- `ui/dialogs/playlists/CreatePlaylistDialog.kt`, `EditPlaylistDialog.kt` - Choose image picks route through `PickVisualMedia` then `ImageCropContract` with `ImageCropPresets.PlaylistCover` before the existing playlist cover manager.
+- `ui/component/base/AbsMainActivityFragment.kt`, `ui/screen/tageditor/ArtistTagEditorActivity.kt` - Custom artist image picks route through `ImageCropContract` with `ImageCropPresets.ArtistImage` before `CustomArtistImageManager` (pending target survives the crop round trip; cancel keeps the previous image); the artist tag editor overrides `imageCropSpec` to `ArtistImage`.
+- `ui/component/base/AbsTagEditorActivity.kt`, `ui/screen/tageditor/BatchTagEditorActivity.kt` - Cover picks route through `ImageCropContract`/`ImageCropPresets.TagCover` (single editor via overridable `imageCropSpec`, default `TagCover`; batch editor `TagCover`) before tag writers.
+- `ui/screen/download/DownloadsReviewEdit.kt`, `DownloadsYouTubeForm.kt` - Cover picks route through `rememberImageCropPickerLauncher(spec = ImageCropPresets.DownloadCover, legacyGetContent = true)`; previews prefer the copied local cover path (`coverLocalPath`/`ytLocalCoverPath`) over the picked URI.
+- `ui/screen/settings/LockScreenPreferencesFragment.kt` - Custom wallpaper pick routes through `ImageCropContract` with `ImageCropPresets.LockScreenWallpaper` (Free/2048) and persists the cropped JPEG atomically to `files/lock_screen/wallpaper.jpg` (temp `wallpaper.tmp`, failure feedback, stored as file URI in preferences).
+- `AndroidManifest.xml` - Registers non-exported full-screen `ImageCropActivity` (`Theme.Ssilencce.Dialog.Fullscreen`, `excludeFromRecents=true`).
+
+##### Anchored feedback placement
+
+- `ui/component/feedback/AuroraFeedback.kt` - `show(text)`, `show(@StringRes, args)`, `showAction(...)` with Undo label plus a preformatted `showAction(text, actionLabelRes, action)` overload; thread-safe dispatch; resource resolution at display time.
+- `ui/component/feedback/FeedbackHostRegistry.kt` - Resumed-activity tracking, topmost Compose dialog/sheet `windowHosts` stack (`registerWindowHost`/`unregisterWindowHost`), topmost visible-dialog lookup and on-demand activity/dialog `FeedbackOverlayView` creation/release; Toast fallback only when no resumed activity can host.
+- `ui/component/feedback/AuroraSnackbar.kt` - `FeedbackSink` (channel drain, duplicate suppression, `MAX_PENDING = 5` — action messages bypass the cap), `AuroraSnackbarOverlay`, `AuroraFeedbackWindowHost` (registers a Compose dialog/sheet sink), `AuroraFeedbackHost` placement (8 dp `FEEDBACK_GAP_DP` above `FeedbackChromeAnchors.topEdgePx(rootView)` and/or shell `shellFeedbackTargetPx` from animated navigation height, IME, mini-player margin, search accessory, expanded-player state and window baseline; reads state in layout `offset` so no per-frame recomposition), `AuroraSnackbarHost(hostState)` shared glass/tonal surface.
+- `ui/component/base/AbsSlidingMusicPanelActivity.kt` - Removed the old `FeedbackBottomInsetProvider`/`feedbackBottomInsetPx` bridge; the host consumes the existing shell metrics (`navigationHeightWithInsets`, `navigationHeight`, `imeChromeBottomInset`, `floatingChromeMargin`, `bottomSearchAccessoryHeight`, `panelState`, `isBottomNavVisible`).
+- `ui/component/base/AbsPlayerFragment.kt` - Legacy styles anchor the whole bottom controls block (`playbackControlsContainer`) or toolbar/action bars via `attachViewFeedbackAnchor` once per visible state; balance hint is shown via `AuroraFeedback.showAction`; `InlineLyricsFullscreen` transport row, `ProfileShareCardSheet` action row, `ImageCropScreen` bottom controls, `SongVideoCropScreen` controls, `ImageEditorScreen` toolbar/tool panel, `BatchTagEditorScreen` save bar, `AbsTagEditorActivity` save FAB, `LockScreenPlayerScreen` controls column and sheet/modal action rows use `feedbackBottomChromeAnchor`; `AuroraModalContent` (`AuroraModalButtonRow`), `AuroraSheet`, `AuroraSheetDialogFragment`, custom Compose dialogs, `ProfileRecapStory`, `ProfileRecapHubScreen` and `LyricsTranslationEditorDialog` host `AuroraFeedbackWindowHost`; visible legacy UI Snackbars/raw Toasts route through `AuroraFeedback` (`ImageCropActivity` errors, permission-denied action, balance hint, equalizer export, audio-cutter messages); queue swipe Undo keeps its local `AuroraSnackbarHost` positioned above the anchored search/Locate stack.
+
+#### Verification (fw12e)
+
+- Reconciled the seven fw12e worker/merger/fixer DOCS_DELTA records against the integrated working tree with source inspection (no device/emulator used by this docs worker): `PersistentStorage`/`PlaybackStateWriter`/`PlaybackService`/`PlayerViewModel` persistence and command barriers; `openQueue(..., startAtRequested)`/`openSongs`/`playNamedQueueSong`/`switchToNamedQueueInternal` and `QueueScreen` `viewedTapQueueId`/`viewedTapRowIndex`/`viewedTapActivation`; `QueueScreen`/`QueueReorderDrag` compact geometry (`QueueListTopPadding`, `dragPressViewportY`, `dragAnchorPointerY`, compensation layer order, `compactDragAnchorShiftPx`); `VideoOverlayLyrics`, `InlineLyrics`, `InlineLyricsFullscreen`, `LyricsTopControls`, `AuroraSongVideoScrim`, `AuroraPlayerScreen`, `SongVideoBackgroundHost`, `CoverPagerFragment`, `AbsPlayerFragment` sibling hide/restore, `GradientPlayerFragment`/`FullCoverPlayerFragment` masks; `ProfileArtistResolver`, per-song DAO queries, `ProfileViewModel`/`ProfileStatistics`/`ListeningInsightsStore`, profile/recap/share-card/ImageEditor artist image paths; `ImageCrop*`, `ImageEditStore` crop handoff validation, entry-point launchers, manifest; `FeedbackPlacement`, `AuroraFeedback`, `FeedbackHostRegistry`, `AuroraSnackbar`, anchor call sites and modal/sheet hosts; `app/build.gradle.kts` flavor source sets and dependencies.
+- Source-review corrections recorded instead of copying deltas verbatim: (1) the Play-only-this-song tap passes `listOf(selectedSong)` rather than the whole viewed list; (2) incoming named-queue persistence failure and `MOVE_QUEUE_BLOCK` write failure are logged while the command still completes success/keeps the in-memory state, so docs state "after the durable writer finishes" rather than claiming a write-failure error; (3) `ImageCropScreen` decodes with a working side `max(spec.maxDimension, 1024).coerceAtMost(2048)` and zooms 1x–8x, then exports at the consumer's `maxDimension`; (4) image-crop errors route through `showToast` -> `AuroraFeedback` (no raw visible Toast), and `ImageCropActivity` is not exported and excluded from recents; (5) `fixer-drag-fw12e1`'s final geometry (clip-wrapping compensation, viewport coordinates including the 8 dp top padding, press+touch-slop anchor) supersedes `queue-drag-start-fw12e`'s initial text; (6) `fixer-crop-entry-fw12e` routes the image-card editor background gallery through the shared crop editor and adds the `EditBackground` preset + validated copy handoff, leaving only `SongVideoPickerActivity` as the clip-only exception; (7) `queue-drag-start-fw12e`'s QA record was APP FAIL and was corrected by `fixer-drag-fw12e1`'s single-case device retest (see below).
+- fw12e worker evidence is inherited as reported in their STATUS/DOCS_DELTA/QA_REPORT records: off-device source/compile verification for `np-video-lyrics-fw12e`, `profile-artists-fw12e`, `image-crop-fw12e`, `fixer-crop-entry-fw12e`, `feedback-placement-fw12e`, `fixer-lint-fw12e1` and `queue-persist-fw12e`'s non-device checks; bounded silent device measurements with full baseline restore for `queue-persist-fw12e` (pre-fix drag + wait persisted `[348,337,138]`/resume 1 while force-stop + cold relaunch restored old `[138,348,337]`/index 2; fixed APK kept `[337,138,348]`/resume 0 and `queue_id` across immediate force-stop + cold relaunch, plus Play next and shuffle on/off cases), `play-from-list-fw12e` (bounded <=5-case PASS on its own debug APK: playlist row tap, saved-queue row tap stored order/shuffle off, Next/Previous, album row tap and no-reorder-flash frame proof) and `queue-drag-start-fw12e` + `fixer-drag-fw12e1` (original pickup measurement reported APP FAIL at +14 px and picked row absent during hold; final fixer retested only `after-nonactive-top` on device with first compact frame y=296.0 vs pointer y=296, error 0.0 px, 46 contiguous compact frames anchored with zero missing frames — other pickup/block/drop variants remain pending final queue QA). No device/emulator access was used by this docs worker, and no runtime pass is claimed for the final integrated APKs here; final QA remains in its own task.
+- This pass edits only maintained docs, the new ADR-088 and `openspec/changes/docs-sync-fw12e/`; no source, resource, version, test, README, metadata, contributor or locale file is modified. Shared compile-gate result is recorded in `openspec/changes/docs-sync-fw12e/DOCS_DELTA.md`.
+
+### 2026-12 run12 fw12e playback-interruption additions
+
+Applied the `playback-interrupt-fw12e` documentation delta after the fw12e docs-sync pass. Room
+stays **v12**; no schema change, permission, dependency, locale or version change. ADR-089 owns
+bounded persisted playback diagnostics and interruption hardening (amending ADR-042, ADR-052 and
+ADR-072); ADR-088 remains durable coalesced queue persistence. Only English base strings were
+added (`playback_diagnostics_*`, `playback_death_battery_*`). No device/emulator measurement was
+run by that worker (no device lease); the behavior below is source/compile verified only.
+
+#### New files (playback-interrupt-fw12e)
+
+- `playback/PlaybackDiagnostics.kt` - Bounded persisted playback-transition diagnostics.
+  - **Purpose:** Keep a small crash/restart-surviving log of playback transitions and device state to diagnose unexpected background pauses/stops (ADR-089).
+  - **Responsibilities:** `object PlaybackDiagnostics`; in-memory ring of the last 200 lines (`MAX_ENTRIES`), each truncated to 400 chars; single daemon executor (`playback-diagnostics`) with coalesced writes and atomic temp-file replacement of `files/playback_diagnostics.log` (never written on main); formats `timestamp | event | cause=… | visible=… | screen=… | output=… | detail` from `AppVisibility` (`content_visible`/`ui_overlay`/`background`), `PowerManager.isInteractive` (`on`/`off`) and `OutputDeviceCatalog.currentOutputDevice` type; active-session marker `playback_diagnostics.session` written off-main while active; `onProcessStarted(context)` reads/clears the session marker and `playback_diagnostics.death`, records `PROCESS_RESTARTED` (with previous snapshot detail) and arms a one-shot background-death flag when the previous session/death was in the background; `consumeBackgroundPlaybackDeath()` returns and clears the flag; `record(event, cause, detail)`, `setSessionActive`, `refreshSessionSnapshot`, `recordTeardown(cause, playbackActive)` (records `SERVICE_TEARDOWN`; unexpected `service_destroyed` while active and background writes the death marker), `readEntries()`, `clear()` (ring only; an active session marker is preserved).
+  - **Inputs:** Application context, event/cause/detail strings from lifecycle/playback paths.
+  - **Outputs:** Ring entries, `files/playback_diagnostics.log`, session/death marker files, one-shot death flag, `PROCESS_RESTARTED`/`SERVICE_TEARDOWN` records.
+  - **Dependencies:** `AppVisibility`, `PowerManager`, `OutputDeviceCatalog`, dedicated daemon executor.
+  - **Consumed by:** `App`, `PlaybackService`, `AudioFocusController`, `CrossfadeController`, `PlaybackDiagnosticsDialog`, `MainActivity`.
+  - **Related files:** `ui/screen/settings/PlaybackDiagnosticsDialog.kt`, `ui/screen/settings/PlaybackDeathBatteryDialog.kt`, `ui/screen/MainActivity.kt`, `res/values/strings.xml`.
+  - **Notes:** No polling and no main-thread file I/O; unusual events recorded include `PAUSE`/`PLAY`, `STOPPED_IDLE`, `QUEUE_ENDED`, `AUDIO_FOCUS_*`, `BECOMING_NOISY`, `OUTPUT_DEVICE_CHANGED`, `OUTPUT_DISCONNECT_EVENT`/`_IGNORED`/`OUTPUT_DISCONNECTED`, `SLEEP_TIMER_END`, `MUTE_POLICY_*`, `PLAY_BLOCKED_MUTED`/`_AUTOPLAY`, `CROSSFADE_ABORT`, `PLAYER_ERROR` (error code name/raw code), `ON_TASK_REMOVED`, `SERVICE_TEARDOWN`, app/service memory-pressure events, `FGS_START_DENIED`, `SESSION_RECOVERY*`, `NOTIFICATION_CLOSE` and `PROCESS_RESTARTED` (ADR-089).
+- `ui/screen/settings/PlaybackDiagnosticsDialog.kt` - Settings > Advanced viewer for the diagnostics log.
+  - **Purpose:** Show, copy, share or clear the persisted playback diagnostics.
+  - **Responsibilities:** `AuroraModalDialogFragment` (`TAG = "PlaybackDiagnosticsDialog"`) rendering `AuroraModalContent` with Copy, Share and Clear text buttons and a monospace selectable scrollable text area (max height 420 dp); loads `PlaybackDiagnostics.readEntries()` on `Dispatchers.IO` with loading/empty states; Copy puts the joined text into `ClipboardManager` with feedback; Share starts an `ACTION_SEND` `text/plain` chooser (toast when unavailable); Clear calls `PlaybackDiagnostics.clear()` on IO and empties the list; all labels resolved with `stringResource` during composition.
+  - **Inputs:** User actions; `PlaybackDiagnostics` entries.
+  - **Outputs:** Clipboard/share intent, clear action, rendered entries.
+  - **Dependencies:** `AuroraModalDialogFragment`/`AuroraModalContent`, `AuroraLoadingIndicator`, `PlaybackDiagnostics`, `ClipboardManager`, Material3 text components.
+  - **Consumed by:** `PreferencesScreenFragment.AdvancedPreferencesFragment` (`playback_diagnostics` preference click).
+  - **Related files:** `PlaybackDiagnostics.kt`, `res/values/strings.xml` (`playback_diagnostics_*`).
+  - **Notes:** English base strings only; Copy/Share disabled when the list is empty, Clear disabled when already empty.
+- `ui/screen/settings/PlaybackDeathBatteryDialog.kt` - One-time prompt after background playback death under battery restriction.
+  - **Purpose:** Tell the user that Android restricted background activity and offer the existing battery guide.
+  - **Responsibilities:** `AuroraModalDialogFragment` (`TAG`, `RESULT_KEY = "playback_death_battery_result"`, `ARG_OPEN_GUIDE = "open_guide"`, `show(manager)` tag-guarded) with title/message/dismiss/confirm strings; confirm returns `ARG_OPEN_GUIDE = true`, dismiss/`onDismissRequest` returns false through `parentFragmentManager.setFragmentResult` and dismisses.
+  - **Inputs:** User confirm/dismiss.
+  - **Outputs:** Fragment result consumed by `MainActivity`.
+  - **Dependencies:** `AuroraModalDialogFragment`, `AuroraModalContent`, `res/values/strings.xml` (`playback_death_battery_*`).
+  - **Consumed by:** `MainActivity.maybeShowPlaybackDeathBatteryPrompt()`; confirm navigates to Settings > Battery & background.
+  - **Related files:** `PlaybackDiagnostics.kt`, `MainActivity.kt`, `SettingsFragment.kt`.
+  - **Notes:** Shown at most once per install (`playback_death_battery_prompt_shown` set before showing) and only when `PowerManagementGuide.isPlaybackBatteryRestricted` is true (ADR-089).
+
+#### Updated existing entries (playback-interrupt-fw12e)
+
+- `playback/PlaybackService.kt` - Own gated `ACTION_AUDIO_BECOMING_NOISY` receiver and shared verified output-disconnect path for becoming-noisy/Bluetooth/ACL/headset events (300 ms grace, 900 ms Bluetooth, active/just-left external output required, no remaining external output and Bluetooth A2DP disconnected; records `OUTPUT_DISCONNECT_EVENT`/`_IGNORED`/`OUTPUT_DISCONNECTED`); dynamic screen-on/off receiver registers only while playing/ready and promotes/hides the foreground notification on screen transitions, with the visibility/suppression gate requiring interactive app content; main wake mode updated per item (`http`/`https` → `WAKE_MODE_NETWORK`, else `WAKE_MODE_LOCAL`) on transitions/restores; tracks `playbackIntentActive`, feeds `PersistentStorage.playbackIntentActive` and `PlaybackDiagnostics.setSessionActive`, and one-shot retries rejected session-recovery resumes outside mute/pending-Ask/transient-focus gates; mute policy uses delayed fresh checks (450 ms, one confirmation interactive, two 1.2 s apart screen-off) and a one-shot recheck for blocked play; records diagnostics across play/pause/idle/queue-end/focus/noisy/disconnect/mute/sleep/crossfade/error/task-removed/teardown/memory/FGS-denial paths and overrides `onTrimMemory`/`onLowMemory` (ADR-072, ADR-089). See updated in-place entry above.
+- `playback/AudioFocusController.kt` - Adds `onPauseCause` attribution and `PlaybackDiagnostics` records for gain/permanent loss/transient loss/duck; repeated transient losses preserve `resumeOnGain`, only real permanent loss pauses/releases focus, ducking is volume-only, and internal focus pauses around Ask/denied/transient paths are marked (ADR-042, ADR-045, ADR-089). See updated in-place entry above.
+- `playback/PersistentStorage.kt` - Optional `playbackIntentActive: (() -> Boolean)?` provider supplies `wasPlaying` in persisted snapshots, falling back to `player.isPlaying`; PlaybackService binds it to the playback-intent state (ADR-089). See updated in-place entry above.
+- `playback/crossfade/CrossfadeController.kt`, `playback/crossfade/CrossfadePlayer.kt` - CrossfadePlayer uses `WAKE_MODE_LOCAL` (was `WAKE_MODE_NONE`) and exposes `internal fun wakeModeFor(mediaItem)` (`WAKE_MODE_NETWORK` for http/https, else `WAKE_MODE_LOCAL`); CrossfadeController applies it to the secondary player before prepare and records `CROSSFADE_ABORT` in `PlaybackDiagnostics` (ADR-052, ADR-089). See updated in-place entries above.
+- `core/audio/AudioOutputObserver.kt` - Volume snapshot updates only on `VOLUME_CHANGED_ACTION` broadcasts and initial construction; headset-plug, device-added/removed and route changes update only the audio device, so transient route-switch volume reads cannot trigger mute policies (ADR-089). See updated in-place entry above.
+- `util/Preferences.kt` - Adds `playbackDeathBatteryPromptShown` (`playback_death_battery_prompt_shown`, default false) and `PLAYBACK_DIAGNOSTICS` (`playback_diagnostics`, non-persisted Advanced preference key) (ADR-089). See updated in-place entry above.
+- `util/oem/PowerManagementGuide.kt` - Adds `isPlaybackBatteryRestricted(context)` (background restriction, not battery-optimization exempt, or rare/restricted standby bucket) used by the one-time playback-death battery prompt (ADR-089). See updated in-place entry above.
+- `App.kt` - Calls `PlaybackDiagnostics.onProcessStarted(this)` in `onCreate` and records `APP_ON_TRIM_MEMORY`/`APP_ON_LOW_MEMORY` (ADR-089). See updated in-place entry above.
+- `ui/screen/MainActivity.kt` - Registers the `PlaybackDeathBatteryDialog` result listener, runs `maybeShowPlaybackDeathBatteryPrompt()` in `onCreate`/`onResume` (consumes the one-shot death flag, checks `playbackDeathBatteryPromptShown` and `isPlaybackBatteryRestricted`, marks the flag, shows the dialog once) and `openBatteryGuideFromSettings()` navigates to `nav_settings` with `SettingsFragment.ARG_OPEN_BATTERY_GUIDE` (ADR-089). See updated in-place entry above.
+- `ui/screen/settings/SettingsFragment.kt` - Handles `ARG_OPEN_BATTERY_GUIDE` once and posts child navigation to `action_to_batteryPreferences` (ADR-089). See updated in-place entry above.
+- `ui/screen/settings/PreferencesScreenFragment.kt` - `AdvancedPreferencesFragment` routes the `playback_diagnostics` preference click to `PlaybackDiagnosticsDialog` (tag-guarded) (ADR-089). See updated in-place entry above.
+- `res/xml/preferences_screen_advanced.xml` - Adds the non-persisted `playback_diagnostics` preference under System (ADR-089).
+- `res/values/strings.xml` - Adds English `playback_diagnostics_*` and `playback_death_battery_*` strings (ADR-089).
+
+#### Verification (playback-interrupt-fw12e)
+
+- Reconciled `openspec/changes/playback-interrupt-fw12e/DOCS_DELTA.md` and `QA_REPORT.md` against the integrated source working tree (no device/emulator used): `PlaybackDiagnostics` ring/log/session/death markers and API; `PlaybackDiagnosticsDialog` and `PlaybackDeathBatteryDialog`; `PlaybackService` becoming-noisy receiver, verified disconnect check (300/900 ms, 8 s active window, A2DP-profile guard), dynamic notification screen receiver, interactive-content gate, mute verification delays/confirmations and blocked-play recheck, wake mode update and diagnostics calls; `AudioFocusController` transient-resume preservation and `onPauseCause`; `PersistentStorage.playbackIntentActive`; `CrossfadePlayer.wakeModeFor` + `CrossfadeController` wake mode/abort record; `AudioOutputObserver` volume-broadcast-only snapshot; `PowerManagementGuide.isPlaybackBatteryRestricted`; `Preferences`, `MainActivity`, `SettingsFragment`, `PreferencesScreenFragment`, `App`, `preferences_screen_advanced.xml` and `strings.xml`.
+- Rounding/interpretation recorded in `openspec/changes/playback-interrupt-fw12e/DOCS_DELTA.md`: in-place entries were reconciled with the source; the viewer/dialogs use English base strings only; `playback-interrupt-fw12e` ran no device measurements (all findings are static audit + compile gate; QA checklist remains unrun in `QA_REPORT.md`). ADR-089 (not ADR-088, already durable coalesced queue persistence) holds this decision.
+- This docs follow-up edits only `docs/CODE_MAP.md`, `docs/FEATURES.md`, `docs/agents/domain.md`, `AGENTS.md`, new `docs/architecture/ADR-089-playback-interruption-diagnostics-and-resilience.md` and `openspec/changes/docs-playback-fw12e/`; no source, resource, version, test, README, metadata, contributor or locale file is modified. Shared compile-gate result is recorded in `openspec/changes/docs-playback-fw12e/DOCS_DELTA.md`.
+
+### 2026-12 run12 fw12f additions and updates
+
+Applied the two fw12f fixes after the prior docs passes: `avatar-crop-load-fw12f` (shared
+static-image picker URI-grant/decode/error path) and `np-video-autohide-fw12f`
+(fullscreen-video-only auto-hiding chrome). Run-12 fw12g later replaces the fw12f lyric modes
+with the one-line/Navigation design described in the fw12g section below and removes the
+separate fullscreen-video lyrics surface.
+Room stays **v12**; no new preference key, permission, dependency, schema, version, README,
+metadata, contributor or translated-string change. Only four English base strings were added
+(`lyrics_video_navigation_open`, `lyrics_video_navigation_state`,
+`lyrics_video_back_to_current`, `lyrics_video_close_navigation`); the earlier fw12e
+`lyrics_video_expand`/`_collapse`/`_state_three_lines`/`_state_full` keys were removed by
+fw12g. No new ADR: the picker change is a bug fix inside the shared crop path and the video
+behavior extends ADR-080/ADR-087. Entries for
+`VideoOverlayLyrics`, `InlineLyrics*`, `LyricsTopControls`, `AuroraSongVideoScrim`,
+`AuroraPlayerScreen`, `SongVideoBackgroundHost`, `CoverPagerFragment` and `ImageCrop*` above
+are amended to the final source behavior; this section records the remaining new/updated
+fw12f entries and the verification.
+
+#### New files (fw12f)
+
+- `ui/screen/player/video/VideoChromeAutoHide.kt` - Auto-hiding video chrome helpers + legacy controller.
+  - **Purpose:** Shared option-C auto-hide primitives for Now Playing over a Fullscreen background clip and the legacy XML player controller (fullscreen-video only).
+  - **Responsibilities:** `VIDEO_CHROME_AUTO_HIDE_MS` (4,000) / `VIDEO_CHROME_FADE_MS` (200); `areAnimationsEnabled(context)` / `rememberAnimationsEnabled()` (`ValueAnimator.areAnimatorsEnabled()` + `Settings.Global.ANIMATOR_DURATION_SCALE` observer); `isTouchExplorationEnabled` / `rememberTouchExplorationEnabled` (`AccessibilityManager` state + accessibility/touch-exploration listeners); `Modifier.videoChromeTouchObserver` (Initial-pass down/up edges + pressed state, no per-move recomposition); `VideoThinProgressLine` (2 dp white progress line over 30 % track; optional `lineHeight: Dp = 2.dp`); `VideoHiddenTitle` (13 sp SemiBold shadowed "Title - Artist"); `VideoHiddenTapCatcher` (full-size consuming tap-to-reveal layer, never triggers a control); `VideoHiddenTitle`/`VideoThinProgressLine`/`VideoHiddenTapCatcher` are now consumed by `VideoHiddenControls.kt` (`VideoHiddenBottomBar`) and the shared `AbsPlayerFragment` over-video overlay rather than the Aurora/legacy hidden overlays separately (fw12g second feature); `LegacyVideoChromeController` (4 s timer; `canAutoHide` requires videoActive, playerShown, !lyricsFullscreen, !hidden, !navigationActive, !seeking, windowFocused, !touchExploration and `!pointerDown` (`canAutoHide(ignorePointerDown = false)`); run-13 `np-video-seek-r13` adds `pointerDown` tracking from the window `Window.Callback` proxy (`ACTION_DOWN` sets it and calls `noteWindowTouch()`, `ACTION_UP`/`ACTION_CANCEL` clears it and calls `scheduleHide()`), `hideNow()` uses `ignorePointerDown = true`, and `pointerDown` resets on video backdrop off/destroy; fades every visible root view outside the keep-alive cover/lyrics/video-host/Compose overlays in 200 ms or instantly at animator scale 0, then hides each view with `View.INVISIBLE` + `IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS` and restores visibility/alpha/accessibility on fade-in/restore, recursing containers that hold anchor views (Peek cover row, Gradient `colorBackground`) so siblings fade while anchors stay; blocked through window-focus loss for menus/popups/dialogs/sheets; touch observation via delegating `Window.Callback` proxy; seek hook; gesture note; `reveal()`, `hideNow()` (tap on visible video outside lyric area) and `setNavigationActive` (remembers/restores hidden state across Navigation); `updateControlsBounds` measures visible XML control views (`playbackControlsFragment`, `playbackControlsContainer`, `actionContainer`, `bottomActionContainer`, `actionGroup`, `titleContainer`) and clamps the union to the root's padded content box (`root.paddingLeft/Right/Top/Bottom`, origin `rootLocation + padding`), classifying the free area from geometry into `PlayerViewModel.videoLyricsControlsBounds`: `rightColumn` + `freeAreaOnly` when landscape (`width > height`) with a right-anchored controls block (right edge >= 85 % width, usable left width >= 15 % width, left-band area >= top-band area; no fixed 0.30/0.75 heuristics) vs a bottom block otherwise; publishes `PlayerViewModel.videoChromeHidden`; `destroy()` restores chrome/alphas and removes listeners).
+  - **Inputs:** Root `ViewGroup`, `PlayerViewModel`, activity `Window`, keep-alive/anchor view providers, hidden change callback.
+  - **Outputs:** Compose modifiers/composables, faded/inert legacy chrome and published hidden state.
+  - **Dependencies:** Compose runtime/foundation/UI, `AccessibilityManager`, `Window.Callback` proxy, `PlayerViewModel`.
+  - **Consumed by:** `AuroraPlayerScreen.kt`, `AbsPlayerFragment.kt`, `VideoOverlayLyrics.kt` (`VideoThinSeekBar` via `VideoNavigationLayout`), `VideoHiddenControls.kt` (`VideoHiddenBottomBar`).
+  - **Related files:** `VideoOverlayLyrics.kt`, `VideoHiddenControls.kt`, `SongVideoBackgroundHost.kt`, `AuroraSongVideoScrim.kt`, `PlayerViewModel.kt`, `AbsSlidingMusicPanelActivity.kt`, ADR-087.
+
+#### Updated existing entries (fw12f)
+
+- `ui/screen/player/PlayerViewModel.kt` - Adds `videoChromeHidden` and `videoLyricsNavigation` StateFlows (`setVideoChromeHidden`/`setVideoLyricsNavigation`, no-op on same value), `videoChromeInteraction: SharedFlow<Unit>` (`extraBufferCapacity = 8`, `tryEmit`) with `noteVideoChromeInteraction()`, `videoChromeHideRequests: SharedFlow<Unit>` (`extraBufferCapacity = 4`, `tryEmit`) with `requestVideoChromeHide()` (tap outside lyric area hides visible Aurora chrome), and `videoLyricsControlsBounds` StateFlow with `setVideoLyricsControlsBounds()` (`VideoLyricsControlsBounds(rootWidth, rootHeight, blockLeft, blockTop, blockRight, blockBottom, rightColumn, freeAreaOnly = false)`; legacy side columns set `freeAreaOnly = true` so the lyric/tap area stays in the free band, while Aurora keeps its full-width behavior). `videoChromeHidden` is published by the active auto-hide controller (Aurora Compose or `LegacyVideoChromeController`), `videoLyricsNavigation` by `VideoOverlayLyrics`, and overlays outside the auto-hide surfaces emit interactions. Run-12 fw12g adds the controls-bounds flow and hide-request flow.
+- `ui/component/base/AbsPlayerFragment.kt` - fw12f/fw12g details are in the amended entry above: `LegacyVideoChromeController` setup for non-Compose-chrome players, `onSeekInteraction(seeking)`, combined `videoChromeHidden`/`videoLyricsNavigation` collection driving `setNavigationActive` and top-control visibility, full-screen `videoLyricsOverlay` (`InlineLyricsLayer(videoLyrics = true)` for Aurora and legacy) created after the legacy hidden overlay, top-right `VideoLyricsVisibilityButton` (show persistent even while chrome hidden; hide fades with chrome; `hasLyrics` gated on current song id + `hasDisplayableLyrics()`), `lyricsShownForUi`, `setVideoLyricsSheetDragLock`, `legacyHiddenOverlay` (consuming tap catcher only; hidden bottom bar with play/pause/title/progress rendered once in the shared overlay above it with safe/nav insets and `fadeMillis`), removal of `videoBackdropExclusive`/sibling hiding, `onDestroyView` cleanup. Run 13 (`np-video-seek-r13`): `setupVideoLyricsOverlay` passes `onSeekingChanged = { sheetActivity?.setVideoSeekDragLock(seeking) }` to `VideoHiddenBottomBar` and releases `setVideoSeekDragLock(false)` in the overlay `DisposableEffect` and `onDestroyView`.
+- `ui/component/base/AbsPlayerControlsFragment.kt` - `MusicSlider.Listener` start/stop/cancel calls `AbsPlayerFragment.onSeekInteraction(true/false)` so a legacy seek drag holds the video auto-hide timer (and releasing restarts it).
+- `ui/screen/player/aurora/AuroraPlayerFragment.kt` - Overrides `handlesVideoChromeInCompose = true` so `AbsPlayerFragment` does not install the legacy XML controller/fade logic for the Compose Aurora chrome; passes `lyricsShownForUi` to `AuroraPlayerScreen` and `menu.onLyricsVisibilityChang` so the action row/overflow lyrics action includes video-only lyrics (fw12g).
+- `ui/screen/lyrics/VideoOverlayLyrics.kt` / `InlineLyrics.kt` / `LyricsTopControls.kt` / `VideoChromeAutoHide.kt` / `VideoHiddenControls.kt` - run-12 fw12g one-line synced/plain view and Navigation over fullscreen video (identical with chrome visible/hidden, gaps/intro draw nothing, measured free-band/screen-centre placement, unclipped one-line shadow, navigation list below top controls with 32 dp top fade and anchor compensation, lyric-area tap to Navigation without revealing chrome, shared top-right `LyricsTopControls` with no fullscreen button, persistent show/hide-lyrics button, hidden-state bottom-left play/pause shared with Navigation), auto-hide timer/blocking, inert hidden chrome, hidden bottom bar rendered once in the shared overlay, full-screen hosted inline over-video lyrics; details in the entries above and the fw12g section below. `InlineLyricsFullscreen.kt` is non-video only.
+- `res/values/strings.xml` - Adds `lyrics_video_navigation_open` ("Open lyrics navigation"), `lyrics_video_navigation_state` ("Lyrics navigation"), `lyrics_video_back_to_current` ("Back to current line"), `lyrics_video_close_navigation` ("Close lyrics navigation") next to the existing lyrics strings in the English base file; the fw12e `lyrics_video_expand`/`_collapse`/`_state_three_lines`/`_state_full` keys were removed by run-12 fw12g.
+- `ui/screen/imagecrop/ImageCropActivity.kt`, `ImageCropProcessing.kt`, `ImageCropModels.kt`, `ImageCropLaunchers.kt` - fw12f picker/decode fix: source URI forwarded as `Intent.data` + `ClipData.newRawUri` + `FLAG_GRANT_READ_URI_PERMISSION` with legacy String-extra fallback; `ImageCropScreen` decodes/exports on `Dispatchers.IO` with working side `max(spec.maxDimension, 1024).coerceAtMost(2048)`; API 28+ `ImageDecoder` software allocator + target sample size from `ImageInfo.size`, fallback sampled `BitmapFactory` + full EXIF orientation where the `inJustDecodeBounds` null return is no longer treated as an open failure; genuinely undecodable/unreadable sources log and return null -> `RESULT_CANCELED` + `EXTRA_LOAD_FAILED` (`image_crop_load_failed` via `AuroraFeedback.show`), export failure reports `image_crop_save_failed` via `showToast` keeping the editor open; `ImageCropContract` returns `ImageCropResult` (`Success`/`Cancelled`/`LoadFailed`); details in the amended entries above.
+
+#### Verification (fw12f)
+
+- Reconciled `avatar-crop-load-fw12f` and `np-video-autohide-fw12f` `DOCS_DELTA.md`/`QA_REPORT.md` against the integrated source working tree (no device/emulator used and no build run by this docs-only role; the parent runs full5gate after harvest): `ImageCropActivity.intent`/`onCreate`, `ImageCropScreen` `withContext(Dispatchers.IO)` decode/export and working side, `ImageCropProcessor.decodeBounded`/`decodeWithImageDecoder`/`decodeSampled`/`export`/`writeCacheFile`, `ImageCropModels` `ImageCropContract`/`ImageCropResult`, `ImageCropLaunchers` `AuroraFeedback.show`; `VideoChromeAutoHide` constants/helpers/`LegacyVideoChromeController`, `VideoOverlayLyrics` over-video lyrics (current one-line/Navigation behavior reviewed in the fw12g section below), `InlineLyrics`/`InlineLyricsFullscreen`/`AbsPlayerFragment`/`AbsPlayerControlsFragment`/`AuroraPlayerFragment`, `AuroraPlayerScreen` timer/alpha/hidden overlays, `AuroraSongVideoScrim` anchored gradients + alpha, `SongVideoBackgroundHost.setChromeVisible`/`setSoftBlur`, `CoverPagerFragment.applyVideoHostChromeState`, `PlayerViewModel` flows, strings.
+- Picker evidence inherited from `avatar-crop-load-fw12f/QA_REPORT.md`: emulator `ssilencce-mcp` (API 36 x86_64, silent, own Debug APK, baseline restored exact) reproduced the root cause (`bounds open returned null` from `inJustDecodeBounds` being treated as an open failure) and after the fix the system Photo Picker opened the crop editor with preview for profile avatar, playlist cover create/edit and artist-image entry points, with saved results and no `ImageCropProcessor` error lines. Limits: no physical POCO/HyperOS validation; `GetContent` fallback, file-manager/`OpenDocument` pickers and the corrupt/undecodable-file path were not separately device-exercised; rotation/gesture and final QA were not re-run for this bounded fix.
+- Video evidence from `np-video-autohide-fw12f/QA_REPORT.md` is historical for the superseded fw12f lyric modes and auto-hide; the current fw12g behavior, source audit and inherited device evidence/limits are recorded in the fw12g section below.
+- This pass edits only `docs/CODE_MAP.md`, `docs/FEATURES.md`, `AGENTS.md`, `docs/agents/domain.md`, `docs/architecture/ADR-080-song-videos-and-edits-export.md`, `docs/architecture/ADR-087-per-song-video-config-and-crop-editor.md` and `openspec/changes/docs-sync-fw12f/`; no source, resource, configuration, version, test, README, metadata, contributor or locale file is modified. Docs-only pass: no whole-app rebuild was run; parent runs full5gate and harvests this report.
+
+### 2026-12 run12 fw12g additions and updates
+
+Applied `np-video-lyrics-v2-fw12g` and `np-video-pause-fw12g` after `docs-sync-fw12f`:
+fullscreen background video now uses one always-identical one-line synced view (real active
+line only; blank lines and the intro draw nothing; stronger double shadow that is no longer
+clipped to the text bounds) with measured free-band/screen-center placement, opens Navigation
+from a lyric or >=160 dp reserved-area tap (full-width portrait/Aurora, confined to the free
+band in legacy side columns) without revealing the chrome, uses shared
+top-right `LyricsTopControls` in Navigation (three dots then close, no fullscreen button; list
+starts below those controls with a 32 dp top fade and compensated active-line anchor), adds a
+persistent top-right show/hide-lyrics button, keeps plain lyrics as a scrollable block, and
+removes the separate fullscreen-video lyrics surface. The same fw12g wave adds the persistent
+hidden-state bottom-left play/pause button (shared `VideoHiddenControls.kt` /
+`VideoPlaybackToggleButton` reused by the Navigation bottom bar and the hidden bottom bar,
+48 dp target, real playback state; title only when lyrics are off; first-tap playback toggle
+without revealing chrome or opening Navigation; rendered once in the shared topmost
+`AbsPlayerFragment` overlay with safe/nav insets and the same 200 ms/instant fade on Aurora and
+legacy). Room stays **v12**; no new preference key, permission, dependency, schema, version,
+README, metadata, contributor or translated-string change. English base strings only: the four
+fw12f navigation strings remain (the play/pause button reuses `action_play`/`action_pause`);
+the dead fw12e `lyrics_video_expand`/`lyrics_video_collapse`/
+`lyrics_video_state_three_lines`/`lyrics_video_state_full` keys were removed from
+`res/values/strings.xml` (translated locale files untouched). No new ADR: the behavior extends
+ADR-080/ADR-087 (ADR count remains 89).
+
+#### Root causes and integrated updates (fw12g)
+
+- `ui/component/base/AbsSlidingMusicPanelActivity.kt` - Adds
+  `videoLyricsSheetDragLocked` and `setVideoLyricsSheetDragLock(locked)`: toggles
+  `bottomSheetBehavior.isDraggable = !locked` while the panel is expanded and respects the lock
+  in `updateBottomSheetDragGuard` while expanded; `onPanelCollapsed` sets draggable true and
+  `onPanelExpanded` re-applies `bottomSheetBehavior.isDraggable = !videoLyricsSheetDragLocked`
+  so the lock survives collapse/expand (collapsed sheet stays draggable). Called from
+  `AbsPlayerFragment.setupVideoLyricsOverlay` only while scrollable over-video lyrics
+  (Navigation or plain block) are active (`active && (videoNavigation || lyricsState is
+  LyricsUiState.Plain)`), released on leave/dispose; normal sheet dragging stays available with
+  no video lyrics and in the synced one-line view. Root cause fixed: the Now Playing panel is a `BottomSheetBehavior` whose only
+  nested-scrolling child is the cover pager (`CoverPagerFragment`/`ViewPager`) in the upper
+  cover area; drags starting over the former player-controls area were intercepted by
+  `ViewDragHelper` (swallowing upward drags / collapsing the sheet) before the Navigation
+  `LazyColumn` or plain block could scroll. Run 13 (`np-video-seek-r13`): adds `videoSeekDragLocked`, `setVideoSeekDragLock(locked)`, `isVideoSheetDragLocked()` (lyrics lock OR seek lock) and `applyVideoSheetDragLock()`; `setVideoLyricsSheetDragLock`, `onPanelExpanded` and `updateBottomSheetDragGuard` use the combined lock so seeking on the hidden bar/lyrics Navigation line cannot move or dismiss the sheet.
+- `ui/screen/lyrics/VideoOverlayLyrics.kt` - Replaces the earlier fw12f over-video lyrics
+  layout with one-line synced/plain/Navigation surfaces: `ONE_LINE_CURRENT_SIZE = 30.sp`,
+  `ONE_LINE_TRANSLATION_SIZE = 16.sp`, `NAV_CURRENT_SIZE = 26.sp`, `NAV_SIDE_SIZE = 17.sp`,
+  `LYRIC_TAP_MIN_HEIGHT = 160.dp`, `LYRIC_POSITION_DURATION_MS = 250`,
+  `NAVIGATION_TOP_GAP = 8.dp`, `NAVIGATION_TOP_FADE_HEIGHT = 32.dp`,
+  `NAV_SIDE_ALPHA = .86f`, `NAV_FAR_ALPHA = .70f`, `VIDEO_TIGHT_SHADOW_ALPHA = .80f`,
+  `VIDEO_WIDE_SHADOW_ALPHA = .65f`, `NAV_SECONDARY_TIGHT_SHADOW_ALPHA = .95f`,
+  `NAV_SECONDARY_WIDE_SHADOW_ALPHA = .82f`; `rememberVideoLyricsShadows(tightAlpha, wideAlpha)`
+  receives the dedicated non-current Navigation shadow in `SyncedNavigationLyrics` (run-13
+  contrast fix), and `VideoLyricLine` `shadowAlpha` keeps that shadow full strength while the
+  one-line, plain and current-line paths keep the prior values;
+  `rememberVideoLyricsTopLayout()`, `hasDisplayableLyrics()`, `VideoLyricsVisibilityButton`
+  (48 dp/floating circle, icon shadow, show/hide labels), `SyncedOneLineLyrics` (real current
+  `LyricsViewState.currentLineIndex` only, optional translation 16 sp SemiBold .82, stronger
+  shadows `tight` black .80/1.5 dp/4 dp and `wide` black .65/2.5 dp/26 dp, no block
+  `clipToBounds()` so the wide shadow fades on all sides, `VideoLyricLine` applying alpha in
+  text/shadow colors for every line (no `graphicsLayer` alpha; wide shadow never clipped),
+  centered >=160 dp tap layer with live-region semantics (full width in portrait/Aurora,
+  confined to the free band in legacy side columns via `freeAreaOnly`/`tapLeftPx`/`tapWidthDp`)),
+  `rememberVideoLyricsPlacement` (free band above controls vs screen center on `controlsHidden`,
+  250 ms animation or instant at motion scale 0, geometry-based landscape right-column/bottom-block
+  free area, never-collapse band guard dropping decorative top clearance, `bottomInsetPx`
+  reservation for plain lyrics, bounded height), `SyncedNavigationLyrics`/`PlainVideoLyrics`/
+  `VideoNavigationLayout`
+  (shared top-right `LyricsTopControls` with `showFullscreenButton = false`, close label
+  `lyrics_video_close_navigation`; list top padding
+  `videoNavigationListTopPadding(topLayout) = topLayout.topClearance +
+  AuroraDesign.floatingCircleSize + 8 dp` so lines never collide with the controls; 32 dp top
+  `DstIn` alpha fade `videoNavigationListFade()` (`CompositingStrategy.Offscreen`) on both
+  navigation `LazyColumn`s; synced active-line scroll target compensated by `anchorOffsetPx =
+  max(centerOffset - navTopPadding, 0)` to preserve the line's vertical position; plain top
+  spacer reduced by the inset; `anchorLineIndex()` non-blank fallback only as scroll/highlight
+  anchor; bottom play/pause uses shared `VideoPlaybackToggleButton` + title +
+  `VideoThinSeekBar` (shared seekable 2 dp line; Box bottom bar, run-13 `np-video-seek-r13`);
+  `Back to current line` pill; consuming full-size touch blocker
+  behind content; light local top 120 dp/bottom 180 dp gradients; API < 31 light 10→14→28 %
+  radial vignette; publish `videoLyricsNavigation` only while displayable lyrics exist and
+  reset on song change/dispose; Callbacks `onEnterNavigation` for one-line/plain).
+- `ui/component/base/AbsPlayerFragment.kt` - Overlay creation order now registers
+  `legacyHiddenOverlay` before `setupVideoLyricsOverlay`, so the over-video lyrics ComposeView
+  stacks above the legacy hidden tap catcher (and the overlay order is fixed); `setupVideoLyricsOverlay`
+  adds the top-right `VideoLyricsVisibilityButton` (`hasLyrics = videoActive && !fullscreen &&
+  currentSong.id > 0 && lyricsState.id == currentSong.id && lyricsState.hasDisplayableLyrics()`),
+  show button persistent while `!lyricsShown` (even with chrome auto-hidden), hide button inside
+  `AnimatedVisibility(!chromeHidden)` while shown; `lyricsShownForUi = lyricsVisible ||
+  videoOnlyLyricsVisible` syncs action row/overflow menus (`AuroraPlayerFragment`); sheet drag
+  lock (`setVideoLyricsSheetDragLock`) active only while scrollable over-video lyrics are shown
+  (`active && (videoNavigation || lyricsState is LyricsUiState.Plain)`, re-applied on panel
+  expand); `videoOverlayHost(root)` selects `R.id.insetsConsumer` when present (legacy Expressive
+  landscape) and hosts the legacy video chrome controller, `setupLegacyHiddenOverlay` and
+  `setupVideoLyricsOverlay` there so they respect system bars, cutout and navigation ribbon
+  (other players/portrait unchanged); `onVideoBackdropChanged`
+  clears fullscreen lyrics and shows inline one-line view when a fullscreen video becomes active
+  and drops video-only lyrics when it ends; `showInlineLyricsFullscreen` falls back to inline
+  one-line when `videoBackdropActive`; removes the fw12d/fw12f `videoBackdropExclusive`/
+  `lyricsVideoBackdropExclusive` plumbing and sibling visibility hiding (non-video fullscreen
+  keeps only accessibility no-hide-descendants on siblings); `legacyHiddenOverlay` suppressed
+  during Navigation/fullscreen. For the second fw12g feature (`np-video-pause-fw12g`),
+  `setupVideoLyricsOverlay` also renders the single hidden bottom bar after the lyrics layer
+  and visibility button (touch priority) inside an `AnimatedVisibility` gated on
+  `showHiddenChrome = videoActive && chromeHidden && !videoNavigation && !fullscreen`, with
+  `fadeMillis` (200 ms; 0 when animations disabled) and a safe-drawing + navigation-ribbon
+  inset Box (`windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = navigationHeight)`
+  when insets apply, else bottom padding): `VideoHiddenBottomBar(playerViewModel, title,
+  artist = hiddenArtist, showTitle = !lyricsShown, enabled = showHiddenChrome,
+  onTogglePlayPause = { playerViewModel.togglePlayPause() })`; `hiddenArtist` follows the
+  Aurora hidden-title formula (album-artist preference when set, `displayArtistName`, then
+  `TagWebsiteFilter.forNowPlaying`). `setupLegacyHiddenOverlay` is reduced to the consuming
+  `VideoHiddenTapCatcher` only (old hidden title/progress moved to the shared overlay above it).
+- `ui/screen/lyrics/InlineLyricsFullscreen.kt` - Removes `FullscreenVideoLyricsSurface`,
+  `videoBackdropExclusive`, over-clip gradients, video auto-hide props, hidden title/progress/
+  tap catcher and transport seek-hold; remains the non-video fullscreen lyrics overlay only.
+- `ui/screen/lyrics/InlineLyrics.kt` - `InlineLyricsLayer(videoLyrics = true)` forwards
+  `videoControlsHidden`/`videoApplyWindowInsets`/`videoBottomInset`/`onUserInteraction` to
+  `VideoOverlayLyrics`; `CoverLyricsScreen` renders nothing over an active fullscreen clip
+  because `AbsPlayerFragment` hosts the inline over-video lyrics full-screen.
+- `ui/screen/lyrics/LyricsTopControls.kt` - Adds `showFullscreenButton` (default true; false
+  for over-video Navigation), `closeContentDescriptionRes` (default `action_hide_lyrics`;
+  `lyrics_video_close_navigation` for over-video Navigation), optional `onInteraction` (default
+  `playerViewModel.noteVideoChromeInteraction()`), Sync menu entry, and `iconShadow` on
+  buttons/menu entries. The fw12g fixer adds `overVideo: Boolean = false` on
+  `LyricsTopControls`/`InlineLyricsControls`: `overVideo = true` (used by Navigation over video)
+  tints the icons with `AuroraDesign.foreground` at 60 % alpha plus the icon shadow in legacy
+  light/dark themes; no-video lyrics keep the theme `onSurface`/Aurora behavior.
+- `ui/screen/player/PlayerViewModel.kt` - Adds `videoChromeHideRequests`/`requestVideoChromeHide()`
+  (tap on visible video hides chrome), `videoLyricsControlsBounds`/
+  `setVideoLyricsControlsBounds(VideoLyricsControlsBounds(rootWidth, rootHeight, blockLeft,
+  blockTop, blockRight, blockBottom, rightColumn, freeAreaOnly = false))`; keeps `videoChromeHidden`,
+  `videoLyricsNavigation` and `videoChromeInteraction`/`noteVideoChromeInteraction()`.
+- `ui/screen/player/video/VideoChromeAutoHide.kt` - `LegacyVideoChromeController` now hides
+  faded chrome views with `View.INVISIBLE` + `IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS`
+  and restores both, adds `hideNow()` for tap-outside-visible-video, remembers/restores hidden
+  state across `setNavigationActive`, and measures visible XML control views against the root's
+  padded content box (origin `rootLocation + padding`, size minus padding), clamping the union to
+  the content box and classifying the free area from geometry (`rightColumn` + `freeAreaOnly`:
+  landscape, right-anchored controls block with right edge >= 85 % width and usable left width
+  >= 15 % width, left-band area >= top-band area; no fixed 0.30/0.75 heuristics); publishes
+  `PlayerViewModel.videoLyricsControlsBounds`.
+- `ui/screen/player/aurora/AuroraPlayerScreen.kt` - Auto-hide chrome Box is inert
+  (`clearAndSetSemantics {}` + consuming `pointerInput`) while `!videoControlsVisible ||
+  lyricsNavigationActive`; remembers chrome visibility across lyrics Navigation and restores it
+  on close; collects `videoChromeHideRequests`; publishes measured scrim root/anchor bounds as
+  `VideoLyricsControlsBounds`; the video tap catcher sits below the over-video lyrics overlay;
+  tap outside lyric area reveals hidden chrome or hides visible chrome without activating a
+  control on the revealing tap. For the second fw12g feature, the `hiddenVideoChrome` branch
+  renders only `VideoHiddenTapCatcher`; the old hidden `VideoHiddenTitle`/`VideoThinProgressLine`
+  imports and rendering were removed (hidden bottom bar/title/progress/button live once in
+  `AbsPlayerFragment`'s shared overlay, deduped across Aurora and legacy).
+- `res/values/strings.xml` - Removes dead `lyrics_video_expand` ("Show full lyrics"),
+  `lyrics_video_collapse`, `lyrics_video_state_three_lines`, `lyrics_video_state_full`; keeps
+  `lyrics_video_navigation_open`, `lyrics_video_navigation_state`,
+  `lyrics_video_back_to_current`, `lyrics_video_close_navigation`.
+
+#### Verification (fw12g)
+
+- Reconciled `openspec/changes/np-video-lyrics-v2-fw12g/DOCS_DELTA.md` and `QA_REPORT.md`
+  against the integrated tree (no device/emulator/build used by this docs-only role): verified
+  `VideoOverlayLyrics.kt` one-line/Navigation code, `hasDisplayableLyrics`,
+  `VideoLyricsVisibilityButton`, `rememberVideoLyricsPlacement`, `anchorLineIndex`,
+  `VideoNavigationLayout`, `VideoChromeAutoHide` hidden-view/inert/bounds logic,
+  `AuroraPlayerScreen` bounds/hide-requests/inert chrome/restore, `PlayerViewModel`
+  flows/bounds, `AbsPlayerFragment` overlay ordering, visibility button, `lyricsShownForUi`,
+  fullscreen-video exit and absence of `videoBackdropExclusive`/`lyricsVideoBackdropExclusive`,
+  `InlineLyricsFullscreen` non-video-only surface, `LyricsTopControls` new params,
+  `AbsSlidingMusicPanelActivity.setVideoLyricsSheetDragLock` and `VideoNavigationLayout`
+  consuming blocker; confirmed the four dead fw12e strings are absent from
+  `app/src/main/res/values/strings.xml` and the four navigation strings remain.
+- Device evidence inherited from `np-video-lyrics-v2-fw12g/QA_REPORT.md` (silent AVD
+  `ssilencce-mcp`, API 36 x86_64, 540×1200 @210 dpi, default GPU `-no-audio`, stream 3 volume 0
+  + mute; own Debug APK x86_64 SHA-256 `623D376C…FA00`, universal `2A4BA955…A9A3`; original
+  populated baseline raw tar SHA-256 `7960f2e0…` captured/restored exact and emulator stopped
+  per that report): Aurora visible chrome free-band block center 376 px vs 373.5 px (controls
+  top 747 px), single-line center 375.5; hidden-chrome line center 602.5 vs screen center 600
+  with same 30 sp ExtraBold style; blank gap at 7.448 s pixel-scanned no white lyric rows and
+  hide button/controls still present; hidden-gap tap opened Navigation; swipes starting at
+  y=950/880 over the former controls area scrolled the Navigation list 308 px with `Back to
+  current line` shown and the reverse swipe restored the exact pre-scroll frame; Navigation
+  showed top-right three-dots + close only (no fullscreen button, no top-left close), bottom bar
+  play/pause + title + 2 dp progress, line seek, menu open held auto-hide, show/hide lyrics
+  buttons at the shared corner; legacy Default visible center 355 px vs 352 px free-band center
+  (controls top 638, content top 66), hidden center 620 vs 617, Navigation swipe 308 px,
+  hide on first tap and close restored previous chrome visibility (visible→visible,
+  hidden→hidden). Limits recorded there: Aurora screenshots were taken on the build before
+  the legacy-only padding fix (final APK differs only in
+  `LegacyVideoChromeController.updateControlsBounds`, not executed by Aurora); plain lyrics
+  block drag/tap and the no-displayable-lyrics hidden-button condition were code-reviewed only
+  (fixtures installed but not captured); TalkBack announcement content was verified by Compose
+  semantics inspection/UI dump with no speech session; API < 31 vignette path was not
+  device-tested (API 36 emulator; API 31+ blur verified); visual feel on a real POCO device
+  remains the user's check (no physical POCO validation).
+#### Second fw12g feature: `np-video-pause-fw12g` (hidden play/pause, unclipped shadow, navigation header)
+
+Applied the second fw12g brief after the first ten-item pass: a persistent hidden-state
+play/pause button in the shared over-video overlay (shared with the lyrics Navigation bottom
+bar), the unclipped one-line lyric shadow, and the navigation list safe top inset/fade below
+the shared controls. Room stays **v12**; no new preference, string, permission, dependency,
+schema, version, README, metadata, contributor or translated-string change. No new ADR
+(ADR-080/ADR-087 extended; ADR count remains 89).
+
+##### New files (np-video-pause-fw12g)
+
+- `ui/screen/player/video/VideoThinSeekBar.kt` — Shared seekable thin over-video progress bar.
+  - **Purpose:** Makes the 2 dp progress line of the hidden fullscreen-video bottom bar and the lyrics Navigation bottom bar seekable on first touch without revealing chrome, opening Navigation, moving the Now Playing sheet or changing songs.
+  - **Responsibilities:** `VIDEO_THIN_SEEK_HIT_START = 56.dp` (8 dp row start padding + 48 dp play/pause button); composable `VideoThinSeekBar(progress, duration, onSeek, modifier, enabled = true, hitStartPadding = 56.dp, onSeekingChanged = {})`; 2 dp rest line, 5 dp while dragging, floating target-time pill (`asReadableDuration`); 48 dp bottom-anchored touch area starting at `hitStartPadding` (does not overlap the play/pause button or bottom insets); tap and horizontal drag preview the target, seek once on release through the caller's `PlayerViewModel::seekTo`; wraps the interactive region in `SeekCancelableSliderRow` (`pillCenterShift = hitStartPadding * -0.5f` keeps the shared pill centred on the full bar) for the "Release here to cancel" pill/haptics; consumes pointer events; `enabled && duration > 0` gates interaction and semantics (unknown duration passes touches through and is not seekable); TalkBack semantics node at the touch area with `contentDescription = mini_player_seek_position`, `stateDescription` = formatted shown/selected time, `progressBarRangeInfo(current ms, 0..duration ms)` and `setProgress` calling the same `onSeek`; `onSeekingChanged(true/false)` around a gesture (no new polling, no new strings).
+  - **Dependencies:** `PlayerViewModel::seekTo` passed by callers, `VideoThinProgressLine(progress, duration, modifier, lineHeight)`, `SeekCancelableSliderRow`/`SeekCancelState`, `asReadableDuration`, Compose foundation/semantics/material3.
+  - **Consumed by:** `VideoHiddenBottomBar` (`VideoHiddenControls.kt`), `VideoNavigationLayout` (`VideoOverlayLyrics.kt`).
+  - **Related files:** `VideoChromeAutoHide.kt`, `VideoHiddenControls.kt`, `VideoOverlayLyrics.kt`, `AbsPlayerFragment.kt`, `AbsSlidingMusicPanelActivity.kt`, `SeekCancelPill.kt`.
+
+- `ui/screen/player/video/VideoHiddenControls.kt` - Shared hidden-state playback controls for the fullscreen background song video.
+  - **Purpose:** Give the lyrics Navigation bottom bar and the hidden fullscreen-video bottom bar one shared play/pause control and render the hidden bar once for Aurora and legacy players.
+  - **Responsibilities:** `VideoPlaybackToggleButton(isPlaying, onClick, modifier, enabled = true)` renders a 48 dp circular target (`Role.Button`, clickable, `enabled`), a 28 dp play/pause icon (`ic_play_24dp`/`ic_pause_24dp` with `songVideoIconShadow`, white tint) and `contentDescription` from the existing `action_pause`/`action_play` strings; reused unchanged by the lyrics Navigation bottom bar and the hidden bar, so icon follows real playback state (`isPlayingFlow`). `VideoHiddenBottomBar(playerViewModel, title, artist, showTitle, enabled, onTogglePlayPause, onSeekingChanged = {}, modifier)` collects `progressFlow`, `durationFlow` and `isPlayingFlow` with lifecycle-aware state; runs 13 layout is an outer `Box` (Column row + 2 dp spacer for stable 50 dp height) containing a 48 dp-min row with 8 dp horizontal padding with `VideoPlaybackToggleButton` and, only when `showTitle` is true, `VideoHiddenTitle` (`weight(1f)`, start 4 dp/end 12 dp padding), with the shared `VideoThinSeekBar(playerViewModel::seekTo, enabled = enabled, onSeekingChanged)` overlaid bottom-start (later sibling so its pill/target label draw above the row; its touch area starts right of the play/pause target, leaving the button clickable); `VideoThinProgressLine` direct usage replaced by `VideoThinSeekBar`; geometry matches the Navigation bottom bar (8 dp start above the 2 dp progress line).
+  - **Inputs:** `isPlaying`/click callback, `PlayerViewModel` flows, title/artist strings, `showTitle` (`!lyricsShown`), `enabled` (only while hidden), toggle callback, `onSeekingChanged: (Boolean) -> Unit = {}`.
+  - **Outputs:** Composable play/pause button and hidden bottom bar.
+  - **Dependencies:** `PlayerViewModel`, `VideoChromeAutoHide.kt` (`VideoHiddenTitle`), `VideoThinSeekBar.kt`, `songVideoIconShadow`, Compose foundation/material3.
+  - **Consumed by:** `VideoOverlayLyrics.kt` (Navigation bottom bar), `AbsPlayerFragment.kt` (shared hidden bottom bar in `setupVideoLyricsOverlay`).
+  - **Related files:** `VideoOverlayLyrics.kt`, `VideoThinSeekBar.kt`, `AbsPlayerFragment.kt`, `AuroraPlayerScreen.kt`, `VideoChromeAutoHide.kt`, `SeekCancelPill.kt`, `res/values/strings.xml` (`action_play`/`action_pause` reused; no new strings).
+  - **Notes:** Hidden-only (rendered under `showHiddenChrome = videoActive && chromeHidden && !videoNavigation && !fullscreen`, no duplicate when chrome visible); tapping it only toggles playback — it never calls `noteVideoChromeInteraction`, reveals chrome or opens Navigation; title is omitted while over-video lyrics are shown and `VideoHiddenTitle` sits next to the button when lyrics are off.
+
+##### Updated existing entries (np-video-pause-fw12g)
+
+- `ui/screen/lyrics/VideoOverlayLyrics.kt` - `SyncedOneLineLyrics` removes the block `clipToBounds()` (the 26 dp wide shadow was clipped to the text-height layer, producing straight horizontal cut edges/dark band) and `VideoLyricLine` now applies alpha in the text and shadow colors for every line (no `graphicsLayer` alpha; the later `fixer-high-fw12g` wave removed the remaining alpha layer on translucent lines, so the shadow fades smoothly on all sides without being clipped). `PlainVideoLyrics` wraps the scrollable Column in a 160 dp `heightIn(min, max)` viewport Box with `contentAlignment = Center` (tap/semantics/onSizeChanged on the Box, verticalScroll on the Column), vertically centering short plain text; `rememberVideoLyricsPlacement` accepts `bottomInsetPx` and reserves `safeDrawing` bottom + navigation-ribbon inset + 50 dp hidden bottom bar (`HIDDEN_VIDEO_BAR_RESERVED_HEIGHT`) for plain lyrics (hidden band and landscape side columns). Adds `videoNavigationListTopPadding(topLayout) = topLayout.topClearance + AuroraDesign.floatingCircleSize + 8 dp` (`NAVIGATION_TOP_GAP`) and `videoNavigationListFade()` (32 dp top `Brush.verticalGradient(Transparent→Black)` with `CompositingStrategy.Offscreen` + `BlendMode.DstIn`) on the synced and plain navigation `LazyColumn`s; `VideoNavigationLayout` pads the list viewport top by that inset, the synced active-line scroll target compensates by `anchorOffsetPx = max(centerOffset - navTopPadding, 0)` so the current line keeps its vertical position, and the plain top spacer shrinks by the inset. The Navigation bottom bar now uses shared `VideoPlaybackToggleButton`; plain block keeps its own `clipToBounds()` for scrolling.
+- `ui/component/base/AbsPlayerFragment.kt` - `setupVideoLyricsOverlay` renders the single hidden bottom bar (`VideoHiddenBottomBar` with `showTitle = !lyricsShown`, `enabled = showHiddenChrome`, `onTogglePlayPause = { playerViewModel.togglePlayPause() }`) in an `AnimatedVisibility` fade with `fadeMillis` (`VIDEO_CHROME_FADE_MS` 200 ms; 0 when animations disabled/reduced motion), inside a safe-drawing + navigation-ribbon inset Box (`windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = navigationHeight)` when video insets apply, else bottom padding), placed after the lyrics layer/visibility button so the button has touch priority above the tap catcher and lyric area; hidden title artist uses the Aurora hidden-title formula (album-artist preference, `displayArtistName`, `TagWebsiteFilter.forNowPlaying`). `setupLegacyHiddenOverlay` now hosts only `VideoHiddenTapCatcher` (old hidden title/progress removed so Aurora and legacy have one source).
+- `ui/screen/player/aurora/AuroraPlayerScreen.kt` - Hidden branch renders only `VideoHiddenTapCatcher`; removed the duplicate hidden `VideoHiddenTitle`/`VideoThinProgressLine` rendering and imports (hidden bar/title/progress/button live once in `AbsPlayerFragment`'s shared overlay).
+- `ui/screen/player/video/VideoChromeAutoHide.kt` - No code change in this feature beyond prior fw12g behavior; its `VideoHiddenTitle`, `VideoThinProgressLine` and `VideoHiddenTapCatcher` helpers are now consumed by `VideoHiddenControls.kt`/the shared over-video overlay instead of the Aurora and legacy hidden overlays separately. The later `fixer-high-fw12g` wave updates `LegacyVideoChromeController.updateControlsBounds` geometry classification/`freeAreaOnly` (see the fixer note below).
+- `res/values/strings.xml` - No new or removed strings in this feature; the hidden/Navigation play/pause button reuses existing `action_play`/`action_pause`.
+
+#### Root causes fixed (np-video-pause-fw12g)
+
+- **Clipped one-line lyric shadow:** `SyncedOneLineLyrics` wrapped the lyric block in `.clipToBounds()`; the 26 dp shadow was drawn inside the text-height layer with straight top/bottom cuts (read as a dark rectangle). Removing the clip fixes it; `fixer-high-fw12g` later removed the alpha `graphicsLayer` entirely, applying translucency in the text and shadow colors for every line so the wide shadow is never clipped (`VideoOverlayLyrics.kt`).
+- **Navigation lines colliding with top controls / hard cut at status bar:** navigation `LazyColumn`s filled the content area from the status bar, so scrolled lines passed under the three-dots/close row and clipped abruptly at the list edge. Reserving `topClearance + floatingCircleSize + 8 dp`, fading the top 32 dp with `DstIn`, and compensating the synced anchor fixes it.
+- **No playback toggle without revealing chrome:** hidden chrome only showed title/progress/tap-catcher. The shared 48 dp `VideoPlaybackToggleButton` reused from Navigation now sits in the hidden bottom bar, toggles real playback first-tap without revealing chrome or opening Navigation, and follows the real `isPlayingFlow`.
+
+#### Verification (np-video-pause-fw12g)
+
+- Reconciled `np-video-pause-fw12g` `DOCS_DELTA.md`/`QA_REPORT.md` and `patches/np-video-pause-fw12g.patch` against the current parent `_integration12` source (docs-only role; no device/emulator/build used): confirmed `VideoHiddenControls.kt`, `VideoOverlayLyrics.kt` unclipped shadow/`alphaModifier`/navigation inset/fade/anchor compensation/shared button, `AbsPlayerFragment` shared hidden bottom bar/gating/insets/fade and tap-catcher-only legacy overlay, `AuroraPlayerScreen` tap-catcher-only hidden branch, and that the patch adds no new strings/preferences/Room changes.
+- Worker-reported build receipts (inherited, not run by this docs pass): serial shared one-slot JDK21 gate `:app:compileGithubDebugKotlin`, `:app:compileFdroidDebugKotlin`, `:app:compilePlaystoreDebugKotlin` and `:app:assembleGithubDebug` all BUILD SUCCESSFUL; ktlint `check` clean on the 4 touched Kotlin files; own Debug APK x86_64 SHA-256 `427D364B0EC19BA7198FB190F6BE61A2F3CC0551CA27DF85757B587869131F3D`, universal `7298AB2550E7FBE56D982BFCF7BB9A639CF74B184B488089A6751086B869AE14`.
+- Device evidence inherited from `np-video-pause-fw12g/QA_REPORT.md` (silent AVD `ssilencce-mcp`, API 36 x86_64, 540×1200 @210 dpi, default GPU `-no-audio`, audio stream 3 volume 0 + mute; own populated baseline raw tar SHA-256 `87c121625ecba52b08bee9678be0a1ed866aa1cd37b29fdcf6b91b9ed6a017d3`, manifest `9414efe9…24f04d`, restored byte-identically with 30/30 device file hashes and complete logical ordered equality, guest sync, graceful stop actual qemu exit `2026-12-22 10:31:50.959`, `.orchestra/DEVICE_RELEASED`): Aurora portrait hidden paused/playing with lyrics on/off, button tap at (42,1038) toggled `PAUSED→PLAYING→PAUSED` while chrome stayed hidden and no Navigation opened, hidden bar glyph + 2 dp progress rows 1070–1072 and title hidden with lyrics on / visible with lyrics off, outside tap (60,320) revealed without changing playback, Navigation bottom-bar vs hidden button y centre 1038.0 identical; shadow visible/hidden paused pairs showed smooth vertical fade ratios (e.g. hidden pair 1.000/0.993/0.983/0.962/0.934/0.912 → text → 0.976/0.987/0.996/0.998/1.000, zero background diff) with no rectangular edge; Navigation open/scrolled-up/reverse swipe preserved active line rows 538–562, top faded line ~y160 below controls y86–131 with no line under controls and no hard cut at status bar; Aurora landscape hidden button centre (109.5,378.0) inside safe cutout + 8 dp, progress rows 410–412, ribbon y414, tap toggled playback staying hidden and outside tap revealed. Legacy Default portrait: hidden play icon + title when lyrics off and play/pause-only when lyrics on toggled `PAUSED→PLAYING→PAUSED` at (42,1133) staying hidden, outside tap revealed XML chrome with playback unchanged, shadow pair at paused 2297 ms faded smoothly (1.000/0.991/0.959/0.904 → text → 0.983/0.994/0.999/1.000), Navigation active line 500–524 preserved, swipe from y950 scrolled, top fade below controls y~76–126 with no hard cut at status bar y66, close restored hidden one-line, Navigation vs hidden button y centre 1133.0 identical; legacy landscape hidden bar node bounds `[77,442][140,505]` (centre 108.5,473.5) with progress rows 505–508 inside safe content (66 px left cutout/37 px top/32 px bottom) and no overlap with top-right show-lyrics button; paused hidden UI dump exposes clickable `Play` content-desc at 63×63 px (48 dp) target and `action_pause` remains the shared Pause label (live playing-state dump not captured because `uiautomator dump` reports `could not get idle state` while playing).
+- Honest limits recorded there: legacy Default **landscape** lyric placement was resolved by the focused `fixer-high-fw12g` wave below. Reduced-motion instant fade was verified by source path (`rememberAnimationsEnabled` → `fadeMillis = 0`) rather than changing emulator animator scale; visual feel on a physical POCO was not validated (no physical device used).
+- This docs-sync pass (both fw12g briefs) edits only `docs/CODE_MAP.md`, `docs/FEATURES.md`, `AGENTS.md`,
+  `docs/agents/domain.md`, `docs/architecture/ADR-080-song-videos-and-edits-export.md`,
+  `docs/architecture/ADR-087-per-song-video-config-and-crop-editor.md` and
+  `openspec/changes/docs-sync-fw12g/`; no source, resource, configuration, version, test,
+  README, metadata, contributor or locale file is modified, and no device, emulator or app
+  rebuild was used.
+
+#### Fixer-high-fw12g corrections (H1-H4, M1-M2)
+
+Applied `fixer-high-fw12g/DOCS_DELTA.md` to the maintained docs after source verification
+(no device/emulator/build used by this docs-only role; proof receipts inherited from
+`fixer-high-fw12g/QA_REPORT.md`):
+
+- **H1 legacy landscape classification/tap area:** `LegacyVideoChromeController.updateControlsBounds`
+  clamps the measured visible XML controls union to the padded content box and classifies the
+  free area from geometry (landscape, right-anchored side column: right edge >= 85 % width,
+  usable left width >= 15 % width, left-band area >= top-band area) publishing `rightColumn` +
+  `freeAreaOnly`; no fixed 0.30/0.75 heuristics. `rememberVideoLyricsPlacement` drops the
+  decorative top-button clearance when the raw band is shorter than `LYRIC_TAP_MIN_HEIGHT`
+  (never 1 px) and confines the legacy side-column lyric/tap layer to the free band
+  (`tapLeftPx`/`tapWidthDp`) so it never covers the controls column; portrait/Aurora keep
+  full-width behavior (`freeAreaOnly` default false).
+- **H2 legacy light-theme Navigation controls over video:** `LyricsTopControls`/
+  `InlineLyricsControls` add `overVideo: Boolean = false`; `VideoNavigationLayout` passes
+  `overVideo = true` using `AuroraDesign.foreground` at 60 % alpha with the icon shadow, while
+  no-video lyrics controls keep theme colors.
+- **H3 translucent-line shadow clipping:** `VideoLyricLine` no longer uses a `graphicsLayer`
+  alpha; translucency is applied to text and shadow colors (wide shadow alpha multiplied by the
+  line alpha, or by `shadowAlpha` where a full-strength local shadow is needed) so translation,
+  plain and non-current Navigation lines keep the full unclipped 26 dp shadow; non-current synced
+  Navigation lines now pass `shadowAlpha = 1f` with the stronger `.95/.82` secondary shadow
+  (`np-nav-contrast-r13`).
+- **H4 Expressive landscape insets + layout crash:** `AbsPlayerFragment.videoOverlayHost(root)`
+  selects `R.id.insetsConsumer` when present (legacy Expressive landscape) and hosts the legacy
+  controller, legacy hidden overlay and video lyrics overlay there (matching padded
+  Default/Plain/M3 roots; `insetsConsumer` is absent in portrait and all other players).
+  Rotating to legacy Expressive landscape crashed in `MaterialButtonGroup` ("wrap overflow mode
+  is not compatible with wrap_content layout width") because `layout-land/fragment_expressive_player.xml`
+  left `insetsConsumer` unconstrained and set `overflowMode="wrap"` on the landscape
+  `actionGroup`. Minimal layout fix: constrain `insetsConsumer` to the parent (0 dp
+  top/bottom/start/end) and drop `overflowMode="wrap"` from the landscape `actionGroup` (the six
+  48 dp buttons fit the right column; narrower widths fall back to the default overflow menu).
+- **M1 sheet drag lock:** `AbsPlayerFragment` applies the lock only for `active &&
+  (videoNavigation || lyricsState is LyricsUiState.Plain)`, and
+  `AbsSlidingMusicPanelActivity.onPanelExpanded` sets
+  `bottomSheetBehavior.isDraggable = !videoLyricsSheetDragLocked` so the lock survives
+  collapse/expand while collapsed/one-line/no-video sheet dragging stays available.
+- **M2 plain block bottom inset and short-text centering:** `rememberVideoLyricsPlacement`
+  takes `bottomInsetPx` and reserves `safeDrawing` bottom + navigation-ribbon inset + 50 dp
+  hidden bottom bar (`HIDDEN_VIDEO_BAR_RESERVED_HEIGHT`) for plain lyrics, keeps the visible
+  plain block above the bottom inset in landscape side columns and centers it in the available
+  band; `PlainVideoLyrics` uses a 160 dp `heightIn(min, max)` viewport Box with
+  `contentAlignment = Center` around the scrollable Column, so short plain lines are vertically
+  centered and the 160 dp tap area matches the viewport.
+- Inherited silent `ssilencce-mcp` proof from `fixer-high-fw12g/QA_REPORT.md` (own Debug APK
+  x86_64 SHA-256 `FDC198844AD5E5E996B221F625388C00BE4054765232814775C8B4F75A64B130`;
+  populated baseline captured/restored byte-identically, logical equality, 30/30 file hashes,
+  actual qemu exit `2026-12-22 12:34:37.861`, `.orchestra/DEVICE_RELEASED`): legacy Default
+  landscape visible lyric beside controls `[66,168][495,378]`, hidden centered lyric, lyric tap
+  opens Navigation, control tap opens Repeat options instead of Navigation; legacy light-theme
+  Navigation white icons and hidden bar; translation/scrolled Navigation shadows without
+  rectangles; Expressive landscape renders without the MaterialButtonGroup crash with corner
+  show-lyrics `[1121,112][1195,186]` and hidden play bar `[77,442][140,505]`; one-line sheet drag
+  collapses normally and Navigation scroll works after collapse/expand; plain hidden block
+  bottom `1102` equals hidden bar top, short plain 160 dp viewport centered. Limits: Expressive
+  landscape lyric placement was covered by shared padded-host geometry plus the Default
+  landscape proof rather than a separate Expressive lyric screenshot; plain fixtures used
+  `LyricsEntity` stored plain text; visual feel on the user's POCO remains the user check (no
+  physical POCO validation).
+
+### 2026-12 run11 additions and updates
+
+Applied `ai-core-r11`, `ai-transcribe-r11`, `ai-settings-r11`, `ai-align-r11` and merge report
+`merger-settings-r11` after source verification. Run 11 adds opt-in cloud AI lyrics across all
+flavors: configurable OpenAI-compatible transcription (Groq default / OpenAI / Custom presets,
+editable base URL/model/language) with optional correction (including a Claude correction preset),
+explicit single-job transcription with review/save, and Sync with AI alignment for plain lyrics.
+Room stays **v12**; no new SDK/dependency, no version change, no test source sets; English
+`values/strings.xml` only. One new ADR consolidates the four briefs as **ADR-090** (ADR count 90);
+the worker deltas' proposed ADR-091/092/093 are folded into it per the docs-sync brief's "one new
+ADR (next free number)" requirement. `docs/MISSING_FEATURES.md` has no change (AI lyrics is an
+ssilencce-only feature, not a Musicolet gap).
+
+#### New files (run 11)
+
+- `app/src/debug/AndroidManifest.xml` + `app/src/debug/res/xml/network_security_config_debug.xml` -
+  debug-buildType only sets `android:networkSecurityConfig="@xml/network_security_config_debug"`
+  and denies cleartext globally (`base-config cleartextTrafficPermitted="false"`, system trust
+  anchors) with a single `<domain-config cleartextTrafficPermitted="true">` for exact domain
+  `10.0.2.2` (`includeSubdomains="false"`), enabling the QA mock server over HTTP in debug builds
+  only; `src/main` and release have no cleartext allowance.
+  - **Responsibilities:** debug-only cleartext exception matching `AiUrlPolicy`'s exact
+    `10.0.2.2` QA mock host; main/release manifests stay HTTPS-only.
+- `data/local/lyrics/ai/AiUrlPolicy.kt` - AI provider URL contract (`validate`, `normalize`,
+  `originOf`, `trimForStorage`): HTTPS only, debug-only `http://10.0.2.2`, rejects user info/
+  query/fragment and whitespace/control chars, strips trailing slashes, returns `url`/`origin`/
+  `host` or typed `AiUrlError` (`Empty`, `Malformed`, `SchemeNotAllowed`,
+  `InsecureHttpNotAllowed`, `CredentialsNotAllowed`, `QueryOrFragmentNotAllowed`).
+  - **Inputs:** raw base URL string. **Outputs:** `AiUrlValidation.Valid`/`Invalid`.
+  - **Consumed by:** `AiLyricsSettings`, `AiCredentialStore`, `TranscriptionClient`,
+    `CorrectionClient`, `AiConnectionTester`.
+- `data/local/lyrics/ai/AiLyricsSettings.kt` - `AiLyricsSettings` data class (enabled false,
+  transcription preset/model/base URL/language, correction enabled/base URL/model/
+  use-transcription-key), `AiTranscriptionPreset` (Groq/OpenAi/Custom), `AiLyricsDefaults` (Groq
+  `https://api.groq.com/openai/v1` + `whisper-large-v3` + correction
+  `llama-3.3-70b-versatile`; OpenAI `https://api.openai.com/v1` + `gpt-transcribe` + correction
+  `gpt-4o-mini`; `CLAUDE_BASE_URL` `https://api.anthropic.com/v1` +
+  `CLAUDE_CORRECTION_MODEL` `claude-haiku-5-5`; Custom empty), `AiLyricsLanguage.normalize`,
+  `normalized()`, `applyPreset` and `AiLyricsSettingsStore` (SharedPreferences
+  load/save/update/setTranscriptionPreset; all `AI_LYRICS_*` keys live in `util/Preferences.kt`).
+  - **Inputs:** SharedPreferences. **Outputs:** `AiLyricsSettings`.
+  - **Consumed by:** `TranscriptionClient`, `CorrectionClient`, `AiLyricsTranscriptionManager`,
+    `AiConnectionTester`, AI lyrics settings UI, `PreferencesScreenFragment`.
+- `data/local/lyrics/ai/AiCredentialStore.kt` - Keystore-encrypted transcription/correction API
+  keys in own private prefs file `ai_lyrics_credentials` (`PREFERENCES_FILE`), each bound to the
+  base URL origin; public `hasKey(kind, baseUrl)`/`hasKey(kind)`/`save`/`clear`; module-internal
+  `readKey`/`readKeyForOrigin` only; undecryptable or host-mismatched keys count as not configured;
+  never logged or exposed in `toString`; excluded from backups/restore and Android backup rules.
+  - **Inputs:** Context, `AiCredentialKind` (`Transcription`/`Correction`), base URL, raw key.
+  - **Outputs:** Boolean or internal raw key. **Dependencies:** `CryptoUtil`, `AiUrlPolicy`.
+- `data/local/lyrics/ai/AudioUploadPreparer.kt` - chooses original upload when format is accepted
+  (flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav, webm) and size is `1..MAX_UPLOAD_BYTES`
+  (24,000,000), otherwise encodes an audio-only mono AAC m4a (64 kbps) temp file in
+  `cacheDir/ai_upload` through Media3 Transformer with `ChannelMixingAudioProcessor`; stale temp
+  cleanup at next preparation, idempotent close/temp deletion on success/failure/cancel; typed
+  `TooLarge`/`AudioProcessingFailed`.
+  - **Inputs:** audio `Uri`, optional filename/MIME hints. **Outputs:**
+    `AiResult<PreparedAudioUpload>` (mimeType, fileName, sizeBytes, repeatable `openStream()`).
+  - **Dependencies:** Media3 Transformer/common, ContentResolver.
+  - **Consumed by:** `TranscriptionClient`.
+- `data/local/lyrics/ai/AiLyricsFormatter.kt` - pure `TranscriptionResult` to reviewable lyrics:
+  `AiLyricsLine(text, startMs)`, `AiFormattedLyrics(lines, synchronized).render()` (`[mm:ss.xx]
+  text` or plain), `AiLyricsFormatResult.Formatted`/`NoSpeech`, `AiLyricsFormatter.format(result,
+  songDurationMs)`. Word-time segment splitting at >42 chars / >7 s / sentence punctuation /
+  comma after >=18 chars (word timestamps only when they match segment text, proportional
+  fallback otherwise), monotonic centisecond starts bounded by song duration, drops empty/
+  non-speech annotations and consecutive case/punctuation-insensitive duplicates; text-only
+  results become plain lines; nothing left yields `NoSpeech`.
+  - **Inputs:** `TranscriptionResult`, `songDurationMs`. **Outputs:** formatted lines or
+    `NoSpeech`. **Consumed by:** `AiLyricsTranscriptionManager`.
+- `data/local/lyrics/ai/AiLyricsFileEmbedder.kt` - `embed(context, song, lyrics)` writes `LYRICS`
+  and `TXXX:LYRICS_STATUS = LyricsStatus.ToFix` through `MetadataWriter` (`EditTarget.song`,
+  custom-tag read-back verification) and additionally reads the file back with `MetadataReader`
+  to confirm both values; genre untouched.
+  - **Inputs:** Context, Song, reviewed lyrics. **Outputs:** Boolean.
+  - **Dependencies:** `MetadataWriter`, `MetadataReader`, `LyricsStatus`, `CustomTagRules`.
+  - **Consumed by:** `AiLyricsTranscriptionManager.performSave` after UI write permission.
+- `data/local/lyrics/ai/AiLyricsAligner.kt` - pure off-main alignment of plain lyric lines to
+  transcript word/segment timestamps: normalized tokens (NFD accent stripping, case folding,
+  punctuation removal, per-character CJK/kana/Thai/Lao/Khmer/Myanmar/Tibetan splitting), caps
+  (2000 lyric tokens, 64 per line, 3000 word tokens), global DP over flattened lyric vs word
+  tokens with 2-bit packed traceback and two score rows (proportional segment tokens when only
+  segments exist), reliable-line threshold >=60% matched tokens (single-token lines need a 2+
+  character token), linear interpolation of unreliable runs between reliable neighbours plus
+  `needsReview`, `NoMatch` below half reliable lines or no timestamped tokens, `NoTimestamps` for
+  text-only results, strictly increasing 10 ms centisecond starts below song duration (clamped
+  non-decreasing only for pathological durations); original line text/order preserved.
+  - **Inputs:** plain lyrics text, `TranscriptionResult`, song duration ms. **Outputs:**
+    `AiAlignmentOutcome.Aligned(lines, matchedLines, totalLines)`/`NoTimestamps`/`NoMatch`.
+  - **Consumed by:** `AiLyricsTranscriptionManager.runAlignment`.
+- `data/local/lyrics/ai/AiLyricsAlignmentState.kt` - alignment models: `AiRequestKind`
+  (`Transcription`, `Alignment`), `AiAlignmentOrigin` (`LyricsMenu`, `SyncEditor`),
+  `AiAlignmentFailure` (`NotConfigured`, `NoTimestamps`, `NoMatch`, `Provider(AiLyricsError)`),
+  `AiSongAlignmentState` (`Running`/`Review`/`Error`) carrying song id, stage/song/model, lyrics
+  text, source, origin, lines and revision.
+  - **Consumed by:** `AiLyricsTranscriptionManager`, `LyricsViewModel`, `LyricsEditorScreen`,
+    `LyricsSyncEditor`, `LyricsTopControls`.
+- `data/local/lyrics/ai/AiLyricsTranscriptionManager.kt` - Koin singleton application-scoped
+  single-job manager `(context, settingsStore, credentialStore, transcriptionClient,
+  correctionClient, repository, extraTagsIndex, preferences)`: `states`/`alignmentStates`/
+  `pendingMetered`/`configured` StateFlows, `events` SharedFlow; `requestTranscription(song,
+  confirmedMetered)`, `requestAlignment(song, lyricsText, source, origin, confirmedMetered)`,
+  `confirmMeteredTranscription()`/`cancelMeteredTranscription()`, `cancel(songId)`,
+  `consumeAlignmentReview`, `dismissAlignmentError`, `updateReviewText`, `discardReview`,
+  `requestSave(songId, text, writeToFile, overwriteExisting)`. `AiTranscriptionStage` Preparing/
+  Uploading/Transcribing/Correcting/Aligning; `AiTranscriptionFailure` NoSpeech/NotConfigured/
+  Provider; `AiSongTranscriptionState` Running/Review/Error; `AiLyricsTranscriptionEvent` Saved/
+  OverwriteRequired/SaveFailed/Busy (Busy carries `alignment`); `AiMeteredUploadConfirmation`
+  carries `approxBytes` and `kind`. One active job via lock/activeKind, metered network check +
+  approximate size (original accepted file size or estimated mono AAC 64 kbps, null = unknown),
+  stage callbacks, formatter + optional correction mapping, alignment on `Dispatchers.Default`,
+  per-song states kept until process death, overwrite check across stored/instrumental, embedded,
+  file and user-picked SAF lyrics, save stored lyrics with provider `AI (<model>)` + Downloaded
+  selection, optional `AiLyricsFileEmbedder` + `ExtraTagsIndex` invalidate/refresh, cancel and
+  temp cleanup; all work on `Dispatchers.IO`, no WorkManager/wakelock/polling, no Room change.
+  - **Inputs:** Song, lyrics text, origin, confirm/write flags. **Outputs:** state/event flows.
+  - **Consumed by:** `LyricsViewModel`, `AiLyricsReviewHost`, `AiLyricsEmptyContent`,
+    `LyricsTopControls`, `LyricsEditorScreen`, `LyricsSyncEditor`; registered in
+    `aiLyricsKoinModule`.
+- `data/remote/ai/AiLyricsError.kt` - sealed `AiLyricsError` (NotConfigured, Unauthorized,
+  RateLimited(retryAfterSeconds?), TooLarge, UnsupportedModelOrParameter(detail), HttpError,
+  Offline, Timeout, ServerError, MalformedResponse, AudioProcessingFailed, Unexpected),
+  `AiResult<T>` (`Success`/`Failure`) and `valueOrNull`/`errorOrNull`; detail sanitized (API key
+  redacted) and truncated to 300 chars.
+- `data/remote/ai/AiHttpClient.kt` - dedicated Ktor/OkHttp client (fresh OkHttp: no cache/
+  interceptors/logging, redirects and retries off, 30 s connect / 300 s read-write / 1200 s call
+  timeouts), bounded body reading (`readBoundedBytes`, `MAX_RESPONSE_BYTES` 8 MiB /
+  `MAX_ERROR_BODY_BYTES` 64 KiB), error detail extraction with API-key redaction, HTTP status/
+  exception mapping, Retry-After parsing (numeric or HTTP-date), connectivity check.
+  - **Consumed by:** `TranscriptionClient`, `CorrectionClient`, `AiConnectionTester`.
+- `data/remote/ai/TranscriptionClient.kt` - streamed multipart `POST {base}/audio/transcriptions`
+  with `model`, `response_format=verbose_json`, segment+word timestamp granularities, optional
+  `language`/`languages[]` for `gpt-transcribe*`, file content type + filename; one retry with
+  `response_format=json` and no timestamp granularities on any HTTP 400 (text-only result: empty
+  segments, null words, `hasTimestamps == false`); `TranscriptionResult(text, language, segments,
+  words?)`, `TranscriptionSegment`, `TranscriptionWord`; optional `onUploading`/
+  `onUploadFinished` callbacks with EOF-observing stream wrapper; enforces enabled/valid URL/
+  model/host-bound key/offline before any work; bounded response; cancellation-safe upload close.
+  - **Inputs:** audio Uri, `AiLyricsSettings`. **Dependencies:** `AiHttpClient`,
+    `AiLyricsSettingsStore`, `AiCredentialStore`, `AudioUploadPreparer`.
+- `data/remote/ai/CorrectionClient.kt` - OpenAI-compatible `POST {base}/chat/completions` with
+  JSON `{model, messages}` only (no `temperature`/`response_format`, Claude-compatible);
+  `AiCorrectionLine`, `AiCorrectionOutcome.Corrected`/`KeptOriginal`,
+  `AiCorrectionRejectReason` (`EmptyInput`, `MalformedAnswer`, `LineCountMismatch`, `IdsMismatch`);
+  system prompt declares title/artist/lines as data, never instructions; user payload is JSON
+  `{title, artist, lines: [{id, text}]}`; answer (optionally fenced JSON) must be
+  `{"lines":[{"id":<int>,"text":"..."}]}` with exact same ids/order/line count and single-line
+  nonblank replacements (blank only for blank input) else `KeptOriginal`; outer malformed JSON is
+  `MalformedResponse`; timestamps untouched; key resolution honors `correctionUsesTranscriptionKey`
+  at the correction origin; `MAX_CHAT_RESPONSE_BYTES` 4 MiB and `CORRECTION_SYSTEM_PROMPT` public.
+- `data/remote/ai/AiConnectionTester.kt` - free connectivity check `testTranscription`/
+  `testCorrection` via `GET {base}/models` with `Authorization: Bearer` origin-bound key from
+  `AiCredentialStore`, dedicated `AiHttpClient`; runs validation, origin-bound key lookup,
+  connectivity check, request, bounded error-detail read/parse and error mapping on
+  `Dispatchers.IO`; accepts 2xx from status without reading the body (unread body cancelled by
+  `execute`); error bodies capped at 64 KiB, no audio/lyrics upload, typed `AiLyricsError` mapping
+  (`NotConfigured`/`Offline` checked before request); uses shared
+  transcription key kind when `correctionUsesTranscriptionKey` else correction kind; works before
+  enabling when URL and bound key are valid.
+  - **Inputs:** `AiLyricsSettings`. **Outputs:** `AiResult<Unit>`. **Consumed by:**
+    `AiLyricsSettingsController`.
+- `data/remote/ai/AiLyricsModule.kt` - `aiLyricsKoinModule` registering `AiCredentialStore`,
+  `AiLyricsSettingsStore`, `AiHttpClient`, `AudioUploadPreparer`, `TranscriptionClient`,
+  `CorrectionClient`, `AiConnectionTester` and `AiLyricsTranscriptionManager`; appended to
+  `appModules` in `MainModule.kt`.
+- `ui/screen/lyrics/ai/AiLyricsText.kt` - `AiUiText` resource-id message holder + `@Composable
+  resolve()`, `AiTranscriptionPreset.labelRes()`, `AiTranscriptionStage.labelRes()`,
+  `AiUrlError.messageRes()`, `AiLyricsError.toUiText()`, `AiAlignmentFailure.toUiText()`: maps
+  every preset/URL error/typed AI error/alignment failure to its English string (rate-limited
+  with Retry-After seconds uses `ai_lyrics_error_rate_limited_retry`; no-seconds case uses
+  `ai_lyrics_error_rate_limited_no_wait`).
+- `ui/screen/lyrics/ai/AiLyricsSettingsController.kt` - state holder for the settings screen:
+  draft vs saved settings (immediate persist while disabled; while enabled only with valid active
+  URLs and consented active targets), role-tagged consent targets `transcription:<host>`/
+  `correction:<host>` and prompt lifecycle (enable/preset/base URL/correction change), in-memory
+  key inputs; save/remove keys on `Dispatchers.IO`; key-status refresh runs `hasKey`/Keystore
+  lookups on `Dispatchers.IO` with generation + job cancellation, 300 ms debounce for base-URL
+  keystrokes and Main-thread state publication; Test connection states with generation guards,
+  tester runs off Main; close() cleanup.
+- `ui/screen/lyrics/ai/AiLyricsSettingsFragment.kt` - hosts `AiLyricsSettingsScreen` in a
+  `ComposeView`; disables screen autofill (`IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS`),
+  adds/clears `FLAG_SECURE` while a key field is focused (re-armed on resume, cleared on leave/
+  stop/destroy), creates/closes the controller.
+- `ui/screen/lyrics/ai/AiLyricsSettingsScreen.kt` - Compose A11y/IME-safe Settings > Lyrics > AI
+  lyrics screen: enable switch + privacy note, Groq/OpenAI/Custom preset chips with the OpenAI
+  `whisper-1` retirement/unsynced note, base URL/model/language fields, key cards (saved state
+  with Replace/Remove, masked never-prefilled input with `PasswordVisualTransformation`, password
+  keyboard, host-mismatch note), correction card (enable, fields, Claude preset, use-
+  transcription-key switch, shared-key status or separate correction key), Test connection
+  blocks; one `AuroraModal` consent dialog naming real active hosts; `AuroraSwitchRow`/FilterChip/
+  Material 3 text fields, 48 dp targets, headings and live-region test results.
+- `ui/screen/lyrics/ai/AiLyricsEmptyContent.kt` - Compose Empty-lyrics AI state: Transcribe with
+  AI button when configured (Empty + finished search only), running stage + progress + Cancel,
+  NoSpeech message + button, mapped error/detail + Retry + Open settings; uses shared
+  `AiTranscriptionStage.labelRes()`; `openAiLyricsSettings(context)` navigates to `R.id.nav_settings`
+  via `goToDestination`.
+  - **Consumed by:** `InlineLyricsContent` Empty branch.
+- `ui/screen/lyrics/ai/AiLyricsReviewHost.kt` - active-layer host for metered confirmation
+  (`AiMeteredConfirmationModal`, transcription kind only), non-dismissible review `AuroraSheet`
+  (editable `OutlinedTextField`, AI disclaimer, default-off "Also write to the song file" checkbox
+  with `MediaStore.createWriteRequest` permission flow on Android 11+, Save/Discard, saving
+  progress), overwrite confirmation `AuroraModal`, and `OverwriteRequired` event collection.
+  - **Consumed by:** `InlineLyrics.kt` (`InlineLyricsLayer`, active layout only).
+- `ui/screen/lyrics/ai/AiMeteredConfirmationModal.kt` - shared metered-network confirmation
+  `AuroraModal(metered, onConfirm, onCancel)` with approximate upload size or unknown-size
+  message.
+  - **Consumed by:** `AiLyricsReviewHost` (transcription kind), `LyricsEditorScreen` (alignment
+    kind).
+
+#### Updated existing entries (run 11)
+
+- `MainModule.kt` - appends `aiLyricsKoinModule` to `appModules`; passes
+  `aiTranscriptionManager = get()` to `LyricsViewModel`.
+- `util/Preferences.kt` - adds `AI_LYRICS_ENABLED`, `AI_LYRICS_TRANSCRIPTION_PRESET`,
+  `AI_LYRICS_TRANSCRIPTION_BASE_URL`, `AI_LYRICS_TRANSCRIPTION_MODEL`, `AI_LYRICS_LANGUAGE`,
+  `AI_LYRICS_CORRECTION_ENABLED`, `AI_LYRICS_CORRECTION_BASE_URL`, `AI_LYRICS_CORRECTION_MODEL`,
+  `AI_LYRICS_CORRECTION_USE_TRANSCRIPTION_KEY`, `AI_LYRICS_CONSENTED_TARGETS` and
+  `aiLyricsConsentedTargets` (normalized lower-case set of role-tagged hosts, default empty).
+- `util/BackupHelper.kt` + `util/backup/BackupArchivePolicy.kt` - `getSettingsZipItems` exports
+  only `<package>_preferences.xml` and filters `isSensitiveSharedPrefsFile`; settings restore
+  rejects that name; `entryKind` marks `ai_lyrics_credentials.xml` (with or without `prefs/`
+  prefix) `Unrecognized`; `AI_CREDENTIALS_PREFS_FILE` constant; scheduled backups inherit via
+  `BackupHelper.createBackupFile`.
+- `data/local/repository/LyricsRepository.kt` - adds `saveStoredLyrics(song, lyrics, provider):
+  Boolean` (upserts `LyricsEntity`, evicts Downloaded cache) and
+  `invalidateEmbeddedLyricsCache(songId)`; `RealLyricsRepository` implements both.
+- `ui/screen/lyrics/LyricsUiState.kt` - `LyricsUiState.Plain` gains `source: LyricsSource`
+  (default `Downloaded`), populated by `LyricsViewModel` with the displayed plain lyrics source.
+- `ui/screen/lyrics/LyricsViewModel.kt` - takes `AiLyricsTranscriptionManager`; exposes
+  `aiLyricsStates`, `aiLyricsConfigured`, `aiLyricsPendingMetered`, `aiLyricsEvents`,
+  `aiLyricsMessage`, `aiLyricsAlignmentStates` and `requestAiTranscription(song)`,
+  `confirmAiMeteredStart()`, `cancelAiMeteredStart()`, `cancelAiTranscription(songId)`,
+  `updateAiReviewText(songId, text)`, `discardAiReview(songId)`, `saveAiReview(songId, text,
+  writeToFile, overwriteExisting)`, `requestAiAlignment(song, lyrics, source, origin)`,
+  `cancelAiAlignment(songId)`, `consumeAiAlignmentReview(songId, revision)`,
+  `dismissAiAlignmentError(songId)`; collects manager Saved/SaveFailed/Busy events (updates current
+  song and shows saved/file-failed/busy/alignment-busy messages).
+- `ui/screen/lyrics/LyricsTopControls.kt` - collects AI states/configured/pending; adds Transcribe
+  with AI / Cancel transcription overflow item only when song is non-empty, `uiState.id ==
+  song.id`, `uiState is LyricsUiState.Empty` and `aiLyricsConfigured`; adds "Sync with AI" item
+  when configured and `LyricsUiState.Plain` shown (requests alignment with
+  `AiAlignmentOrigin.LyricsMenu` and opens sync editor via `onSyncClick`/`startInSync`).
+- `ui/screen/lyrics/LyricsSyncEditor.kt` - adds `SyncLineState.needsReview`,
+  `SyncTapUndo.previousNeedsReview`, `LyricsSyncState.applyAligned(lyricsText, alignedLines)`,
+  review flag in saved-state serialization (backward-tolerant), new parameters `aiConfigured`,
+  `aiAlignmentState`, `preferredSource`, `onSaveDownloaded`, `onAiSyncClick`, `onAiCancelClick`,
+  `onAiRetryClick`; AI sync button only while configured and all lines unstamped, running stage +
+  Cancel, typed error + Retry, review count banner and per-row "Needs review" badge, stamp/shift
+  clear the flag (undo restores), save dialog offers Embedded/Downloaded (in-app)/.lrc in
+  source order.
+- `ui/screen/lyrics/LyricsEditorScreen.kt` - collects alignment/configured/metered flows, hosts
+  shared alignment metered modal (`kind = Alignment`), syncs editor source + plain text from
+  Running/Error states, applies Review via `LyricsSyncState.applyAligned`, switches to Sync mode,
+  consumes review and shows `ai_align_done`, saves synced lyrics to the chosen source through
+  `saveSyncedLyricsInSource` (Embedded/Downloaded/File), shows `aiLyricsMessage` feedback.
+- `ui/screen/lyrics/InlineLyrics.kt` + `InlineLyricsContent.kt` - observes `aiLyricsMessage`;
+  `InlineLyricsContent` takes `lyricsViewModel` and `song` before `playerViewModel` and delegates
+  Empty branch to `AiLyricsEmptyContent`; `InlineLyricsLayer` hosts `AiLyricsReviewHost` only on
+  the active layout (`(layout == Fullscreen) == playerViewModel.lyricsFullscreen`, plus the
+  over-video lyrics layer when active); video corner show-lyrics gating unchanged.
+- `ui/screen/settings/PreferencesScreenFragment.kt` - `LyricsPreferencesFragment` wires the
+  `ai_lyrics_settings` entry to `nav_ai_lyrics_settings`, updates its summary on resume (On •
+  preset • model when enabled, otherwise default summary) and navigates to the AI lyrics
+  destination when arrived from a settings-search result for that key
+  (`ARG_SCROLL_TO_PREFERENCE`).
+- `res/navigation/graph_settings.xml` - adds `nav_ai_lyrics_settings` to
+  `AiLyricsSettingsFragment`.
+- `res/xml/preferences_screen_lyrics.xml` - adds the top `ai_lyrics_settings` plain Preference
+  (`ic_cloud_24dp`, `ai_lyrics_title`, `ai_lyrics_summary`, persistent false).
+- `res/values/strings.xml` - English `ai_lyrics_*` (stages, errors/sanitized detail, metered
+  prompt, review sheet/disclaimer/file option, overwrite, saved/file warning, permission denied,
+  busy, retry, open settings, transcribe/cancel, settings screen/presets/URL errors/key cards/
+  correction/Claude preset/test/consent), `ai_align_*` (sync with ai, aligning, no timestamps, no
+  match, done, review notice, needs review, busy) and `lyrics_sync_save_downloaded` near related
+  lyrics strings. Merge resolution: duplicate `ai_lyrics_error_*` keys share one definition
+  (transcription wording kept; settings-only detail keys remain); no-seconds rate-limit case uses
+  existing `ai_lyrics_error_rate_limited_no_wait`.
+- `res/xml/backup_descriptor.xml` and `res/xml-v31/data_extraction_rules.xml` - exclude
+  `sharedpref` `ai_lyrics_credentials.xml` from full backup, cloud backup and device transfer.
+
+#### Decisions and merge resolutions (run 11)
+
+- Consolidated the worker-proposed ADR-090/091/092/093 into the single ADR-090 (ADR count 90)
+  required by the docs-sync brief.
+- `AiLyricsModule` keeps all eight bindings after the settings/transcription merge: credential
+  store, settings store, HTTP client, upload preparer, transcription/correction clients,
+  connection tester and transcription manager.
+- `CorrectionClient` sends neither `temperature` nor `response_format` (Claude-compatible);
+  stale core wording that described `temperature: 0` is superseded.
+- Provider defaults and presets (Groq default, OpenAI `gpt-transcribe`, Claude correction preset
+  `claude-haiku-5-5`), 24,000,000-byte upload limit, origin-bound keys, per-host role-tagged
+  consent and kind-tagged metered confirmation are as implemented and verified above.
+- Alignment uses the existing sync editor; no automatic save, no new preference key, no Room
+  change; menus/buttons appear only when configured (and plain/unstamped).
+
+#### Verification (run 11)
+
+- Docs-only pass reconciled all five briefs' `DOCS_DELTA.md` against the source working tree (no
+  device/emulator, Gradle or provider call by this docs role): `AiUrlPolicy`, `AiLyricsSettings`,
+  `AiCredentialStore`, `AudioUploadPreparer`, `AiLyricsFormatter`, `AiLyricsFileEmbedder`,
+  `AiLyricsAligner`, `AiLyricsAlignmentState`, `AiLyricsTranscriptionManager` (single-job lock,
+  metered kind, overwrite/Save/Discard, Downloaded selection, alignment on `Dispatchers.Default`,
+  embed/index refresh), `AiLyricsError`, `AiHttpClient`, `TranscriptionClient`,
+  `CorrectionClient`, `AiConnectionTester`, `AiLyricsModule`, `Preferences`,
+  `BackupHelper`/`BackupArchivePolicy`, `LyricsRepository`, `MainModule`, `LyricsUiState`,
+  `LyricsViewModel`, `LyricsTopControls`, `LyricsSyncEditor`, `LyricsEditorScreen`, `InlineLyrics`,
+  `InlineLyricsContent`, `PreferencesScreenFragment`, the AI UI files under
+  `ui/screen/lyrics/ai/`, navigation/preferences XML, backup XML and English strings.
+- Worker-reported receipts inherited from the five `DOCS_DELTA.md` records (not re-run by this
+  docs pass): touched Kotlin files formatted with project ktlint 1.8.0; serial shared one-slot
+  JDK 21 compile gates `:app:compileGithubDebugKotlin`, `:app:compileFdroidDebugKotlin`,
+  `:app:compilePlaystoreDebugKotlin` all green; XML resource checks in the merge report found
+  no duplicate string names and all `R.string.ai_lyrics_*`/`@string/ai_lyrics_*` references
+  resolved.
+- No real AI provider was called and no API key was requested, entered or used by any worker;
+  no lint, assemble, emulator/device or POCO validation of AI lyrics was performed (runtime
+  behavior on a device and against real providers is unverified).
+- This docs pass edits only `docs/CODE_MAP.md`, `docs/FEATURES.md`, `docs/MISSING_FEATURES.md`
+  (no change needed), `AGENTS.md`, `docs/agents/domain.md`, new
+  `docs/architecture/ADR-090-cloud-ai-lyrics.md` and `openspec/changes/docs-sync-r11/`; no
+  source, resource, configuration, version, test, README, metadata, contributor or locale file is
+  modified, and no Gradle/device run was used.
+
+### 2026-12 run 13 additions and updates
+
+Applied the run-13 DOCS_DELTA reports `es-1-r13`, `es-2-r13`, `es-3-r13`, `es-4-r13`,
+`es-merge-r13`, `merger-es-r13` (merge notes), `backup-big-videos-r13`,
+`queue-block-drag-r13`, `np-nav-contrast-r13` and `np-video-seek-r13`. Docs-only pass: no
+source, resource, Gradle, device, version, dependency, Room schema or test change. Room stays
+**v12**; no new ADR (ADR-080 and ADR-087 were amended for the 50 MiB song-video backup cap and
+the optional Navigation contrast / seek-bar notes; ADR count remains 90).
+
+#### Neutral Spanish (`values-es`) and localized accessibility strings (`es-*` / `es-merge-r13`)
+
+- `res/values-es/strings.xml` (new, merged from the four temporary `values-es/strings_part*.xml`
+  files which were deleted) — 2151 resources (2131 strings, 11 plurals, 9 string-arrays) in
+  `values/strings.xml` order with the 9 arrays (`pref_language_names`, 8
+  `battery_guide_steps_*`) from `values/arrays.xml` at the end; covers strings missing from the
+  untouched regional `values-es-rES` and `values-es-rUS` files. 147 justified skips (8
+  `translatable="false"` grid sizes, 73 identical/technical/format-only strings, 32
+  `@string`-only arrays, 33 value arrays, 1 language-code array). `generateLocaleConfig` now
+  lists `es` alongside `es-ES`/`es-US`.
+- `res/values/arrays.xml` — adds the third Spanish picker entry `Spanish (Spain)` / `es-ES`
+  next to “Español” (`es`) and “Español (Latinoamérica)” (`es-419`); `pref_language_names` in
+  `values-es` mirrors it. See the updated `res/values/` and new `res/values-es/strings.xml`
+  entries above.
+- `res/values/strings.xml` — adds the 4 `backup-big-videos-r13` keys plus 11 English keys that
+  replace hardcoded UI literals: `action_toggle_favorite`, `no_browser_installed`,
+  `file_picker_not_found`, `could_not_share_file`, `unknown_album`, `equalizer_profile_edit`,
+  `equalizer_profile_delete`, `tip_icon_content_description`, `scrobbling_user_icon`,
+  `open_in_browser`, `crash_report_description`.
+- Hardcoded-English literal replacements (behaviour unchanged; literals now resolved from
+  string resources): `ui/component/compose/TipView.kt`, `extensions/ContextExt.kt`,
+  `extensions/IntentExt.kt`, `ui/screen/error/ErrorActivity.kt`,
+  `ui/screen/scrobbling/ScrobblingServiceLoginFragment.kt`,
+  `ui/screen/equalizer/EqualizerScreen.kt`, `ui/screen/tageditor/SongTagEditorActivity.kt`,
+  `core/appwidgets/CardWidget.kt`, `FullWidget.kt`, `SsilencceGlanceWidget.kt`,
+  `WidgetComponent.kt`. Not changed: AboutScreen contributor labels (rule 9),
+  EqualizerManager built-in preset names, DownloadsQueue copied-diagnostic labels, dynamic
+  exception-detail passthroughs (documented in `es-merge-r13/REPORT.md`).
+
+#### Large song videos in backups (`backup-big-videos-r13`)
+
+- `util/StorageSpaceGuard.kt` (new) — typed no-space checks (64 KiB reserve,
+  `InsufficientFreeSpaceException`, 1 MiB streaming cadence); see the new entry above.
+- `util/BackupHelper.kt` — song-video clips now use `SongVideoStore.MAX_BYTES` (50 MiB) on
+  creation/restore, separate 32 GiB/1000-entry restore buckets, uncompressed `ZipEntry.STORED`
+  clips after a streaming CRC32 pre-pass (no clip in memory/recompression), unselected clips
+  drained without writing, atomic replace on restore, free-space checks and dedicated
+  `backup_failed_no_space`/`restore_failed_no_space` messages; other media keep the 20 MiB
+  guard. Details in the updated entry above.
+- `data/local/video/SongVideoStore.kt` — restore is `suspend`, takes the declared entry size,
+  checks free space before/during streaming, validates in a temp file and atomically replaces
+  the target clip (keeping any existing clip on failure/cancellation).
+- `util/backup/BackupShareStaging.kt` — `StageResult` (`Staged`/`TooLarge`/`Failed`), streaming
+  256 MiB `MAX_SHARE_BYTES` enforcement when SAF length is unknown, cache free-space checks,
+  temp cleanup on early return/cancel; `PreferencesScreenFragment` shows
+  `backup_saved_too_large_to_share` for `TooLarge` (backup stays saved),
+  `backup_saved_share_unavailable` for `Failed`, and `backup_failed_no_space` for
+  `InsufficientFreeSpaceException`.
+- `ui/screen/settings/backup/BackupOptionsDialogFragment.kt` — loads `SongVideoStore.videoFiles`
+  off-main and shows `backup_song_videos_summary_sized` (approximate size + clip count) when
+  clips exist, falling back to the base summary; Song videos stays off by default. Scheduled
+  backups keep their default extras (SongVideos excluded) and never auto-share.
+
+#### Queue multi-select block drag (`queue-block-drag-r13`)
+
+- `ui/screen/queue/QueueBlockDragOverlay.kt` (new) — floating compact preview of the dragged
+  selected block clipped to the list viewport, semantics cleared, no pointer input; composed
+  only for selected rows within the bounded preview row distance. See the new entry above.
+- `ui/screen/queue/QueueScreen.kt` — block-drag detector hoisted to a stable
+  `pointerInput(Unit)` on the `LazyColumn` with a window-coordinate handle-bounds registry
+  (`blockDragHandleBounds`, cleaned up by `DisposableEffect(song.key)`), callbacks through
+  `rememberUpdatedState(QueueBlockDragHost(...))`; selected in-list rows stay as invisible
+  layout placeholders (`graphicsLayer { alpha = 0f }`); release updates `blockDragPointerY`
+  from the release event position before computing the drop target; removed per-row
+  `blockDragPointer` and `blockDragLayoutCompensationPx` fallback. Root cause: per-row pointer
+  input was disposed with the grabbed row when long edge auto-scroll moved it out of the
+  viewport, cancelling the drag; in-list translated rows also disappeared once disposed.
+- `ui/screen/queue/QueueReorderDrag.kt` — `blockDragAnchorVisualTopPx`,
+  `blockDragPreviewOffsetPx` and `blockDragPreviewRowDistance` pure helpers for the floating
+  preview.
+
+#### Over-video lyrics Navigation contrast (`np-nav-contrast-r13`)
+
+- `ui/screen/lyrics/VideoOverlayLyrics.kt` — non-current synced Navigation lines use 86 %
+  adjacent / 70 % farther fill (translation 80 % of the line alpha) and a dedicated
+  full-strength local shadow (`NAV_SECONDARY_TIGHT_SHADOW_ALPHA = .95`,
+  `NAV_SECONDARY_WIDE_SHADOW_ALPHA = .82`, same 1.5 dp/4 dp and 2.5 dp/26 dp offsets/radii)
+  decoupled from the fill alpha via `VideoLyricLine(shadowAlpha = 1f)`
+  (`rememberVideoLyricsShadows(tightAlpha, wideAlpha)`); the current line keeps 26 sp ExtraBold
+  100 % with the base `.80/.65` shadow and stays dominant. Plain lyrics block/Navigation,
+  one-line view, in-cover and non-video lyrics are unchanged; still no box/panel/stroke/scrim.
+  No device used (off-device Pillow/numpy contrast model in `contrast_report.py`).
+
+#### Seekable thin over-video progress bar (`np-video-seek-r13`)
+
+- `ui/screen/player/video/VideoThinSeekBar.kt` (new) — shared seekable 2 dp progress line for
+  the hidden fullscreen-video bar and lyrics Navigation (48 dp touch area right of play/pause,
+  clear of gesture insets; tap/horizontal drag previews target time with 5 dp line and
+  floating target-time pill; single seek on release via `PlayerViewModel::seekTo`; shared
+  release-to-cancel pill; consumed touches with no chrome/Navigation/sheet/swipe side effects;
+  TalkBack adjustable with formatted time state; unknown duration not seekable). See the new
+  entry above.
+- `ui/screen/player/video/VideoHiddenControls.kt` — `VideoHiddenBottomBar` adds
+  `onSeekingChanged: (Boolean) -> Unit = {}`; outer `Box` (Column row + 2 dp spacer, stable
+  50 dp height) overlays the shared `VideoThinSeekBar` bottom-start instead of
+  `VideoThinProgressLine`.
+- `ui/screen/player/video/VideoChromeAutoHide.kt` — `VideoThinProgressLine` gains optional
+  `lineHeight: Dp = 2.dp`; `LegacyVideoChromeController` tracks `pointerDown` from the window
+  `Window.Callback` proxy (`ACTION_DOWN` sets it + `noteWindowTouch()`, `ACTION_UP`/
+  `ACTION_CANCEL` clears it + `scheduleHide()`), `canAutoHide(ignorePointerDown = false)`
+  requires `!pointerDown`, `hideNow()` uses `ignorePointerDown = true`, reset on backdrop
+  off/destroy.
+- `ui/screen/lyrics/VideoOverlayLyrics.kt` — `VideoNavigationLayout` bottom bar is an outer
+  `Box` (Column row + 2 dp spacer, same 50 dp height/52 dp list clearance) with the shared
+  `VideoThinSeekBar(progress, duration, onSeek = playerViewModel::seekTo)` overlaid
+  bottom-start replacing `VideoThinProgressLine`.
+- `ui/component/base/AbsPlayerFragment.kt` — `setupVideoLyricsOverlay` passes
+  `onSeekingChanged = { sheetActivity?.setVideoSeekDragLock(seeking) }` to
+  `VideoHiddenBottomBar`, releases `setVideoSeekDragLock(false)` in the overlay
+  `DisposableEffect` and `onDestroyView`.
+- `ui/component/base/AbsSlidingMusicPanelActivity.kt` — `videoSeekDragLocked`,
+  `setVideoSeekDragLock(locked)`, `isVideoSheetDragLocked()` (lyrics lock OR seek lock) and
+  `applyVideoSheetDragLock()`; `setVideoLyricsSheetDragLock`, `onPanelExpanded` and
+  `updateBottomSheetDragGuard` use the combined lock.
+- `ui/component/compose/SeekCancelPill.kt` — `SeekCancelableSliderRow` optional
+  `pillCenterShift: Dp = 0.dp`; armed hit test and pill offset include the shift so an inset
+  touch region keeps the shared pill centred; default callers unchanged.
+- `ui/screen/player/aurora/AuroraPlayerScreen.kt` — no source change (its hidden overlay stays
+  `VideoHiddenTapCatcher` only; the shared hidden bar's seekable line renders from
+  `AbsPlayerFragment` via `VideoThinSeekBar`). Reuses existing English strings
+  (`mini_player_seek_position`, `seek_release_to_cancel`, `seek_cancelled`); no Spanish
+  addition needed.
+
+#### Run 13 follow-up fixes (`fixer-restore-feedback-r13`, `es-qa-fix-r13`, `fixer-review-r13`)
+
+- `fixer-restore-feedback-r13` — `BackupHelper.restoreBackup` now returns
+  `RestoreBackupResult(messageRes, requiresRecreate)` for every outcome
+  (success/partial/nothing/failure/no-space) instead of showing feedback itself.
+  `PreferencesScreenFragment` stores `messageRes` in the process-level `PendingRestoreFeedback`
+  holder when recreation is required, recreates the Settings activity and consumes the message
+  once on the recreated `onResume` (posted to the main looper so `AuroraFeedback` attaches); no-recreate
+  outcomes show feedback immediately, so failure/partial/nothing/no-space messages stay visible
+  after recreation and never replay on later rotations. The English failure/partial strings
+  (`could_not_restore_data`, `restore_failed_no_space`, `restore_nothing_restored`,
+  `restore_partial_success`) now warn that part of the data may already be restored and the file
+  may be damaged or incomplete; `values-es` gained matching `could_not_restore_data` (2151
+  resources / 2131 strings). Regional Spanish files remain byte-identical. See the updated
+  `util/BackupHelper.kt` and `ui/screen/settings/PreferencesScreenFragment.kt` entries above.
+- `es-qa-fix-r13` — 10 existing neutral Spanish values rewritten without key changes; shared
+  layout/readability fixes: `AuroraHeaderScroll` snaps pinned lists to position 0 when top
+  padding changes at the top (Playlists shortcut header overlap), `AuroraChoiceRow`
+  label/summary wrap up to two/three lines, `AuroraHomeActions` compact tile metrics (8 dp
+  padding/gap, 32 dp icon box, 13 sp label), `SleepTimerScreen` FlowRow preset chips +
+  three-line `SwitchButton` titles, About GitHub/email accessibility labels reuse existing
+  `view_profile_on_github`/`write_an_email`, two-line summary/labels in
+  `ProfileSettingsCard`/`ProfileScreen`/`ImageEditorScreen`, and 13 sp / 4 dp labels in
+  `preference_general_theme.xml`. See updated entries above.
+
+#### Verification (run 13)
+
+- Documentation/source reconciliation only for this docs-sync role; worker-reported receipts
+  (inherited, not re-run here): `values-es` resource validation (`validate.py` `RESULT: OK`),
+  `:app:processGithubDebugResources` through the one-slot gate for the es-merge; shared
+  one-slot JDK 21 compile gates for the Kotlin briefs; queue block drag device verification on
+  the 120-row fixture (bottom-edge 0->64 and top-edge 19->1 with overlay visible, selection
+  cleared, exact baseline restored/emulator stopped); NP contrast off-device contrast model;
+  NP video seek build/device check noted as pending in its worker report. No device, Gradle,
+  emulator or physical phone was used by this docs-only pass. Follow-up docs pass `docs-final-r13`
+  applied only the follow-up DOCS_DELTAs from `fixer-restore-feedback-r13`, `es-qa-fix-r13` and
+  `fixer-review-r13`; no source, resource, Gradle, device or locale file was modified.

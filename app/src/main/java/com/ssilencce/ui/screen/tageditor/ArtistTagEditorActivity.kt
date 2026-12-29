@@ -17,7 +17,6 @@
 
 package com.ssilencce.ui.screen.tageditor
 
-import android.content.DialogInterface
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Bundle
@@ -28,7 +27,6 @@ import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.toBitmap
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputLayout
 import com.ssilencce.R
 import com.ssilencce.coil.DEFAULT_ARTIST_IMAGE
@@ -37,6 +35,10 @@ import com.ssilencce.databinding.TagEditorArtistFieldBinding
 import com.ssilencce.extensions.webSearch
 import com.ssilencce.ui.component.base.AbsTagEditorActivity
 import com.ssilencce.ui.component.views.getPlaceholderDrawable
+import com.ssilencce.ui.dialogs.ComposeChoiceDialogFragment
+import com.ssilencce.ui.dialogs.SimpleConfirmDialogFragment
+import com.ssilencce.ui.screen.imagecrop.ImageCropPresets
+import com.ssilencce.ui.screen.imagecrop.ImageCropSpec
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
@@ -53,6 +55,9 @@ class ArtistTagEditorActivity : AbsTagEditorActivity() {
         getPlaceholderDrawable(DEFAULT_ARTIST_IMAGE)
     }
 
+    override val imageCropSpec: ImageCropSpec
+        get() = ImageCropPresets.ArtistImage
+
     private lateinit var artistBinding: TagEditorArtistFieldBinding
     private var artistName: String? = null
     private var initialValues: Map<TagEditField, String?> = emptyMap()
@@ -60,6 +65,21 @@ class ArtistTagEditorActivity : AbsTagEditorActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        supportFragmentManager.setFragmentResultListener(IMAGE_ACTION_REQUEST_KEY, this) { _, result ->
+            when (result.getInt(ComposeChoiceDialogFragment.RESULT_SELECTED_INDEX, -1)) {
+                0 -> startImagePicker()
+                1 -> searchOnlineImage()
+                2 -> deleteImage()
+            }
+        }
+        supportFragmentManager.setFragmentResultListener(DESTRUCTIVE_REQUEST_KEY, this) { _, result ->
+            if (result.getBoolean(SimpleConfirmDialogFragment.RESULT_CONFIRMED)) {
+                destructiveConfirmed = true
+                save()
+            } else {
+                destructiveConfirmed = false
+            }
+        }
         binding.image.setImageDrawable(placeholderDrawable)
         loadAggregatedContent()
         loadCurrentArtistImage()
@@ -112,21 +132,18 @@ class ArtistTagEditorActivity : AbsTagEditorActivity() {
     }
 
     override fun selectImage() {
-        val items =
-            arrayOf(
-                getString(R.string.set_artist_image),
-                getString(R.string.web_search),
-                getString(R.string.reset_artist_image),
-            )
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.update_image)
-            .setItems(items) { _: DialogInterface, which: Int ->
-                when (which) {
-                    0 -> startImagePicker()
-                    1 -> searchOnlineImage()
-                    2 -> deleteImage()
-                }
-            }.show()
+        ComposeChoiceDialogFragment
+            .newInstance(
+                title = getString(R.string.update_image),
+                options =
+                    listOf(
+                        getString(R.string.set_artist_image),
+                        getString(R.string.web_search),
+                        getString(R.string.reset_artist_image),
+                    ),
+                selectedIndex = -1,
+                resultKey = IMAGE_ACTION_REQUEST_KEY,
+            ).show(supportFragmentManager, "ARTIST_IMAGE_ACTIONS")
     }
 
     override fun downloadOnlineImage() {}
@@ -178,14 +195,15 @@ class ArtistTagEditorActivity : AbsTagEditorActivity() {
                 DESTRUCTIVE_FIELDS.any { it.propertyKey == key }
             }
         if (destructiveChanged && !destructiveConfirmed && viewModel.writableUris.size > 1) {
-            destructiveConfirmed = true
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.tag_editor_destructive_title)
-                .setMessage(getString(R.string.tag_editor_destructive_message, viewModel.writableUris.size))
-                .setPositiveButton(R.string.tag_editor_destructive_confirm) { _, _ -> save() }
-                .setNegativeButton(android.R.string.cancel) { _, _ -> destructiveConfirmed = false }
-                .setOnCancelListener { destructiveConfirmed = false }
-                .show()
+            SimpleConfirmDialogFragment.show(
+                manager = supportFragmentManager,
+                tag = "DESTRUCTIVE_CONFIRM",
+                requestKey = DESTRUCTIVE_REQUEST_KEY,
+                title = getString(R.string.tag_editor_destructive_title),
+                message = getString(R.string.tag_editor_destructive_message, viewModel.writableUris.size),
+                confirmLabel = getString(R.string.tag_editor_destructive_confirm),
+                destructive = true,
+            )
             return
         }
         destructiveConfirmed = false
@@ -215,6 +233,9 @@ class ArtistTagEditorActivity : AbsTagEditorActivity() {
         get() = dirtyPropertyMap()
 
     private companion object {
+        const val IMAGE_ACTION_REQUEST_KEY = "artist_image_action"
+        const val DESTRUCTIVE_REQUEST_KEY = "artist_destructive_confirm"
+
         val ARTIST_FIELDS =
             listOf(
                 TagEditField.ARTIST,

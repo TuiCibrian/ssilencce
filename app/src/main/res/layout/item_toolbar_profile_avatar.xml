@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="44dp"
+    android:layout_height="44dp"
+    android:background="?attr/selectableItemBackgroundBorderless"
+    android:clipChildren="false"
+    android:focusable="true"
+    android:clickable="true">
+
+    <com.google.android.material.imageview.ShapeableImageView
+        android:id="@+id/profileAvatarImage"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:layout_gravity="center"
+        android:scaleType="centerCrop"
+        android:visibility="gone"
+        app:shapeAppearanceOverlay="@style/CircularShapeAppearance" />
+
+    <TextView
+        android:id="@+id/profileAvatarMonogram"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_profile_monogram"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textColor="?attr/colorOnPrimaryContainer"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/profileAvatarPlaceholder"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_gravity="center"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_person_24dp"
+        android:visibility="gone"
+        app:tint="?attr/colorOnPrimaryContainer" />
+
+</FrameLayout>

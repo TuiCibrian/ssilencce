@@ -20,6 +20,8 @@ package com.ssilencce
 import android.app.Application
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
 import android.os.StrictMode
 import android.os.StrictMode.ThreadPolicy
 import android.os.StrictMode.VmPolicy
@@ -51,12 +53,18 @@ import com.ssilencce.coil.store.PlaylistImageKeyer
 import com.ssilencce.coil.store.PlaylistMapper
 import com.ssilencce.coil.store.SongMapper
 import com.ssilencce.coil.store.YearMapper
-import com.ssilencce.data.local.LibraryRescan
 import com.ssilencce.core.model.list.SongListInfoPolicy
 import com.ssilencce.core.sort.SongPlayStatisticsCache
+import com.ssilencce.data.local.LibraryRescan
 import com.ssilencce.data.local.MediaMountRescanReceiver
+import com.ssilencce.data.local.MediaStoreObserver
 import com.ssilencce.data.local.ReplayGainTagExtractor
 import com.ssilencce.data.local.extra.ExtraFormatScanner
+import com.ssilencce.data.local.tags.ExtraTagsIndex
+import com.ssilencce.data.local.video.SongVideoStore
+import com.ssilencce.playback.LegacyPlayingQueueMigration
+import com.ssilencce.playback.PlaybackDiagnostics
+import com.ssilencce.ui.component.feedback.AuroraFeedback
 import com.ssilencce.ui.screen.MainActivity
 import com.ssilencce.ui.screen.error.ErrorActivity
 import com.ssilencce.ui.screen.settings.SettingsScreen
@@ -67,6 +75,10 @@ import com.ssilencce.util.Preferences
 import com.ssilencce.util.Preferences.getDayNightMode
 import com.ssilencce.util.SETUP_WIZARD_COMPLETED
 import com.ssilencce.util.USE_CUSTOM_FONT
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -74,18 +86,38 @@ import org.koin.core.context.startKoin
 class App :
     Application(),
     SingletonImageLoader.Factory {
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var extraTagsObserver: MediaStoreObserver? = null
+
     override fun onCreate() {
         super.onCreate()
+        PlaybackDiagnostics.onProcessStarted(this)
         startKoin {
             androidContext(this@App)
             modules(appModules)
         }
+        applicationScope.launch {
+            get<LegacyPlayingQueueMigration>().migrateIfNeeded()
+        }
+        applicationScope.launch {
+            SongVideoStore.warmUp(this@App)
+        }
+        applicationScope.launch {
+            runCatching { get<ExtraTagsIndex>().refresh() }
+        }
+        extraTagsObserver =
+            MediaStoreObserver(Handler(Looper.getMainLooper())) {
+                applicationScope.launch {
+                    runCatching { get<ExtraTagsIndex>().refresh() }
+                }
+            }.also { it.init(this) }
         ExtraFormatScanner.scheduleIfNeeded()
         LibraryRescan.scheduleOnStartIfNeeded(this)
 
         if (BuildConfig.DEBUG) enableStrictMode()
 
         AppVisibility.register(this)
+        AuroraFeedback.register(this)
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         if (!prefs.contains(AURORA_APPEARANCE)) {
@@ -209,10 +241,23 @@ class App :
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        PlaybackDiagnostics.record(
+            event = "APP_ON_TRIM_MEMORY",
+            cause = "system_memory_pressure",
+            detail = "level=$level",
+        )
         ReplayGainTagExtractor.clearCache()
 
         val imageLoader = SingletonImageLoader.get(this)
         imageLoader.memoryCache?.clear()
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        PlaybackDiagnostics.record(
+            event = "APP_ON_LOW_MEMORY",
+            cause = "system_memory_pressure",
+        )
     }
 
     private fun enableStrictMode() {

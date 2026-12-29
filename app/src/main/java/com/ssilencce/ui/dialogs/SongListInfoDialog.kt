@@ -18,44 +18,35 @@
 package com.ssilencce.ui.dialogs
 
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.DialogFragment
 import com.ssilencce.R
 import com.ssilencce.core.model.list.SongListInfoField
 import com.ssilencce.core.model.list.SongListInfoPolicy
 import com.ssilencce.core.sort.SongPlayStatisticsCache
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraChoiceRow
+import com.ssilencce.ui.component.compose.container.AuroraModalButtonRow
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSheetHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
 import com.ssilencce.util.Preferences
 
 /**
@@ -64,127 +55,75 @@ import com.ssilencce.util.Preferences
  * At most [SongListInfoField.MaxFields] fields can be checked; unchecked rows become disabled once
  * the limit is reached so the rule is visible before the user tries to exceed it.
  */
-class SongListInfoDialog : DialogFragment() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, 0)
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View {
+@OptIn(ExperimentalMaterial3Api::class)
+class SongListInfoDialog : AuroraSheetDialogFragment() {
+    @Composable
+    override fun SheetContent() {
         val selectedNames = arguments?.getStringArrayList(ARG_SELECTED).orEmpty()
-        return ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    Surface(shape = MaterialTheme.shapes.extraLarge) {
-                        val containerHeight =
-                            with(LocalDensity.current) {
-                                LocalWindowInfo.current.containerSize.height
-                                    .toDp()
-                            }
-                        val selected =
-                            rememberSaveable(
-                                saver =
-                                    listSaver<SnapshotStateList<SongListInfoField>, String>(
-                                        save = { fields -> fields.map { it.name } },
-                                        restore = { names ->
-                                            names
-                                                .mapNotNull { name ->
-                                                    SongListInfoField.entries.firstOrNull { it.name == name }
-                                                }.toMutableStateList()
-                                        },
-                                    ),
-                            ) {
-                                selectedNames
-                                    .mapNotNull { name ->
-                                        SongListInfoField.entries.firstOrNull { it.name == name }
-                                    }.toMutableStateList()
-                            }
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.song_list_info_fields_title),
-                                modifier = Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            Text(
-                                text = stringResource(R.string.song_list_info_fields_dialog_message),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .heightIn(max = containerHeight * 0.5f)
-                                        .verticalScroll(rememberScrollState()),
-                            ) {
-                                SongListInfoField.entries.forEach { field ->
-                                    val checked = field in selected
-                                    val enabled = checked || selected.size < SongListInfoField.MaxFields
-                                    Row(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .toggleable(
-                                                    value = checked,
-                                                    enabled = enabled,
-                                                    role = Role.Checkbox,
-                                                    onValueChange = { isSelected ->
-                                                        if (isSelected) {
-                                                            if (selected.size < SongListInfoField.MaxFields) {
-                                                                selected.add(field)
-                                                            }
-                                                        } else {
-                                                            selected.remove(field)
-                                                        }
-                                                    },
-                                                ).padding(vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Checkbox(
-                                            checked = checked,
-                                            onCheckedChange = null,
-                                            enabled = enabled,
-                                        )
-                                        Text(
-                                            text = stringResource(field.labelRes),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                        )
-                                    }
+        val selected =
+            rememberSaveable(
+                saver =
+                    listSaver<SnapshotStateList<SongListInfoField>, String>(
+                        save = { fields -> fields.map { it.name } },
+                        restore = { names ->
+                            names
+                                .mapNotNull { name ->
+                                    SongListInfoField.entries.firstOrNull { it.name == name }
+                                }.toMutableStateList()
+                        },
+                    ),
+            ) {
+                selectedNames
+                    .mapNotNull { name ->
+                        SongListInfoField.entries.firstOrNull { it.name == name }
+                    }.toMutableStateList()
+            }
+        AuroraSheetSurface {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
+            ) {
+                BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
+                AuroraSheetHeader(title = stringResource(R.string.song_list_info_fields_title), onBack = null)
+                Text(
+                    text = stringResource(R.string.song_list_info_fields_dialog_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+                LazyColumn(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 440.dp),
+                ) {
+                    items(SongListInfoField.entries) { field ->
+                        val checked = field in selected
+                        val enabled = checked || selected.size < SongListInfoField.MaxFields
+                        AuroraChoiceRow(
+                            label = stringResource(field.labelRes),
+                            selected = checked,
+                            multiSelect = true,
+                            enabled = enabled,
+                            onClick = {
+                                if (checked) {
+                                    selected.remove(field)
+                                } else if (selected.size < SongListInfoField.MaxFields) {
+                                    selected.add(field)
                                 }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                TextButton(onClick = { dismissAllowingStateLoss() }) {
-                                    Text(stringResource(R.string.action_cancel))
-                                }
-                                TextButton(onClick = { submit(selected) }) {
-                                    Text(stringResource(android.R.string.ok))
-                                }
-                            }
-                        }
+                            },
+                        )
                     }
                 }
+                AuroraModalButtonRow(
+                    dismissLabel = stringResource(R.string.action_cancel),
+                    confirmLabel = stringResource(android.R.string.ok),
+                    onDismiss = { dismissAllowingStateLoss() },
+                    onConfirm = { submit(selected) },
+                )
             }
-        }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent)
-            setLayout(
-                (resources.displayMetrics.widthPixels * 0.88f).toInt(),
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
         }
     }
 

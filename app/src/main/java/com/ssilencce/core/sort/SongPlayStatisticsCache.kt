@@ -81,6 +81,17 @@ object SongPlayStatisticsCache : KoinComponent {
 
     private fun queryStatistics(): Map<Long, SongPlayStatistics> = runBlocking { loadStatistics() }
 
+    /** Drops the cached snapshot so a destructive statistics change is visible immediately. */
+    fun invalidate() {
+        synchronized(lock) {
+            cached = emptyMap()
+            hasSnapshot = false
+            loadedAt = 0L
+            refreshJob?.cancel()
+            refreshJob = null
+        }
+    }
+
     private suspend fun loadStatistics(): Map<Long, SongPlayStatistics> =
         withContext(Dispatchers.IO) {
             get<PlayCountDao>()

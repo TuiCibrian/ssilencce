@@ -1,0 +1,24 @@
+DONE
+
+CODE_FIX
+
+Finding/conclusion: R9-F1-T1 is a real product regression, not invalid swipe coordinates and not
+the five-category selection cap. The three recorded swipes (250,980->250,620;
+250,920->250,640; 300,1000->300,500) were inside the list; 09/09b/09c are content-identical;
+the pre-migration AlertDialog picker scrolled the same list to Queues (evidence 255/256/257).
+In the platform sheet the RecyclerView had nested scrolling disabled, so the shared
+SheetSwipeToDismiss list-first nested-scroll bridge could not engage and the sheet gesture won.
+
+Follow-up: ExtraInfoPreferenceDialog has the same host path (AuroraSheetDialogFragment ->
+SheetSwipeToDismiss), the same PreferenceSheetScaffold(scrollable=false) and the same AndroidView
+RecyclerView with the same legacy flag, so the exact same root cause applies; the same minimal
+fix is included there.
+
+Fix (2 files, 6 insertions / 2 deletions):
+- app/src/main/java/com/ssilencce/ui/component/preferences/dialog/CategoriesPreferenceDialog.kt
+- app/src/main/java/com/ssilencce/ui/component/preferences/dialog/ExtraInfoPreferenceDialog.kt
+Both set isNestedScrollingEnabled = true with a short comment. No queue gestures, nested
+scrolling, sheet drag-down, translation identity, shared defaults, Room, preferences, versions or
+integration evidence changed.
+
+Compile: .orchestra/build-gate.ps1 exit=0, BUILD SUCCESSFUL in 13s.

@@ -13,7 +13,7 @@ Implementation target: `ssilencce-auroras.html` (black-and-white glass with a ho
 | Artists / artist detail | Existing artist/album-artist modes, covers, repository data and menus |
 | Folders | Existing filesystem/SAF browser and folder-scoped search; native permission and missing-storage states |
 | Playlists / playlist detail | Existing create/import/export/edit, selection, reorder and song actions |
-| Tags | No custom-tag browser; existing genres and release years remain reachable as real categories |
+| Tags | Compose Tags section (Aurora drawer Discover -> Tags) backed by the shared `ExtraTagsIndex`: custom tag names -> values/counts -> songs with play-all header and song menu; genres and release years remain reachable as real categories |
 | Search | Existing debounced, filtered search and Android voice input, not prototype search simulation |
 | Lyrics | Existing plain/LRC/TTML rendering, translation, karaoke, seeking, download sources and empty/loading states |
 | Lyrics editor | Existing text editing, preview, sources, clipboard, online search, save and undo; manual timing through the Edit/Sync mode switch |
@@ -26,7 +26,6 @@ Implementation target: `ssilencce-auroras.html` (black-and-white glass with a ho
 
 ## Explicitly unavailable
 
-- Custom-tag and composer browsing.
 - Lyrics QR sharing.
 
 Unavailable items do not mutate state or report simulated success. Library data, durations, names, cover art and EQ/output capabilities come from the app, not HTML fixtures.

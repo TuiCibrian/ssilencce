@@ -22,10 +22,12 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.LayoutRes
+import androidx.core.view.ViewCompat
 import androidx.core.view.isGone
 import androidx.fragment.app.FragmentActivity
 import com.ssilencce.R
 import com.ssilencce.coil.DEFAULT_ALBUM_IMAGE
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.model.shuffle.OpenShuffleMode
 import com.ssilencce.core.model.sort.SortKey
 import com.ssilencce.core.sort.AlbumSortMode
@@ -61,6 +63,36 @@ open class AlbumAdapter(
         notifyDataSetChanged()
     }
 
+    /** Pick mode (run-12 fw2): taps select instead of navigating, play/menu affordances hidden. */
+    var pickMode: Boolean = false
+
+    /** Notified with the selection size whenever the pick selection changes. */
+    var onPickSelectionChanged: ((Int) -> Unit)? = null
+
+    private val pickedAlbums = mutableListOf<Album>()
+
+    /** Currently picked albums (at most one: album picking is single-select). */
+    fun pickSelection(): List<Album> = pickedAlbums.toList()
+
+    fun isPickSelected(album: Album): Boolean = pickedAlbums.any { it.id == album.id }
+
+    private fun togglePickSelection(
+        album: Album,
+        position: Int,
+    ) {
+        val previous = pickedAlbums.firstOrNull()
+        val previousPosition = previous?.let { old -> dataSet.indexOfFirst { it.id == old.id } } ?: -1
+        if (isPickSelected(album)) {
+            pickedAlbums.removeAll { it.id == album.id }
+        } else {
+            pickedAlbums.clear()
+            pickedAlbums.add(album)
+        }
+        if (position >= 0) notifyItemChanged(position)
+        if (previousPosition >= 0 && previousPosition != position) notifyItemChanged(previousPosition)
+        onPickSelectionChanged?.invoke(pickedAlbums.size)
+    }
+
     protected open fun createViewHolder(
         view: View,
         viewType: Int,
@@ -80,8 +112,15 @@ open class AlbumAdapter(
     ) {
         val album: Album = dataSet[position]
         val isChecked = isChecked(album)
-        holder.isActivated = isChecked
-        holder.menu?.isGone = isChecked
+        holder.isActivated = if (pickMode) isPickSelected(album) else isChecked
+        holder.menu?.isGone = pickMode || isChecked
+        if (pickMode) {
+            holder.play?.isGone = true
+            ViewCompat.setStateDescription(
+                holder.itemView,
+                if (isPickSelected(album)) holder.itemView.context.getString(R.string.downloads_pick_selected) else null,
+            )
+        }
         holder.title?.text = getAlbumTitle(album)
         holder.text?.text = getAlbumText(holder, album)
         // Check if imageContainer exists, so we can have a smooth transition without
@@ -150,15 +189,23 @@ open class AlbumAdapter(
                 }
 
         override fun onClick(view: View) {
-            if (isInQuickSelectMode) {
-                toggleChecked(bindingAdapterPosition)
+            val position = bindingAdapterPosition
+            if (pickMode) {
+                dataSet.getOrNull(position)?.let { togglePickSelection(it, position) }
+            } else if (isInQuickSelectMode) {
+                toggleChecked(position)
             } else {
                 callback?.albumClick(album, sharedElements)
             }
         }
 
         override fun onLongClick(view: View): Boolean {
-            toggleChecked(bindingAdapterPosition)
+            val position = bindingAdapterPosition
+            if (pickMode) {
+                dataSet.getOrNull(position)?.let { togglePickSelection(it, position) }
+                return true
+            }
+            toggleChecked(position)
             return true
         }
 
@@ -177,7 +224,11 @@ open class AlbumAdapter(
                         album.songs.sorted()
                     }
                 getViewModel<PlayerViewModel>()
-                    ?.openQueue(albumSongs, shuffleMode = OpenShuffleMode.Off)
+                    ?.openQueue(
+                        albumSongs,
+                        shuffleMode = OpenShuffleMode.Off,
+                        source = QueueSource.album(album.id, album.displayName()),
+                    )
             }
         }
     }

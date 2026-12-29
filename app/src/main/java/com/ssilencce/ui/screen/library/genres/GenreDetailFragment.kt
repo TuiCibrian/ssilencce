@@ -24,6 +24,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import androidx.annotation.StringRes
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.isVisible
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
@@ -32,8 +33,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.ssilencce.R
 import com.ssilencce.core.model.GenreSubcategory
+import com.ssilencce.core.model.library.PlayAllScreenType
 import com.ssilencce.core.model.menu.MenuCustomizationGroup
-import com.ssilencce.core.model.shuffle.OpenShuffleMode
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.sort.AlbumSortMode
 import com.ssilencce.core.sort.ArtistSortMode
 import com.ssilencce.core.sort.SongSortMode
@@ -66,6 +68,8 @@ import com.ssilencce.ui.component.base.QuickSearchHost
 import com.ssilencce.ui.component.base.QuickSearchPolicy
 import com.ssilencce.ui.component.base.QuickSearchState
 import com.ssilencce.ui.component.base.matchesDetailQuery
+import com.ssilencce.ui.component.compose.library.LibraryPlayAllHeaderSpec
+import com.ssilencce.ui.component.compose.library.bindLibraryPlayAllHeader
 import com.ssilencce.ui.component.menu.MenuCustomizationFilter
 import com.ssilencce.ui.component.menu.onAlbumMenu
 import com.ssilencce.ui.component.menu.onAlbumsMenu
@@ -75,6 +79,8 @@ import com.ssilencce.ui.component.menu.onSongMenu
 import com.ssilencce.ui.component.menu.onSongsMenu
 import com.ssilencce.ui.dialogs.ComposeChoiceDialogFragment
 import com.ssilencce.ui.dialogs.showComposeChoice
+import com.ssilencce.ui.screen.library.playAllFromHeader
+import com.ssilencce.util.Preferences
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
 
@@ -103,6 +109,7 @@ class GenreDetailFragment :
     private var subcategory = GenreSubcategory.Songs
     private var quickSearchQuery: String = ""
     private var quickSearchHost: QuickSearchHost? = null
+    private val playAllHeaderState = mutableStateOf<LibraryPlayAllHeaderSpec?>(null)
 
     override fun onViewCreated(
         view: View,
@@ -121,7 +128,7 @@ class GenreDetailFragment :
         binding.collapsingAppBarLayout.title = genre.name
         binding.title.text = genre.name
 
-        setupButtons()
+        setupPlayAllHeader()
         setupRecyclerView()
 
         parentFragmentManager.setFragmentResultListener(SUBCATEGORY_RESULT_KEY, this) { _, result ->
@@ -150,14 +157,48 @@ class GenreDetailFragment :
         }
     }
 
-    private fun setupButtons() {
-        binding.playAction.setOnClickListener {
-            playerViewModel.openQueue(visibleSongs(), shuffleMode = OpenShuffleMode.Off)
-        }
-        binding.shuffleAction.setOnClickListener {
-            playerViewModel.openAndShuffleQueue(visibleSongs())
+    private fun setupPlayAllHeader() {
+        binding.actions.isVisible = false
+        binding.playAllHeader?.apply {
+            isVisible = true
+            bindLibraryPlayAllHeader(playAllHeaderState)
         }
     }
+
+    private fun updatePlayAllHeader() {
+        playAllHeaderState.value =
+            if (genre.id < 0 || genre.name.isBlank() || allSongs.isEmpty()) {
+                null
+            } else {
+                LibraryPlayAllHeaderSpec(
+                    songCount = allSongs.size,
+                    sourceName = genre.name,
+                    mode = Preferences.playAllMode(PlayAllScreenType.GenreDetail),
+                    onModeSelected = { mode ->
+                        Preferences.setPlayAllMode(PlayAllScreenType.GenreDetail, mode)
+                        updatePlayAllHeader()
+                    },
+                    onPlay = {
+                        playerViewModel.playAllFromHeader(
+                            songs = visibleSongs(),
+                            source = currentQueueSource(),
+                            mode = Preferences.playAllMode(PlayAllScreenType.GenreDetail),
+                        )
+                    },
+                )
+            }
+    }
+
+    private fun currentQueueSource(): QueueSource? =
+        genre
+            .takeUnless { it.id < 0 || it.name.isBlank() }
+            ?.let {
+                if (it.id > 0) {
+                    QueueSource.genre(it.id, it.name)
+                } else {
+                    QueueSource(QueueSource.Type.Genre, it.name, identifier = it.name)
+                }
+            }
 
     private fun setupRecyclerView() {
         songAdapter =
@@ -167,7 +208,7 @@ class GenreDetailFragment :
                 itemLayoutRes = R.layout.item_list,
                 sortMode = SongSortMode.GenreSongs,
                 callback = this,
-            )
+            ).also { it.queueSource = currentQueueSource() }
         binding.recyclerView.apply {
             itemAnimator = DefaultItemAnimator()
             layoutManager = LinearLayoutManager(requireContext())
@@ -203,6 +244,7 @@ class GenreDetailFragment :
             findNavController().navigateUp()
             return
         }
+        updatePlayAllHeader()
         applySubcategory()
     }
 
@@ -360,7 +402,7 @@ class GenreDetailFragment :
         songs: List<Song>,
         menuItem: MenuItem,
     ) {
-        songs.onSongsMenu(this, menuItem)
+        songs.onSongsMenu(this, menuItem, currentQueueSource())
     }
 
     override fun albumClick(
@@ -467,7 +509,7 @@ class GenreDetailFragment :
             return true
         }
         return when (subcategory) {
-            GenreSubcategory.Songs -> songAdapter.dataSet.onSongsMenu(this, item)
+            GenreSubcategory.Songs -> songAdapter.dataSet.onSongsMenu(this, item, currentQueueSource())
             GenreSubcategory.Albums -> albumAdapter?.dataSet?.onAlbumsMenu(this, item) ?: false
             GenreSubcategory.Artists -> artistAdapter?.dataSet?.onArtistsMenu(this, item) ?: false
             GenreSubcategory.AlbumArtists -> albumArtistAdapter?.dataSet?.onArtistsMenu(this, item) ?: false
@@ -477,7 +519,13 @@ class GenreDetailFragment :
 
     override fun onMediaContentChanged() {
         super.onMediaContentChanged()
-        detailViewModel.loadGenreContent()
+        detailViewModel.reloadAfterMediaChange()
+    }
+
+    override fun onArtistImageChanged() {
+        artistAdapter?.notifyDataSetChanged()
+        albumArtistAdapter?.notifyDataSetChanged()
+        composerAdapter?.notifyDataSetChanged()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

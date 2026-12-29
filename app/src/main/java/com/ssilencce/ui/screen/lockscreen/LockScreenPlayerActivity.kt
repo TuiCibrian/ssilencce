@@ -41,7 +41,10 @@ import com.ssilencce.data.local.repository.PlaylistRepository
 import com.ssilencce.ui.component.base.AbsBaseActivity
 import com.ssilencce.ui.screen.lyrics.LyricsViewModel
 import com.ssilencce.ui.screen.player.PlayerViewModel
+import com.ssilencce.ui.screen.player.RepeatOptionsDialog
+import com.ssilencce.ui.screen.player.ShuffleModeDialogFragment
 import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.util.AppVisibility
 import com.ssilencce.util.GhostMode
 import com.ssilencce.util.Preferences
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +81,9 @@ class LockScreenPlayerActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The keyguard overlay is part of the background playback experience, not the in-app UI:
+        // it must not hide the media notification or demote the playback service.
+        AppVisibility.excludeActivity(this)
         preview = intent.getBooleanExtra(EXTRA_PREVIEW, false)
         applyLockScreenWindowFlags()
         if (!LockScreenLaunchPolicy.shouldShow(this, preview)) {
@@ -109,6 +115,8 @@ class LockScreenPlayerActivity :
                     onOpenGhostSearch = {
                         if (LockScreenEntityLauncher.openGhostSearch(this)) finish()
                     },
+                    onRepeatOptions = { RepeatOptionsDialog.show(supportFragmentManager) },
+                    onShuffleOptions = { ShuffleModeDialogFragment.show(supportFragmentManager) },
                 )
             }
         }

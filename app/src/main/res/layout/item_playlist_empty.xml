@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.ssilencce.ui.component.views.AuroraEmptyStateView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/playlists_empty"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    app:emptyIcon="@drawable/ic_queue_24dp"
+    app:emptyTitle="@string/no_device_playlists" />

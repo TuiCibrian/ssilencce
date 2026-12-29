@@ -37,6 +37,7 @@ import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTIO
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
 import com.ssilencce.ui.component.views.MusicSlider
 import com.ssilencce.ui.screen.player.PlayerAnimator
+import com.ssilencce.ui.screen.player.ShuffleModeDialogFragment
 import java.util.LinkedList
 
 /**
@@ -48,6 +49,9 @@ class PeekPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_p
 
     override val repeatButton: MaterialButton?
         get() = _binding?.repeatButton
+
+    override val queueRepeatButton: MaterialButton?
+        get() = _binding?.queueRepeatButton
 
     override val shuffleButton: MaterialButton?
         get() = _binding?.shuffleButton
@@ -93,6 +97,13 @@ class PeekPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_p
                 scheme.onSurfaceColor,
                 scheme.onSurfaceVariantColor,
             )
+        val oldQueueRepeatColor = getPlaybackControlsColor(isQueueRepeatModeOn)
+        val newQueueRepeatColor =
+            getPlaybackControlsColor(
+                isQueueRepeatModeOn,
+                scheme.onSurfaceColor,
+                scheme.onSurfaceVariantColor,
+            )
         val newSliderColor =
             if (scheme.mode == PlayerColorSchemeMode.VibrantColor) {
                 scheme.onSurfaceColor
@@ -108,6 +119,7 @@ class PeekPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_p
             binding.previousButton.iconButtonTintTarget(oldControlColor, scheme.onSurfaceColor),
             binding.shuffleButton.iconButtonTintTarget(oldShuffleColor, newShuffleColor),
             binding.repeatButton.iconButtonTintTarget(oldRepeatColor, newRepeatColor),
+            binding.queueRepeatButton.iconButtonTintTarget(oldQueueRepeatColor, newQueueRepeatColor),
         )
     }
 
@@ -131,8 +143,8 @@ class PeekPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_p
     override fun onClick(view: View) {
         super.onClick(view)
         when (view) {
-            binding.repeatButton -> playerViewModel.cycleRepeatMode()
-            binding.shuffleButton -> playerViewModel.toggleShuffleMode()
+            binding.repeatButton -> showRepeatOptions()
+            binding.shuffleButton -> ShuffleModeDialogFragment.show(requireActivity().supportFragmentManager)
             binding.playPauseButton -> playerViewModel.togglePlayPause()
         }
     }
@@ -155,6 +167,7 @@ class PeekPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_p
             addScaleAnimation(animators, binding.nextButton, interpolator, 200)
             addScaleAnimation(animators, binding.shuffleButton, interpolator, 300)
             addScaleAnimation(animators, binding.repeatButton, interpolator, 300)
+            addScaleAnimation(animators, binding.queueRepeatButton, interpolator, 300)
             addScaleAnimation(animators, binding.songCurrentProgress, interpolator, 400)
             addScaleAnimation(animators, binding.songTotalTime, interpolator, 400)
         }
@@ -165,6 +178,7 @@ class PeekPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_p
             prepareForScaleAnimation(binding.nextButton)
             prepareForScaleAnimation(binding.shuffleButton)
             prepareForScaleAnimation(binding.repeatButton)
+            prepareForScaleAnimation(binding.queueRepeatButton)
             prepareForScaleAnimation(binding.songCurrentProgress)
             prepareForScaleAnimation(binding.songTotalTime)
         }

@@ -18,9 +18,9 @@
 package com.ssilencce.util.m3u
 
 import android.content.Context
-import android.widget.Toast
 import com.ssilencce.R
 import com.ssilencce.data.local.repository.PlaylistRepository
+import com.ssilencce.extensions.showToast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,12 +56,7 @@ object PlaylistExportExecutor {
                 val repository = GlobalContext.get().get<PlaylistRepository>()
                 val playlists = withContext(IO) { playlistIds.map { repository.playlistWithSongs(it) } }
                 if (playlists.isEmpty()) {
-                    Toast
-                        .makeText(
-                            appContext,
-                            R.string.failed_to_save_playlist,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                    appContext.showToast(R.string.failed_to_save_playlist)
                 } else if (playlists.size == 1) {
                     M3UWriter.export(appContext, playlists.first(), format)
                 } else {
@@ -70,12 +65,7 @@ object PlaylistExportExecutor {
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                Toast
-                    .makeText(
-                        appContext,
-                        R.string.failed_to_save_playlist,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                appContext.showToast(R.string.failed_to_save_playlist)
             } finally {
                 activeTokens.remove(token)
             }

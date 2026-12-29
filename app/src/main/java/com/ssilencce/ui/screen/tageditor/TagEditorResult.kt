@@ -17,6 +17,8 @@
 
 package com.ssilencce.ui.screen.tageditor
 
+import com.ssilencce.core.model.tag.CustomTagValue
+
 data class TagEditorResult(
     val title: String? = null,
     val album: String? = null,
@@ -35,6 +37,7 @@ data class TagEditorResult(
     val lyricist: String? = null,
     val arranger: String? = null,
     val comment: String? = null,
+    val customTags: List<CustomTagValue> = emptyList(),
 )
 
 class SaveTagsResult(

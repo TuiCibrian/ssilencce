@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,7 @@ import com.ssilencce.R
 import com.ssilencce.extensions.hasR
 import com.ssilencce.extensions.hasT
 import com.ssilencce.ui.component.base.AbsBaseActivity
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
 import com.ssilencce.ui.theme.SsilencceTheme
 import com.ssilencce.util.Preferences
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -177,7 +177,7 @@ private fun ReplayGainScanScreen(
             }
             when (state) {
                 ReplayGainScanUiState.Loading -> {
-                    CircularProgressIndicator()
+                    AuroraLoadingIndicator()
                     Text(stringResource(R.string.replay_gain_scan_loading))
                 }
 

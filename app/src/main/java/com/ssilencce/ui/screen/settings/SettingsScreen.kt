@@ -37,6 +37,7 @@ enum class SettingsScreen(
     Playback(R.xml.preferences_screen_playback, R.id.action_to_playbackPreferences, R.string.playback_title),
     Library(R.xml.preferences_screen_library, R.id.action_to_libraryPreferences, R.string.library_title),
     Network(R.xml.preferences_screen_network, R.id.action_to_networkPreferences, R.string.network_title),
+    Downloads(R.xml.preferences_screen_downloads, R.id.action_to_downloadsPreferences, R.string.downloads_label),
     Advanced(R.xml.preferences_screen_advanced, R.id.action_to_advancedPreferences, R.string.advanced_title),
     Battery(R.xml.preferences_screen_battery, R.id.action_to_batteryPreferences, R.string.battery_guide_title),
 }

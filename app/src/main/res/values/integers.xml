@@ -6,6 +6,7 @@
 	<integer name="lyrics_spacing_min">1</integer>
 	<integer name="lyrics_font_size_max">32</integer>
 	<integer name="lyrics_font_size_min">16</integer>
+	<integer name="lyrics_tap_reaction_max">500</integer>
 
 	<integer name="bottomNavViewItemIconGravity">0</integer>
 	<integer name="overScrollMode">2</integer>

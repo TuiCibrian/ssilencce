@@ -39,6 +39,7 @@ object LrcTools {
     private val LINE_TIMESTAMP = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
     private val WORD_TIMESTAMP = Regex("""<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>""")
     private val METADATA_ATTRIBUTE = Regex("""^\s*\[[a-zA-Z#]+:[^]]*]\s*$""")
+    private val OFFSET_ATTRIBUTE = Regex("""^\s*\[offset:\s*([+-]?\d+)]\s*$""", RegexOption.IGNORE_CASE)
 
     fun formatTimestamp(positionMs: Long): String {
         val clamped = positionMs.coerceAtLeast(0)
@@ -92,12 +93,33 @@ object LrcTools {
     }
 
     /**
+     * Reads the standard LRC `[offset:]` attribute. The value is what the lyrics views add to the
+     * playback position, so it can be re-saved unchanged after editing.
+     */
+    fun parseOffset(content: String): Long =
+        content.lineSequence().firstNotNullOfOrNull { rawLine ->
+            OFFSET_ATTRIBUTE
+                .find(rawLine)
+                ?.groupValues
+                ?.get(1)
+                ?.toLongOrNull()
+        } ?: 0L
+
+    /**
      * Serializes stamped lines as a standard LRC document. Out-of-order stamps are written in
      * timestamp order so third-party players can consume the result.
      */
-    fun buildLrc(lines: List<StampedLyricLine>): String {
+    fun buildLrc(
+        lines: List<StampedLyricLine>,
+        offsetMs: Long = 0L,
+    ): String {
         val stamped = lines.filter { it.timestamp != null }.sortedBy { it.timestamp }
         return buildString {
+            if (offsetMs != 0L) {
+                append("[offset:")
+                append(offsetMs)
+                append("]\n")
+            }
             stamped.forEach { line ->
                 append(formatTimestamp(line.timestamp ?: 0L))
                 append(line.text)

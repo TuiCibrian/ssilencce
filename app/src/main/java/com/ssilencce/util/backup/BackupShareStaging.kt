@@ -25,6 +25,8 @@ import androidx.documentfile.provider.DocumentFile
 import com.ssilencce.extensions.fileProviderAuthority
 import com.ssilencce.extensions.files.getFormattedFileName
 import com.ssilencce.util.BackupHelper
+import com.ssilencce.util.InsufficientFreeSpaceException
+import com.ssilencce.util.StorageSpaceGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -57,10 +59,20 @@ object BackupShareStaging {
         val displayName: String,
     )
 
+    sealed interface StageResult {
+        data class Staged(
+            val backup: StagedBackup,
+        ) : StageResult
+
+        data object TooLarge : StageResult
+
+        data object Failed : StageResult
+    }
+
     suspend fun stageFromSaf(
         context: Context,
         source: Uri,
-    ): StagedBackup? =
+    ): StageResult =
         withContext(Dispatchers.IO) {
             stagingMutex.withLock {
                 stageLocked(context, source)
@@ -91,8 +103,8 @@ object BackupShareStaging {
     private suspend fun stageLocked(
         context: Context,
         source: Uri,
-    ): StagedBackup? {
-        val directory = prepareDirectory(context) ?: return null
+    ): StageResult {
+        val directory = prepareDirectory(context) ?: return StageResult.Failed
         val document = runCatching { DocumentFile.fromSingleUri(context, source) }.getOrNull()
         val displayName =
             document
@@ -103,13 +115,15 @@ object BackupShareStaging {
 
         val estimatedSize = document?.length() ?: 0L
         if (estimatedSize > 0L) {
-            if (!BackupSharePolicy.isSizeValid(estimatedSize)) {
+            if (estimatedSize > BackupSharePolicy.MAX_SHARE_BYTES) {
                 Log.w(TAG, "Backup is too large to stage for sharing")
-                return null
+                return StageResult.TooLarge
             }
-            if (directory.usableSpace in 1L until estimatedSize) {
+            try {
+                StorageSpaceGuard.requireFreeSpace(directory, estimatedSize)
+            } catch (_: InsufficientFreeSpaceException) {
                 Log.w(TAG, "Not enough cache space to stage the backup for sharing")
-                return null
+                return StageResult.Failed
             }
         }
 
@@ -118,31 +132,40 @@ object BackupShareStaging {
                 File.createTempFile(BackupSharePolicy.TEMP_PREFIX, BackupSharePolicy.TEMP_SUFFIX, directory)
             } catch (error: IOException) {
                 Log.e(TAG, "Could not create a backup share temp file", error)
-                return null
+                return StageResult.Failed
             }
         try {
             val input =
                 context.contentResolver.openInputStream(source)
                     ?: throw IOException("Backup source could not be opened")
-            input.use { sourceStream ->
-                temporary.outputStream().use { targetStream ->
-                    sourceStream.copyToWithCancellation(targetStream)
+            val earlyResult =
+                input.use { sourceStream ->
+                    temporary.outputStream().use { targetStream ->
+                        copyBounded(sourceStream, targetStream, directory)
+                    }
                 }
+            if (earlyResult != null) return earlyResult
+            if (temporary.length() > BackupSharePolicy.MAX_SHARE_BYTES) {
+                Log.w(TAG, "Backup is too large to stage for sharing")
+                return StageResult.TooLarge
             }
-            if (!BackupSharePolicy.isSizeValid(temporary.length())) {
-                Log.w(TAG, "Staged backup is empty or too large")
-                return null
+            if (temporary.length() <= 0L) {
+                Log.w(TAG, "Staged backup is empty")
+                return StageResult.Failed
             }
             val target = File(directory, safeName)
             val uri = FileProvider.getUriForFile(context, context.fileProviderAuthority, target)
             moveIntoPlace(temporary, target)
             deleteStale(directory, target)
-            return StagedBackup(uri, target, displayName)
+            return StageResult.Staged(StagedBackup(uri, target, displayName))
         } catch (cancellation: CancellationException) {
             throw cancellation
+        } catch (space: InsufficientFreeSpaceException) {
+            Log.w(TAG, "Not enough cache space to stage the backup for sharing")
+            return StageResult.Failed
         } catch (throwable: Throwable) {
             Log.e(TAG, "Could not stage the backup for sharing", throwable)
-            return null
+            return StageResult.Failed
         } finally {
             if (temporary.exists()) temporary.delete()
         }
@@ -206,13 +229,35 @@ object BackupShareStaging {
         }
     }
 
-    private suspend fun InputStream.copyToWithCancellation(output: OutputStream) {
+    private suspend fun copyBounded(
+        input: InputStream,
+        output: OutputStream,
+        cacheDirectory: File,
+    ): StageResult? {
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0L
+        var sinceSpaceCheck = 0L
         while (true) {
             currentCoroutineContext().ensureActive()
-            val read = read(buffer)
+            val read = input.read(buffer)
             if (read == -1) break
+            total += read
+            if (total > BackupSharePolicy.MAX_SHARE_BYTES) {
+                Log.w(TAG, "Backup is too large to stage for sharing")
+                return StageResult.TooLarge
+            }
             output.write(buffer, 0, read)
+            sinceSpaceCheck += read
+            if (sinceSpaceCheck >= StorageSpaceGuard.CHECK_INTERVAL_BYTES) {
+                sinceSpaceCheck = 0L
+                try {
+                    StorageSpaceGuard.requireFreeSpace(cacheDirectory)
+                } catch (_: InsufficientFreeSpaceException) {
+                    Log.w(TAG, "Not enough cache space to stage the backup for sharing")
+                    return StageResult.Failed
+                }
+            }
         }
+        return null
     }
 }

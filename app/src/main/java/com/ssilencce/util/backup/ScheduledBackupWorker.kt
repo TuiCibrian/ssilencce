@@ -74,7 +74,13 @@ class ScheduledBackupWorker(
 
         return try {
             when (val result = BackupHelper.createBackupFile(applicationContext, document.uri)) {
-                BackupCreationResult.Success -> {
+                is BackupCreationResult.Success -> {
+                    if (result.skippedMediaFiles.isNotEmpty()) {
+                        Log.w(
+                            TAG,
+                            "Scheduled backup skipped oversized media: ${result.skippedMediaFiles.joinToString()}",
+                        )
+                    }
                     store.recordSuccess(windowKey)
                     Result.success()
                 }

@@ -50,6 +50,7 @@ customactivityoncrash = "2.4.0"
 keyboardvisibilityevent = "3.0.0-RC3"
 taglib = "1.0.6"
 jaudiotagger = "2.3.15"
+newPipeExtractor = "v0.27.1"
 versioncompare = "1.5.0"
 commons-text = "1.15.0"
 juniversalchardet = "2.5.0"
@@ -87,6 +88,8 @@ media3-decoder = { module = "androidx.media3:media3-decoder", version.ref = "med
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 media3-cast = { module = "androidx.media3:media3-cast", version.ref = "media3" }
 media3-ui-compose = { module = "androidx.media3:media3-ui-compose", version.ref = "media3" }
+media3-transformer = { module = "androidx.media3:media3-transformer", version.ref = "media3" }
+media3-effect = { module = "androidx.media3:media3-effect", version.ref = "media3" }
 
 room = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
@@ -144,6 +147,7 @@ keyboardvisibilityevent = { module = "net.yslibrary.keyboardvisibilityevent:keyb
 
 taglib = { module = "io.github.kyant0:taglib", version.ref = "taglib" }
 jaudiotagger = { module = "com.github.Adonai:jaudiotagger", version.ref = "jaudiotagger" }
+newpipe-extractor = { module = "com.github.teamnewpipe:newpipeextractor", version.ref = "newPipeExtractor" }
 
 versioncompare = { module = "io.github.g00fy2:versioncompare", version.ref = "versioncompare" }
 commons-text = { module = "org.apache.commons:commons-text", version.ref = "commons-text" }

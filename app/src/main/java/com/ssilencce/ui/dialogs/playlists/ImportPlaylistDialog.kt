@@ -17,36 +17,55 @@
 
 package com.ssilencce.ui.dialogs.playlists
 
-import android.app.Dialog
-import android.content.Context
 import android.content.DialogInterface
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.TextView
-import androidx.core.view.isVisible
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.DialogFragment
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
-import com.ssilencce.databinding.DialogProgressRecyclerViewBinding
-import com.ssilencce.extensions.create
+import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.media.getSpannedTitles
-import com.ssilencce.extensions.requestContext
 import com.ssilencce.extensions.showToast
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
+import com.ssilencce.ui.component.compose.container.AuroraActionRow
+import com.ssilencce.ui.component.compose.container.AuroraChoiceOption
+import com.ssilencce.ui.component.compose.container.AuroraModalButtonRow
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSheetHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
+import com.ssilencce.ui.component.compose.container.ChoiceModal
 import com.ssilencce.ui.screen.library.ImportablePlaylistResult
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 /**
- * @author Christians M. A. (mardous)
+ * Device-playlist import. The playlist list and the song multi-select use the shared sheet and
+ * modal; the conflict resolver remains a separate shared modal owned by the import flow.
  */
-class ImportPlaylistDialog : DialogFragment() {
-    private var binding: DialogProgressRecyclerViewBinding? = null
+@OptIn(ExperimentalMaterial3Api::class)
+class ImportPlaylistDialog : AuroraSheetDialogFragment() {
     private val viewModel: LibraryViewModel by activityViewModel()
+
+    private var playlists by mutableStateOf<List<ImportablePlaylistResult>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,56 +86,93 @@ class ImportPlaylistDialog : DialogFragment() {
                 viewModel.consumePlaylistImportResult()
             }
         }
+        viewModel.getDevicePlaylists().observe(this) { result ->
+            if (result.isEmpty()) {
+                showToast(R.string.there_are_no_importable_playlists)
+                dismissAllowingStateLoss()
+            } else {
+                playlists = result
+            }
+        }
     }
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
-        MaterialAlertDialogBuilder(requireContext())
-            .also {
-                binding =
-                    DialogProgressRecyclerViewBinding.inflate(layoutInflater.cloneInContext(it.context)).apply {
-                        recyclerView.apply {
-                            layoutManager = LinearLayoutManager(requireContext())
-                            setHasFixedSize(true)
-                        }
-                    }
-            }.setTitle(R.string.action_import_playlist)
-            .setView(binding!!.root)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create {
-                viewModel.getDevicePlaylists().observe(this) { result ->
-                    if (result.isEmpty()) {
-                        showToast(R.string.there_are_no_importable_playlists)
-                        dismiss()
-                    } else {
-                        requestContext {
-                            binding?.progressIndicator?.hide()
-                            binding?.recyclerView?.adapter = Adapter(it, result)
-                        }
-                    }
-                }
-            }
+    @Composable
+    override fun SheetContent() {
+        val items = playlists
+        var selectionTarget by remember { mutableStateOf<ImportablePlaylistResult?>(null) }
 
-    private fun playlistSelected(selected: ImportablePlaylistResult) {
-        val items = selected.songs.getSpannedTitles(requireContext())
-        val checked = MutableList(items.size) { index -> index }
-        val checkedItems = BooleanArray(checked.size) { true }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.select_songs_title)
-            .setMultiChoiceItems(items.toTypedArray(), checkedItems) { _: DialogInterface, i: Int, b: Boolean ->
-                if (b) checked.add(i) else checked.remove(i)
-            }.setPositiveButton(R.string.import_action) { _: DialogInterface, _: Int ->
-                val importSongs = selected.songs.filterIndexed { index, _ -> checked.contains(index) }
-                if (importSongs.isEmpty()) {
-                    showToast(getString(R.string.playlist_x_not_imported, selected.playlistName))
-                } else {
-                    viewModel.startPlaylistImport(
-                        requireContext().applicationContext,
-                        selected,
-                        importSongs,
-                    )
+        AuroraSheetSurface {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
+            ) {
+                BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
+                AuroraSheetHeader(title = stringResource(R.string.action_import_playlist), onBack = null)
+                when {
+                    items == null -> {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AuroraLoadingIndicator()
+                        }
+                    }
+
+                    items.isEmpty() -> {
+                        Text(
+                            text = stringResource(R.string.there_are_no_importable_playlists),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(20.dp),
+                        )
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 480.dp),
+                        ) {
+                            items(items, key = { it.playlistName }) { playlist ->
+                                AuroraActionRow(
+                                    label = playlist.playlistName,
+                                    iconRes = R.drawable.ic_queue_music_24dp,
+                                    onClick = { selectionTarget = playlist },
+                                )
+                            }
+                        }
+                    }
                 }
-            }.setNegativeButton(android.R.string.cancel, null)
-            .show()
+                AuroraModalButtonRow(
+                    dismissLabel = stringResource(R.string.close_action),
+                    confirmLabel = null,
+                    onDismiss = { dismissAllowingStateLoss() },
+                    onConfirm = null,
+                )
+            }
+        }
+
+        selectionTarget?.let { target ->
+            PlaylistSongsModal(
+                target = target,
+                onDismiss = { selectionTarget = null },
+                onImport = { selectedSongs ->
+                    if (selectedSongs.isEmpty()) {
+                        showToast(getString(R.string.playlist_x_not_imported, target.playlistName))
+                    } else {
+                        viewModel.startPlaylistImport(
+                            requireContext().applicationContext,
+                            target,
+                            selectedSongs,
+                        )
+                    }
+                    selectionTarget = null
+                },
+            )
+        }
     }
 
     override fun onCancel(dialog: DialogInterface) {
@@ -124,46 +180,47 @@ class ImportPlaylistDialog : DialogFragment() {
         super.onCancel(dialog)
     }
 
-    private inner class Adapter(
-        private val context: Context,
-        private val playlists: List<ImportablePlaylistResult>,
-    ) : RecyclerView.Adapter<Adapter.ViewHolder>() {
-        inner class ViewHolder(
-            itemView: View,
-        ) : RecyclerView.ViewHolder(itemView),
-            View.OnClickListener {
-            val icon: ImageView = itemView.findViewById(R.id.icon_view)
-            val title: TextView = itemView.findViewById(R.id.title)
-            val text: TextView = itemView.findViewById(R.id.text)
-
-            init {
-                text.isVisible = false
-                icon.setImageResource(R.drawable.ic_queue_music_24dp)
-
-                itemView.setOnClickListener(this)
-            }
-
-            override fun onClick(view: View?) {
-                playlistSelected(playlists[bindingAdapterPosition])
-            }
-        }
-
-        override fun onCreateViewHolder(
-            parent: ViewGroup,
-            viewType: Int,
-        ): ViewHolder = ViewHolder(LayoutInflater.from(context).inflate(R.layout.item_dialog_list, parent, false))
-
-        override fun onBindViewHolder(
-            holder: ViewHolder,
-            position: Int,
-        ) {
-            holder.title.text = playlists[position].playlistName
-        }
-
-        override fun getItemCount(): Int = playlists.size
-    }
-
     companion object {
         private const val CONFLICT_TAG = "PLAYLIST_IMPORT_CONFLICT"
     }
+}
+
+@Composable
+private fun PlaylistSongsModal(
+    target: ImportablePlaylistResult,
+    onDismiss: () -> Unit,
+    onImport: (List<Song>) -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val labels = remember(target) { target.songs.getSpannedTitles(context).map { it.toString() } }
+    var selected by remember(target) {
+        mutableStateOf(
+            target.songs.indices
+                .map { it.toString() }
+                .toSet(),
+        )
+    }
+    ChoiceModal(
+        title = stringResource(R.string.select_songs_title),
+        options =
+            labels.mapIndexed { index, label ->
+                AuroraChoiceOption(key = index.toString(), label = label)
+            },
+        selectedKeys = selected,
+        multiSelect = true,
+        onSelect = { option ->
+            selected =
+                if (option.key in selected) {
+                    selected - option.key
+                } else {
+                    selected + option.key
+                }
+        },
+        dismissLabel = stringResource(R.string.action_cancel),
+        confirmLabel = stringResource(R.string.import_action),
+        onConfirm = {
+            onImport(target.songs.filterIndexed { index, _ -> index.toString() in selected })
+        },
+        onDismissRequest = onDismiss,
+    )
 }

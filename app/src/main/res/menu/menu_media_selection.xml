@@ -4,13 +4,13 @@
 
     <item
         android:id="@+id/action_shuffle_play"
-        android:icon="@drawable/ic_shuffle_24dp"
+        android:icon="@drawable/ic_shuffle_on_24dp"
         android:title="@string/action_shuffle_play"
         app:showAsAction="ifRoom" />
 
     <item
         android:id="@+id/action_shuffle_and_then"
-        android:icon="@drawable/ic_shuffle_24dp"
+        android:icon="@drawable/ic_shuffle_on_24dp"
         android:title="@string/action_shuffle_and_then"
         app:showAsAction="never">
         <menu>
@@ -37,7 +37,7 @@
 
     <item
         android:id="@+id/action_add_to_playing_queue"
-        android:icon="@drawable/ic_queue_music_24dp"
+        android:icon="@drawable/ic_queue_24dp"
         android:title="@string/action_add_to_playing_queue"
         app:showAsAction="ifRoom" />
 
@@ -51,6 +51,18 @@
         android:id="@+id/action_tag_editor"
         android:icon="@drawable/ic_edit_24dp"
         android:title="@string/action_tag_editor"
+        app:showAsAction="never"/>
+
+    <item
+        android:id="@+id/action_set_artist_image"
+        android:title="@string/set_artist_image"
+        android:visible="false"
+        app:showAsAction="never"/>
+
+    <item
+        android:id="@+id/action_reset_artist_image"
+        android:title="@string/reset_artist_image"
+        android:visible="false"
         app:showAsAction="never"/>
 
     <item

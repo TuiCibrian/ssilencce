@@ -44,6 +44,8 @@ class GradientPlayerFragment :
     private val binding get() = _binding!!
 
     private lateinit var controlsFragment: GradientPlayerControlsFragment
+    private var lyricsVisible = false
+    private var videoBackdropActive = false
 
     override val colorSchemeMode: PlayerColorSchemeMode
         get() = Preferences.getNowPlayingColorSchemeMode(NowPlayingScreen.Gradient)
@@ -57,6 +59,7 @@ class GradientPlayerFragment :
     ) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentGradientPlayerBinding.bind(view)
+        applyMaskVisibility()
         ViewCompat.setOnApplyWindowInsetsListener(binding.bottomActionContainer) { v: View, insets: WindowInsetsCompat ->
             val navigationBar = insets.getInsets(Type.systemBars())
             v.updatePadding(bottom = navigationBar.bottom)
@@ -126,6 +129,7 @@ class GradientPlayerFragment :
         animatorSet: AnimatorSet,
         lyricsVisible: Boolean,
     ) {
+        this.lyricsVisible = lyricsVisible
         _binding?.showLyricsButton?.let {
             if (lyricsVisible) {
                 it.setIconResource(R.drawable.ic_lyrics_24dp)
@@ -135,10 +139,17 @@ class GradientPlayerFragment :
                 it.contentDescription = getString(R.string.action_show_lyrics)
             }
         }
-        if (lyricsVisible) {
-            animatorSet.play(ObjectAnimator.ofFloat(binding.mask, View.ALPHA, 0f))
-        } else {
-            animatorSet.play(ObjectAnimator.ofFloat(binding.mask, View.ALPHA, 1f))
-        }
+        val maskAlpha = if (lyricsVisible || videoBackdropActive) 0f else 1f
+        animatorSet.play(ObjectAnimator.ofFloat(binding.mask, View.ALPHA, maskAlpha))
+    }
+
+    override fun onVideoBackdropChanged(active: Boolean) {
+        super.onVideoBackdropChanged(active)
+        videoBackdropActive = active
+        applyMaskVisibility()
+    }
+
+    private fun applyMaskVisibility() {
+        _binding?.mask?.alpha = if (videoBackdropActive || lyricsVisible) 0f else 1f
     }
 }

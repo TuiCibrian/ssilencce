@@ -21,6 +21,7 @@ import com.ssilencce.core.model.ArtistNamePolicy
 import com.ssilencce.core.model.ComposerNamePolicy
 import com.ssilencce.core.model.TagSplitPolicy
 import com.ssilencce.core.model.TagSplitSettings
+import com.ssilencce.core.model.download.LyricsStatus
 import com.ssilencce.data.model.Artist
 import com.ssilencce.data.model.Song
 
@@ -61,5 +62,8 @@ object TagSplitResolver {
     fun genreNames(
         song: Song,
         settings: TagSplitSettings,
-    ): List<String> = TagSplitPolicy.split(song.genreName, settings)
+    ): List<String> =
+        // Legacy lyrics-status markers ("Letra a corregir" / "No sincronizado")
+        // lived in TCON; they are statuses, never genres (run-12 fw2).
+        TagSplitPolicy.split(song.genreName, settings).filterNot { LyricsStatus.isLyricsStatusMarker(it) }
 }

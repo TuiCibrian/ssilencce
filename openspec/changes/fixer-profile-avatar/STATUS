@@ -1,0 +1,11 @@
+﻿PARTIAL (original worker record, preserved): implementation (branch logging + distinct photo/identity failure messages) is compile-green in Debug and signed Release x86_64; original POCO valid-photo failure not reproduced and its phone-specific cause is unconfirmed; only the silent/generic error-handling defect is proven. Runtime handoff and pending cases (setup wizard, document-provider fallback, Debug large/corrupt, post-relaunch visual) are in .orchestra/AVATAR_HANDOFF.md.
+
+Post-integration correction (docs-sync-fixers): the integrated source also fixes the original
+always-null bounds Elvis. `BitmapFactory.decodeStream` with `inJustDecodeBounds = true` returns null
+by contract, so the old `use { ... } ?: return null` rejected valid images before the bounds were
+read; the integrated path opens the source stream explicitly, ignores the expected bounds-only
+null, validates the stream/bounds and reopens the URI for the sampled decode. This is a functional
+fix, not only diagnostics, and it supersedes the "phone-specific cause is unconfirmed" sentence
+above as the static explanation. The PARTIAL history and pending cases are preserved. Physical
+POCO execution was not observed; fresh P1A/B baseline-FAIL vs integrated-PASS and the remaining
+Debug/setup-wizard/fallback/visual cases are pending QA.

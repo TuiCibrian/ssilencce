@@ -2,7 +2,10 @@ package com.ssilencce.extensions.media
 
 import android.content.Context
 import com.ssilencce.R
+import com.ssilencce.core.model.TagSplitField
+import com.ssilencce.core.model.TagSplitPolicy
 import com.ssilencce.data.model.Artist
+import com.ssilencce.util.Preferences
 import com.ssilencce.util.TagWebsiteFilter
 import org.koin.core.context.GlobalContext
 import java.util.regex.Pattern
@@ -30,7 +33,15 @@ fun String.displayArtistName(applyWebsiteFilter: Boolean = true): String {
             isVariousArtists() -> context.getString(R.string.various_artists)
             else -> this
         }
-    return if (applyWebsiteFilter) TagWebsiteFilter.forEverywhere(resolved) ?: resolved else resolved
+    // Display-only: multi-value tags are shown joined with ", " on single-line surfaces.
+    val settings = Preferences.tagSplitSettings
+    val display =
+        if (settings.isEnabled(TagSplitField.Artist) || settings.isEnabled(TagSplitField.AlbumArtist)) {
+            TagSplitPolicy.joinedForDisplay(resolved, settings).takeIf { it.isNotEmpty() } ?: resolved
+        } else {
+            resolved
+        }
+    return if (applyWebsiteFilter) TagWebsiteFilter.forEverywhere(display) ?: display else display
 }
 
 internal fun String?.isVariousArtists(): Boolean {

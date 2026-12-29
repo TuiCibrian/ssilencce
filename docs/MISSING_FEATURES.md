@@ -59,8 +59,10 @@ No remaining feature gaps.
 
 ## 11. Notifications
 
-- The Classic style is rendered by the app as a plain custom-view notification (no `MediaStyle`)
-  and is therefore honored on Android 13 and later, including HyperOS/POCO. The opt-in Small /
+- System is now the default: Media3 `MediaStyle` backed by the media session token, rendered by
+  Android 13+ as the native media card. The Classic style remains selectable and is rendered by
+  the app as a plain custom-view notification (no `MediaStyle`), so it is honored on Android 13
+  and later, including HyperOS/POCO. The opt-in Small /
   Big simple / Big with upcoming songs styles still depend on the platform honoring custom media
   RemoteViews, so Android 13+ may show the system media controls for those styles. The Classic
   activity-open Close path is fixed in source (foreground/started state stopped, notification
@@ -108,6 +110,7 @@ No remaining feature gaps.
 - **Widgets** - both have 3 widgets; ssilencce now has per-widget System/AlbumArt/Wallpaper themes, transparency with heuristic alpha floors, empty-state layouts and configure/reconfigure. AA-10 V4 source is live-integrated and independently reviewed; it remains unbuilt and runtime-pending. Measured bounds, TalkBack, contrast, wallpaper fallback, per-instance/delete-re-add, empty-state, API 26/27, exact-fit rounding and transparency runtime gates remain open. No AA-10 PASS.
 - **Last.fm/ListenBrainz scrobbling** — ssilencce-only (not listed as gap).
 - **Updater** — present in both (Musicolet via changelog checker, ssilencce via GitHub releases); no gap.
+- **In-app downloads** — ssilencce-only (not listed as gap): github/fdroid downloads into the library folder (Deezer/song.link metadata, YouTube Music audio, local LAME MP3 encoding; ADR-085). Musicolet offers no equivalent, so no Part 1/Part 2 gap closes; the playstore build intentionally has no downloads entry point.
 
 ## Appendix B — Not applicable to ssilencce
 
@@ -204,8 +207,13 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
   queue visible & reorderable, "shuffle and then…", "shuffle and play", repeat
   load-next-and-pause.
 - ssilencce: matches on/off/randomize, per-queue and below-current shuffle behaviors, a visible
-  and reorderable shuffled queue, multi-select shuffle actions and repeat load-next-and-pause;
-  the remaining difference is the broader smart-shuffle strategy set ssilencce already has.
+  and reorderable shuffled queue, multi-select shuffle actions and repeat load-next-and-pause; the
+  two-axis repeat model now also matches the Musicolet song-end and queue-end choices (stop after
+  this song, repeat song/queue, jump to the next saved queue with a first-queue wrap and
+  resume-from-last-position, and optional reshuffle on queue repeat). The repeat controls now use the R2 one-button (Basic) / two-button (Advanced) model and a
+  tabbed Basic/Advanced modal, and the shuffle button opens a floating Off/Shuffle/Randomize
+  modal with a More shuffle modes entry. The remaining difference is
+  the broader smart-shuffle strategy set ssilencce already has.
 
 ## 10. Sorting
 
@@ -237,11 +245,20 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
 - Musicolet: multiple queues with counter (position + total), scroll-to-current,
   swipe-right-to-remove, drag-reorder incl. multiple selected songs, album-art show/hide,
   quick search box.
-- ssilencce: named queues, queue-local search, highlighted current song, position/total
-  counter, scroll-to-current, swipe-right-to-remove with Undo, single-item drag reordering and
-  key-based multi-select block drag (ADR-041); queue filtering keeps original indices for actions.
-  Selection/drag are disabled during search or lock, and the full queue/current/stop positions are
-  persisted after a block move.
+- ssilencce: unified per-source named queues (album, artist, album artist, composer, genre, year,
+  folder, playlist, search, all songs and smart lists), a Replace/Merge setting for an existing
+  same-source queue, no separate playing queue, queue-local search, highlighted current song, position/total
+  counter, scroll-to-current (also on
+  Queue-tab re-tap), bidirectional swipe-to-remove with Undo (40 % positional or fling threshold,
+  per-row pending gate), a 36 dp left drag handle for immediate reordering and key-based multi-select
+  block drag, a separately drag-reorderable saved-queue list with a persisted manual order, an
+  in-screen queue selector that shows any saved queue without interrupting playback,
+  in-place editing of the shown saved queue (search, drag, swipe/Undo and row removal), and a
+  Resume selected queue action, plus long-press selection (ADR-041, ADR-071, ADR-082); the header X removes the active
+  saved queue after confirmation, opens the next saved queue paused, or stops/clears playback and
+  dismisses the notification when it was the only queue. Queue filtering keeps original indices for
+  actions. Selection and reordering are disabled during search or lock, and the full queue/current/stop
+  positions are persisted after a block move.
 
 ## 14. Android Auto
 
@@ -258,17 +275,21 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
 - Musicolet: small / big simple / big advance styles, configurable compact/expanded button
   arrangement, upcoming songs, favorite button, replace-close-with-add-to-playlist,
   always-expanded, broadcast art to system lock screen.
-- ssilencce: Classic (default) app-rendered notification with artwork, favorite, seek bar,
-  close, previous/play-pause/next and an opt-in tappable three-item Up next list (shuffle and
-  repeat aware, ghost-masked, refreshed on queue/media-item events); the Classic style is
-  honored on Android 13+. There is also a custom Media3 notification provider with configurable
+- ssilencce: System (default) Media3 MediaStyle notification rendered by Android 13+ as the
+  native media card with favorite, previous, play/pause, next and close, plus a Classic
+  app-rendered notification with artwork, favorite, seek bar, close, previous/play-pause/next
+  and an opt-in tappable three-item Up next list (shuffle and repeat aware, ghost-masked,
+  refreshed on queue/media-item events); the Classic style is honored on Android 13+. There is
+  also a custom Media3 notification provider with configurable
   compact/expanded buttons (previous, next, play/pause, favorite, FF, RW, close, shuffle,
   repeat), a favorite toggle, Close/Add-to-playlist replacement and an optional lock-screen
   artwork broadcast; opt-in Small / Big simple / Big with upcoming songs RemoteViews styles add
   a seek bar, always-expanded and theme / cover-palette / custom notification backgrounds, and
   still depend on the platform honoring custom media RemoteViews (Android 13+ may show system
-  media controls for them). The system media style cannot render an upcoming list or a custom
-  background.
+  media controls for them). The notification is hidden while any app content activity is visible
+  and is reposted when the last one stops; playback survives a recents swipe until closed from
+  the notification, while a paused session is torn down on task removal. The system media style
+  cannot render an upcoming list or a custom background.
 
 ## 16. Widgets
 
@@ -298,10 +319,17 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
   share the ZIP, verification, restore warnings.
 - ssilencce: selective ZIP backup/restore with structural verification and warnings
   (empty/non-backup/unrestorable), including settings, playlists, favorites, play counts, named
-  queues, per-file resume positions, per-song speed/pitch, lyrics, song notes and artist images;
-  opt-in scheduled backups to a SAF folder and direct sharing of a manual backup from the
-  post-backup sheet are also implemented (ADR-043, ADR-048). Scheduled archives remain in the
-  user-chosen folder without auto-share; this is intended behavior, not a gap.
+  queues, per-file resume positions, per-song speed/pitch, lyrics, lyrics translations, song
+  notes and artist images; opt-in scheduled backups to a SAF folder and direct sharing of a
+  manual backup from the post-backup sheet are also implemented (ADR-043, ADR-048). The local
+  profile row and optional photo, the UI customization preset and optional song videos are
+  included; manual backup offers four per-extra checkboxes (profile photo, UI customization,
+  lyrics translations on by default; song videos off) and shows an approximate size for song
+  videos; song-video clips are included up to 50 MiB each with separate 32 GiB/1000-entry
+  restore bounds while other single media files over 20 MiB are skipped/reported, clip restore
+  is atomic and free-space failures show clear messages. Restore exposes sixteen content
+  types, with profile identity and profile photo as independent types. Scheduled archives
+  remain in the user-chosen folder without auto-share; this is intended behavior, not a gap.
 
 ## 19. Playlist import/export
 
@@ -332,7 +360,7 @@ specific absent sub-feature was already listed in Part 1, it is referenced inste
 
 - Musicolet: quick search box at the bottom of every list, search history, system search
   with `MEDIA_PLAY_FROM_SEARCH`.
-- ssilencce: inline quick search on all seven top-level lists, the queue, the generic
+- ssilencce: inline quick search on all seven top-level lists, the queue (standard bottom search pill), the generic
   detail/statistics list and the song sections of album, artist, genre, year, folder and playlist
   detail (playlist filtering is drag-safe); settings search; global search with voice input,
   debounce, grouped results, filters, scoped searches, remembered submitted queries (last 20,

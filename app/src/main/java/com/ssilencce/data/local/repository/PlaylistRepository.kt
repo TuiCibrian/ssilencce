@@ -144,6 +144,7 @@ class RealPlaylistRepository(
     private val songRepository: SongRepository,
     private val playlistDao: PlaylistDao,
     private val database: SsilencceDatabase,
+    private val playlistQueueSync: PlaylistQueueSync,
 ) : PlaylistRepository {
     override fun devicePlaylists(): List<Playlist> =
         makePlaylistCursor().use {
@@ -292,9 +293,21 @@ class RealPlaylistRepository(
         val favoriteSong = findSongInPlaylist(playlist.playListId, song)
         return if (favoriteSong != null) {
             removeSongFromPlaylist(songEntity)
+            playlistQueueSync.onPlaylistSongsChanged(
+                playlistId = playlist.playListId,
+                addedSongIds = emptyList(),
+                removedSongIds = listOf(song.id),
+                includeFavoritesSource = true,
+            )
             false
         } else {
             insertSongs(listOf(songEntity))
+            playlistQueueSync.onPlaylistSongsChanged(
+                playlistId = playlist.playListId,
+                addedSongIds = listOf(song.id),
+                removedSongIds = emptyList(),
+                includeFavoritesSource = true,
+            )
             true
         }
     }

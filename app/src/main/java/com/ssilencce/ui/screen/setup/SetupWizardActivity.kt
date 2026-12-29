@@ -62,6 +62,11 @@ class SetupWizardActivity : AbsThemeActivity() {
                     onAddSafVolume = viewModel::addSafVolume,
                     onRemoveSafVolume = viewModel::removeSafVolume,
                     onRescan = viewModel::rescan,
+                    onProfileUsernameChange = viewModel::setProfileUsername,
+                    onProfileBioChange = viewModel::setProfileBio,
+                    onProfileAvatarChange = viewModel::setProfileAvatar,
+                    onProfileAvatarRemove = viewModel::removeProfileAvatar,
+                    onSkipProfileStep = viewModel::skipProfileStep,
                 )
             }
         }

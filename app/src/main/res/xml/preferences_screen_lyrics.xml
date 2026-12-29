@@ -3,6 +3,14 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <Preference
+        app:icon="@drawable/ic_cloud_24dp"
+        app:title="@string/ai_lyrics_title"
+        app:summary="@string/ai_lyrics_summary"
+        app:persistent="false"
+        app:layout="@layout/list_item_view"
+        app:key="ai_lyrics_settings" />
+
     <SwitchPreferenceCompat
         app:icon="@drawable/ic_match_word_24dp"
         app:title="@string/lyrics_syllable_mode_title"
@@ -20,6 +28,14 @@
         app:layout="@layout/list_item_view"
         app:widgetLayout="@layout/preference_switch"
         app:key="lyrics_show_translation" />
+
+    <Preference
+        app:icon="@drawable/ic_language_24dp"
+        app:title="@string/lyrics_translation_favorite_languages_title"
+        app:summary="@string/lyrics_translation_favorite_languages_summary"
+        app:persistent="false"
+        app:layout="@layout/list_item_view"
+        app:key="lyrics_translation_favorite_languages" />
 
     <SwitchPreferenceCompat
         app:iconSpaceReserved="true"
@@ -168,16 +184,6 @@
         app:title="@string/visuals_header"
         app:layout="@layout/preference_category_title">
 
-        <ListPreference
-            app:iconSpaceReserved="true"
-            app:title="@string/lyrics_background_effect_title"
-            app:entries="@array/pref_lyrics_background_effect_entries"
-            app:entryValues="@array/pref_lyrics_background_effect_values"
-            app:useSimpleSummaryProvider="true"
-            app:layout="@layout/list_item_view"
-            app:defaultValue="none"
-            app:key="lyrics_background_effect"/>
-
         <SwitchPreferenceCompat
             app:iconSpaceReserved="true"
             app:title="@string/lyrics_karaoke_style_title"
@@ -228,6 +234,18 @@
         app:title="@string/advanced_title"
         app:layout="@layout/preference_category_title">
 
+        <SeekBarPreference
+            app:icon="@drawable/ic_timer_24dp"
+            app:title="@string/lyrics_tap_reaction_title"
+            app:summary="@string/lyrics_tap_reaction_summary"
+            android:max="@integer/lyrics_tap_reaction_max"
+            app:min="0"
+            app:defaultValue="150"
+            app:showSeekBarValue="true"
+            app:layout="@layout/list_item_view_bottom_widget"
+            app:widgetLayout="@layout/preference_seekbar"
+            app:key="lyrics_tap_reaction_ms"/>
+
         <EditTextPreference
             app:iconSpaceReserved="true"
             app:title="@string/instrumental_tracks_identifiers_title"
@@ -259,7 +277,7 @@
             app:title="@string/preferred_lyrics_file_format_title"
             app:summary="@string/preferred_lyrics_file_format_summary"
             app:entries="@array/pref_lyrics_file_format_entries"
-            app:entryValues="@array/pref_lyrics_background_effect_values"
+            app:entryValues="@array/pref_lyrics_file_format_values"
             app:useSimpleSummaryProvider="false"
             app:layout="@layout/list_item_view"
             app:defaultValue="ttml"

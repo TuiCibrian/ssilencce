@@ -95,7 +95,7 @@
         app:layout="@layout/preference_category_title">
 
         <Preference
-            app:icon="@drawable/ic_tune_24dp"
+            app:icon="@drawable/ic_settings_24dp"
             app:title="@string/write_settings_title"
             app:summary="@string/write_settings_denied"
             app:persistent="false"
@@ -125,7 +125,7 @@
         app:layout="@layout/preference_category_title">
 
         <Preference
-            app:icon="@drawable/ic_settings_24dp"
+            app:icon="@drawable/ic_settings_applications_24dp"
             app:title="@string/battery_guide_app_settings_title"
             app:summary="@string/battery_guide_app_settings_summary"
             app:persistent="false"

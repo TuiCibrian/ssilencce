@@ -18,8 +18,8 @@
 		app:showAsAction="never"/>
 	<item
 		android:id="@+id/action_playing_queue"
-		android:title="@string/playing_queue_label"
-		android:icon="@drawable/ic_queue_music_24dp"
+		android:title="@string/queue_label"
+		android:icon="@drawable/ic_queue_24dp"
 		app:showAsAction="never"/>
 	<item
 		android:id="@+id/action_fullscreen_art"
@@ -27,9 +27,49 @@
 		android:icon="@drawable/ic_open_in_full_24dp"
 		app:showAsAction="never"/>
 	<item
+		android:id="@+id/action_set_song_video"
+		android:title="@string/action_set_song_video"
+		android:icon="@drawable/ic_song_video_24dp"
+		app:showAsAction="never"/>
+	<item
+		android:id="@+id/action_remove_song_video"
+		android:title="@string/action_remove_song_video"
+		app:showAsAction="never"/>
+	<item
+		android:id="@+id/action_song_video_visibility"
+		android:title="@string/action_song_video_show_cover"
+		android:visible="false"
+		app:showAsAction="never"/>
+	<item
+		android:id="@+id/action_song_video_adjust"
+		android:title="@string/action_song_video_adjust"
+		android:visible="false"
+		app:showAsAction="never"/>
+	<item
+		android:id="@+id/action_song_video_song_display"
+		android:title="@string/action_song_video_song_fullscreen"
+		android:visible="false"
+		app:showAsAction="never"/>
+	<item
+		android:id="@+id/action_song_video_display"
+		android:title="@string/action_song_video_display_fullscreen"
+		android:icon="@drawable/ic_song_video_24dp"
+		android:checkable="true"
+		app:showAsAction="never"/>
+	<item
+		android:id="@+id/action_create_edit"
+		android:title="@string/edit_create_title"
+		android:icon="@drawable/ic_edit_24dp"
+		app:showAsAction="never"/>
+	<item
+		android:id="@+id/action_background_color"
+		android:title="@string/background_color_title"
+		android:icon="@drawable/ic_palette_24dp"
+		app:showAsAction="never"/>
+	<item
 		android:id="@+id/action_seek_to"
 		android:title="@string/seek_to_title"
-		android:icon="@drawable/ic_history_24dp"
+		android:icon="@drawable/ic_seek_time_24dp"
 		app:showAsAction="never"/>
 	<item
 		android:id="@+id/action_add_bookmark"
@@ -45,6 +85,11 @@
 		android:id="@+id/action_sleep_timer"
 		android:title="@string/action_sleep_timer"
 		android:icon="@drawable/ic_timer_24dp"
+		app:showAsAction="never"/>
+	<item
+		android:id="@+id/action_play_again"
+		android:title="@string/play_again_action"
+		android:icon="@drawable/ic_play_again_24dp"
 		app:showAsAction="never"/>
 	<item
 		android:id="@+id/action_pause_after_this_song"
@@ -65,6 +110,11 @@
 		android:id="@+id/action_show_lyrics"
 		android:title="@string/action_show_lyrics"
 		android:icon="@drawable/ic_lyrics_outline_24dp"
+		app:showAsAction="never"/>
+	<item
+		android:id="@+id/action_lyrics_editor"
+		android:title="@string/action_lyrics_editor"
+		android:icon="@drawable/ic_edit_note_24dp"
 		app:showAsAction="never"/>
 	<item
 		android:id="@+id/action_equalizer"
@@ -110,7 +160,7 @@
 	<item
 		android:id="@+id/action_web_search"
 		android:title="@string/web_search"
-		android:icon="@drawable/ic_language_24dp"
+		android:icon="@drawable/ic_search_24dp"
 		app:showAsAction="never"/>
 	<item
 		android:id="@+id/action_share"
@@ -120,6 +170,11 @@
 	<item
 		android:id="@+id/action_share_now_playing"
 		android:title="@string/share_now_playing"
+		android:icon="@drawable/ic_share_24dp"
+		app:showAsAction="never"/>
+	<item
+		android:id="@+id/action_share_instagram_story"
+		android:title="@string/share_instagram_story"
 		android:icon="@drawable/ic_share_24dp"
 		app:showAsAction="never"/>
 	<item

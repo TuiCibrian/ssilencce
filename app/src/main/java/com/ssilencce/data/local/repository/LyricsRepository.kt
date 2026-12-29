@@ -74,6 +74,16 @@ interface LyricsRepository {
         newContentBySource: Map<LyricsSource, String>,
     ): Boolean?
 
+    /** Replaces the song's stored/downloaded lyrics with [provider] as the source label. */
+    suspend fun saveStoredLyrics(
+        song: Song,
+        lyrics: String,
+        provider: String?,
+    ): Boolean
+
+    /** Drops the cached embedded lyrics after another writer changed the song file. */
+    suspend fun invalidateEmbeddedLyricsCache(songId: Long)
+
     suspend fun writableUris(song: Song): List<Uri>
 
     suspend fun deleteAllLyrics()
@@ -378,6 +388,32 @@ class RealLyricsRepository(
             Log.e(TAG, "Error while saving lyrics for song ${song.data}", e)
         }
         return false
+    }
+
+    override suspend fun saveStoredLyrics(
+        song: Song,
+        lyrics: String,
+        provider: String?,
+    ): Boolean {
+        if (song.id == Song.emptySong.id) return false
+        return try {
+            lyricsDao.insertLyrics(
+                LyricsEntity(
+                    id = song.id,
+                    lyrics = lyrics,
+                    provider = provider,
+                ),
+            )
+            removeCachedLyrics(LyricsSource.Downloaded, song.id)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Couldn't save stored lyrics for song ${song.data}", e)
+            false
+        }
+    }
+
+    override suspend fun invalidateEmbeddedLyricsCache(songId: Long) {
+        removeCachedLyrics(LyricsSource.Embedded, songId)
     }
 
     override suspend fun writableUris(song: Song): List<Uri> {

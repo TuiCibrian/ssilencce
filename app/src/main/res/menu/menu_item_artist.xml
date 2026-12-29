@@ -15,6 +15,12 @@
         android:id="@+id/action_add_to_home"
         android:title="@string/add_to_home" />
     <item
+        android:id="@+id/action_set_artist_image"
+        android:title="@string/set_artist_image"/>
+    <item
+        android:id="@+id/action_reset_artist_image"
+        android:title="@string/reset_artist_image"/>
+    <item
         android:id="@+id/action_tag_editor"
         android:title="@string/action_tag_editor"/>
     <item

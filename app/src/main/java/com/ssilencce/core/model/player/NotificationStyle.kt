@@ -21,9 +21,9 @@ import androidx.annotation.StringRes
 import com.ssilencce.R
 
 /**
- * Notification presentation. [Classic] is the default: a fixed RemoteViews layout posted as a
- * plain notification, so Android 13+ renders it instead of the system media controls. [System]
- * keeps the Media3 system media style; the remaining values are rendered by the custom
+ * Notification presentation. [System] is the default: Media3's MediaStyle notification backed by
+ * the media session token, which Android 13+ renders as the native media card. [Classic] posts a
+ * plain RemoteViews notification instead; the remaining values are rendered by the custom
  * RemoteViews provider.
  *
  * The stored value is stable and must not be renamed (it is persisted in preferences).

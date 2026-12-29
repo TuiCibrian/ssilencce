@@ -102,15 +102,10 @@ class AudioOutputObserver(
             }
              */
             Intent.ACTION_HEADSET_PLUG -> {
-                /*
-                val state = intent.getIntExtra("state", -1)
-                if (state == 1) {
-                    checkAndConfigureBitPerfect()
-                } else if (state == 0) {
-                    disableBitPerfect()
-                }
-                 */
-                requestVolume()
+                // Route changes can transiently report zero/unsupported media stream volume while
+                // the audio stack switches devices; only actual volume broadcasts update the
+                // stream-volume snapshot used by the auto-pause policies.
+                requestAudioDevice()
             }
 
             VOLUME_CHANGED_ACTION -> {
@@ -435,10 +430,6 @@ class AudioOutputObserver(
 
     private fun requestAudioDevice() {
         _audioDevice.value = getCurrentAudioDevice()
-        _systemVolumeState.value =
-            systemVolumeState.value.copy(
-                isFixed = audioManager?.isVolumeFixed == true,
-            )
     }
 
     private val mediaRouterCallback: MediaRouter.Callback =
@@ -464,7 +455,6 @@ class AudioOutputObserver(
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
                 // scanForBitPerfectDevices()
                 requestAudioDevice()
-                requestVolume()
                 // if (userEnabledBitPerfect) {
                 //    checkAndConfigureBitPerfect()
                 // }
@@ -473,7 +463,6 @@ class AudioOutputObserver(
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
                 // scanForBitPerfectDevices()
                 requestAudioDevice()
-                requestVolume()
             }
         }
 

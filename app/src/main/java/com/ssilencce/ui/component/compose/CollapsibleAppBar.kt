@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
@@ -23,7 +24,6 @@ fun CollapsibleAppBarScaffold(
     snackbarHost: @Composable () -> Unit = {},
     showNavigationButton: Boolean = true,
     collapsibleAppBar: Boolean = Preferences.appBarMode == TopAppBarLayout.AppBarMode.COLLAPSING,
-    miniPlayerMargin: Int = 0,
     onBackClick: () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -33,6 +33,8 @@ fun CollapsibleAppBarScaffold(
         } else {
             TopAppBarDefaults.enterAlwaysScrollBehavior()
         }
+    val floatingBottomPadding = floatingChromeBottomPadding()
+    val bottomPx = with(LocalDensity.current) { floatingBottomPadding.roundToPx() }
     Scaffold(
         containerColor = if (Preferences.isAuroraAppearance) Color.Transparent else MaterialTheme.colorScheme.background,
         modifier =
@@ -79,8 +81,8 @@ fun CollapsibleAppBarScaffold(
         snackbarHost = snackbarHost,
         contentWindowInsets =
             WindowInsets.safeDrawing
-                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
-                .add(WindowInsets(bottom = miniPlayerMargin)),
+                .only(WindowInsetsSides.Horizontal)
+                .add(WindowInsets(bottom = bottomPx)),
     ) { contentPadding ->
         content(contentPadding)
     }

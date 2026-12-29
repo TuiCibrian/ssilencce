@@ -17,133 +17,144 @@
 
 package com.ssilencce.ui.dialogs.playlists
 
-import android.app.Dialog
-import android.content.DialogInterface
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.fragment.app.DialogFragment
-import coil3.load
-import coil3.size.Precision
-import coil3.size.Scale
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import com.ssilencce.R
 import com.ssilencce.coil.DEFAULT_PLAYLIST_IMAGE
-import com.ssilencce.coil.placeholderDrawableRes
 import com.ssilencce.data.model.Song
-import com.ssilencce.databinding.DialogCreatePlaylistBinding
 import com.ssilencce.extensions.EXTRA_SONGS
 import com.ssilencce.extensions.extraNotNull
 import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.withArgs
+import com.ssilencce.ui.component.base.applyImeSafeWindow
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
+import com.ssilencce.ui.screen.imagecrop.ImageCropContract
+import com.ssilencce.ui.screen.imagecrop.ImageCropPresets
+import com.ssilencce.ui.screen.imagecrop.ImageCropRequest
+import com.ssilencce.ui.screen.imagecrop.ImageCropResult
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
-class CreatePlaylistDialog : DialogFragment() {
+class CreatePlaylistDialog : AuroraModalDialogFragment() {
     private val libraryViewModel: LibraryViewModel by activityViewModel()
     private val songs: List<Song> by extraNotNull(EXTRA_SONGS, arrayListOf())
 
-    private var _binding: DialogCreatePlaylistBinding? = null
-    private val binding get() = _binding!!
+    private var playlistName by mutableStateOf("")
+    private var playlistDescription by mutableStateOf("")
+    private var selectedCoverUri: Uri? by mutableStateOf(null)
+    private var nameError: String? by mutableStateOf(null)
+    private var coverActionsVisible by mutableStateOf(false)
+    private var creating by mutableStateOf(false)
 
     private var callback: PlaylistCreatedCallback? = null
-    private var selectedCoverUri: Uri? = null
 
+    private val imageCropLauncher =
+        registerForActivityResult(ImageCropContract()) { result ->
+            when (result) {
+                is ImageCropResult.Success -> selectedCoverUri = result.uri
+                ImageCropResult.LoadFailed -> showToast(R.string.image_crop_load_failed)
+                ImageCropResult.Cancelled -> Unit
+            }
+        }
     private val imagePickerLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
-                selectedCoverUri = uri
-                loadCoverImage(uri)
+                imageCropLauncher.launch(ImageCropRequest(uri, ImageCropPresets.PlaylistCover))
             }
         }
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        _binding = DialogCreatePlaylistBinding.inflate(layoutInflater)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        parentFragmentManager.setFragmentResultListener(AlbumCoverPickerDialog.REQUEST_KEY, this) { _, result ->
+            result.getString(AlbumCoverPickerDialog.EXTRA_COVER_URI)?.let { coverUri ->
+                selectedCoverUri = coverUri.toUri()
+            }
+        }
+    }
 
+    override fun onStart() {
+        super.onStart()
+        applyImeSafeWindow()
+    }
+
+    @Composable
+    override fun ModalContent() {
         val message =
-            if (songs.isEmpty()) {
-                getString(R.string.create_a_playlist)
-            } else if (songs.size == 1) {
-                getString(R.string.create_a_playlist_with_one_song)
-            } else {
-                getString(R.string.create_a_playlist_with_x_songs, songs.size)
+            when (songs.size) {
+                0 -> stringResource(R.string.create_a_playlist)
+                1 -> stringResource(R.string.create_a_playlist_with_one_song)
+                else -> stringResource(R.string.create_a_playlist_with_x_songs, songs.size)
             }
-
-        setupViews()
-
-        return MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.new_playlist_title)
-            .setMessage(message)
-            .setView(binding.root)
-            .setPositiveButton(R.string.create_action, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-            .apply {
-                setOnShowListener {
-                    getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                        createPlaylist()
-                    }
-                }
-            }
-    }
-
-    private fun setupViews() {
-        // Set up cover image selection
-        binding.selectCoverFab.setOnClickListener {
-            imagePickerLauncher.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+        PlaylistEditorModal(
+            title = stringResource(R.string.new_playlist_title),
+            message = message,
+            name = playlistName,
+            onNameChange = {
+                playlistName = it
+                nameError = null
+            },
+            nameEnabled = true,
+            nameError = nameError,
+            description = playlistDescription,
+            onDescriptionChange = { playlistDescription = it },
+            coverModel = selectedCoverUri?.toString(),
+            coverPlaceholderRes = DEFAULT_PLAYLIST_IMAGE,
+            onCoverClick = { coverActionsVisible = true },
+            confirmLabel = stringResource(R.string.create_action),
+            confirmEnabled = !creating,
+            onConfirm = { createPlaylist() },
+            onDismiss = { dismissAllowingStateLoss() },
+        )
+        if (coverActionsVisible) {
+            PlaylistCoverActionModal(
+                hasCustomImage = selectedCoverUri != null,
+                onChooseImage = {
+                    imagePickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                },
+                onUseAlbumCover = { AlbumCoverPickerDialog.show(this) },
+                onRemoveCover = { selectedCoverUri = null },
+                onDismiss = { coverActionsVisible = false },
             )
-        }
-
-        // Load default playlist image
-        loadCoverImage(null)
-    }
-
-    private fun loadCoverImage(uri: Uri?) {
-        binding.playlistCoverImage.load(uri) {
-            placeholderDrawableRes(binding.playlistCoverImage.context, DEFAULT_PLAYLIST_IMAGE)
-            precision(Precision.INEXACT)
-            scale(Scale.FILL)
         }
     }
 
     private fun createPlaylist() {
-        val playlistName =
-            binding.playlistNameEditText.text
-                ?.toString()
-                ?.trim()
-        if (playlistName.isNullOrBlank()) {
-            binding.playlistNameLayout.error = getString(R.string.playlist_name_cannot_be_empty)
+        val playlistName = playlistName.trim()
+        if (playlistName.isBlank()) {
+            nameError = getString(R.string.playlist_name_cannot_be_empty)
             return
         }
-
-        val description =
-            binding.playlistDescriptionEditText.text
-                ?.toString()
-                ?.trim()
+        creating = true
+        val description = playlistDescription.trim()
         val customCoverUri = selectedCoverUri?.toString()
-
-        // Use the new createCustomPlaylist method
         libraryViewModel
             .createCustomPlaylist(
                 playlistName = playlistName,
                 customCoverUri = customCoverUri,
-                description = if (description.isNullOrEmpty()) null else description,
+                description = if (description.isEmpty()) null else description,
                 songs = songs,
             ).observe(this) { result ->
                 if (result.isWorking) {
                     return@observe
                 }
-
+                creating = false
                 if (result.playlistCreated) {
                     showToast(getString(R.string.created_playlist_x, result.playlistName))
                     callback?.playlistCreated()
-                    dismiss()
+                    dismissAllowingStateLoss()
                 } else {
                     showToast(getString(R.string.playlist_exists, result.playlistName))
-                    binding.playlistNameLayout.error =
-                        getString(R.string.playlist_exists, result.playlistName)
+                    nameError = getString(R.string.playlist_exists, result.playlistName)
                 }
             }
     }
@@ -152,11 +163,6 @@ class CreatePlaylistDialog : DialogFragment() {
 
     interface PlaylistCreatedCallback {
         fun playlistCreated()
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
     }
 
     companion object {

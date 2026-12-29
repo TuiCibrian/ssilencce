@@ -15,10 +15,6 @@
         android:title="@string/queue_action_pause_after_this_song"
         app:showAsAction="never"/>
     <item
-        android:id="@+id/action_play_after_current"
-        android:title="@string/queue_action_play_after_current"
-        app:showAsAction="never"/>
-    <item
         android:id="@+id/action_load_next_and_pause"
         android:title="@string/queue_action_load_next_and_pause"
         app:showAsAction="never"/>
@@ -47,6 +43,14 @@
     <item
         android:id="@+id/action_trim_audio"
         android:title="@string/action_trim_audio"
+        app:showAsAction="never"/>
+    <item
+        android:id="@+id/action_set_song_video"
+        android:title="@string/action_set_song_video"
+        app:showAsAction="never"/>
+    <item
+        android:id="@+id/action_remove_song_video"
+        android:title="@string/action_remove_song_video"
         app:showAsAction="never"/>
     <item
         android:id="@+id/action_share"

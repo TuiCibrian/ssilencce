@@ -1,0 +1,82 @@
+RUN6 emulator-qa raw evidence (build2)
+
+Installed APK actual hash:
+  57c7b8d00ce0db4133a5164249eb5fb31907657ec152bdf9d206ab0470f5f4cb
+  path /data/app/~~aGzmM4UZGSO-hVuyudcH7A==/com.ssilencce.debug-MOIHUHzDla9DWKAdvoLWPA==/base.apk
+  expected from QA_BUILD.md 57C7B8D00CE0DB4133A5164249EB5FB31907657EC152BDF9D206AB0470F5F4CB
+  package com.ssilencce.debug 1.4.0-beta.3.debug (1400103)
+
+Display/density:
+  wm size Physical 1080x2400 Override 540x1200
+  wm density Physical 420 Override 210 -> 1 dp = 1.3125 px
+
+Audio:
+  STREAM_MUSIC: Muted: true, streamVolume:0, speaker(2) Current 0
+  PC audio untouched; emulator launched -no-audio -gpu default -no-snapshot-save visible
+
+F-1 fixed bounds:
+  Albums quick_search_bar [0,999][540,1062]; auroraNavigation [0,1074][540,1200]; mini_player_container [16,905][524,981]
+  More expanded: search [0,915][540,978], mini [16,821][524,897], nav [0,989][540,1200], FAB [445,623][519,697]
+  4 rapid More taps -> collapsed bounds exactly; 5th -> expanded
+  taps y=1000/1005 -> dumpsys input_method mInputShown=true
+
+F-3 fixed:
+  swipe 300,940 -> 300,300 expands (Add to Favorites present); blank 270,1068->500 and pill 270,1030->500 do not expand
+
+F-2 editor:
+  Aurora navigation bar: Top bar Home/Queue/Player/Folders/Albums/More; More menu Search/Artists/Playlists/Show lyrics/Settings (no Library)
+  Aurora library drawer: Library Songs/Albums/Artists/Album artists/Folders/Playlists/Genres/Years/Composers/Queue/Home; Discover Search/Most played/Recently added; Sound & system Equalizer/Show lyrics/Settings
+  Legacy tabs: Home/Songs/Albums/Artists/Playlists/Genres/Years/Folders/Album artists/Composers
+  custom ribbon pref queue,home,player,folders,albums,more verified then restored home,queue,...
+  custom drawer pref category_albums,category_songs,... verified drawer order Albums then Songs
+
+F-4 edge drawer:
+  swipe 4,600->300 -> Home (system back); swipe 20,600->300 -> Home; swipe 40,600->300 -> album row selected, drawer not opened
+  hamburger 37,104 -> drawer opens
+
+N4 empty queue:
+  queue 0/0 via Clear queue; Albums list quick_search_bar [0,999][540,1062] correct
+  Beta Album detail quick_search_bar [0,1080][540,1143] over auroraNavigation [0,1074][540,1200]; tap 403,1121 blocked
+
+Lyrics:
+  QA Lyrics Plain editor saved text: "A quiet room / A steady light / The rest is yours"
+  QA Lyrics Synced editor saved text: "[00:00.00]First line / [00:10.00]Second line / [00:20.00]Third line / [00:30.00]Fourth line"
+  plain overlay screenshot b2_plain_player_nav.png; synced overlay b2_synced_player.png active "Fourth line"
+  fullscreen b2_lyrics_fullscreen2.png: no cover/chrome, progress 3:58 / 12:00, transport prev/pause/next
+  controls paused a11y: More [330,71][393,134], Collapse lyrics [398,71][461,134], Hide lyrics [466,71][529,134] (63x63 px = 48 dp)
+  system back from fullscreen -> album detail (F-5)
+  source dialog: Automatic / Embedded / Downloaded / Choose LRC-TTML
+  select lines bar: 0 lines selected, select-all, copy, share
+
+Repeat:
+  12-state montage p1_repeat_icons_montage.png; main glyph next/stop/loop/pause + badge next/stop/loop
+  Basic prefs verified: off=play_next_song+just_stop_there; queues=play_next_song+jump_to_next_queue; queue=play_next_song+repeat_queue; song=repeat_song+kept queue end
+  long-press cycles 4 song-end modes; Peek and Expressive both open same Basic/Advanced modal
+
+Folders:
+  one root /Music/QA -> Folders breadcrumb QA, rows names only; back exits tab
+  two roots /Music/QA + /Music/Q5 -> top-level QA, Q5
+  inside QA/Album Alpha restored after relaunch
+  last path /storage/emulated/0/Download -> falls back to QA, Q5
+  no whitelist roots -> Music folder list (Q5, lib03-api36, ssilencce-test, QA, long-test.mp3)
+
+Covers:
+  Favorites default heart screenshot b2_fav_after_restart.png
+  Use album cover -> gray Alpha Album cover; Remove cover -> heart after refresh; custom_playlist_images emptied
+  Q5 Sync generated cover placeholder visible
+
+Headers:
+  H1 Home/Albums/album detail/Search scrolled screenshots: only glass circles, no bar; reduced animation scales 0 retained pill-only header.
+
+Earlier cleanup:
+  lyrics fixtures removed, MediaStore rescanned; DB/prefs/playback state restored from pre-test backup; stream 0/muted.
+  Retained for next-build retest: Mosaic QA playlist + Mosaic Red/Blue files (library 48 songs); ghost prefs removed.
+
+Additional focused coverage (build2):
+  Q4 Ghost: ghost_mode_enabled=true + ghost_folders=[/storage/emulated/0/Music/QA] via prefs; long-press Search field -> Ghost search top-bar shared pill visible {Search this list.} (q4_ghost_active.png); message No hidden songs
+  F3 mosaic: Mosaic QA playlist id 3, songs Mosaic Red / Mosaic Blue (embedded red/blue 600x600 covers), list tile shows rotated red/blue grid; detail header shows same at full size; reopen retained sharpness (f3_mosaic_playlists2/detail/detail_reopen)
+  H1: Top Tracks and Recently added generic detail scrolled show only glass icon circles and soft status gradient; artist detail same (b2_h1_top_tracks_scrolled, b2_h1_recently_added_scrolled, h1_artist_detail_scrolled)
+  L4: lyrics editor -> Sync opens Synchronize lyrics (Play, 00:12.04, Stamp, 0 of 0 lines stamped, Save synced lyrics); Search lyrics action remains in editor (l4_editor_tools, l4_lrc_sync)
+  F-6 residual: Mosaic QA detail pill 1019..1082 then 1103..1166 after reopen (84 px drift, over nav 1074..1200); artist detail pill 1041..1104 with mini present. Top-level list remains 999..1062.
+  Fixtures retained: /sdcard/Music/QA/MosaicRed/Mosaic Red.mp3, /sdcard/Music/QA/MosaicBlue/Mosaic Blue.mp3, playlist Mosaic QA; library 48 songs. Ghost prefs removed. Playback paused; STREAM_MUSIC 0/muted.
+

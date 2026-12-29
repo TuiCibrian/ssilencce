@@ -17,20 +17,8 @@
 
 package com.ssilencce.ui.component.preferences.dialog
 
-import android.app.Dialog
-import android.os.Bundle
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,50 +26,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.fragment.app.DialogFragment
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
 import com.ssilencce.core.model.player.NotificationButton
 import com.ssilencce.core.model.player.NotificationButtonLayout
 import com.ssilencce.core.model.player.NotificationButtonLayoutPolicy
-import com.ssilencce.ui.component.compose.DialogListItemWithRadio
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraActionRow
+import com.ssilencce.ui.component.compose.container.AuroraChoiceOption
+import com.ssilencce.ui.component.compose.container.AuroraSectionHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.ChoiceModal
 import com.ssilencce.util.GhostMode
 import com.ssilencce.util.Preferences
 
 /**
- * Playback settings dialog for the compact and expanded notification button arrangement.
+ * Playback settings sheet for the compact and expanded notification button arrangement.
  * Changes persist immediately; Reset restores the previous default layout.
  */
-class NotificationButtonLayoutDialog : DialogFragment() {
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
-        MaterialAlertDialogBuilder(requireContext())
-            .setView(
-                ComposeView(requireContext()).apply {
-                    setViewCompositionStrategy(
-                        ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
-                    )
-                    setContent {
-                        SsilencceTheme {
-                            NotificationButtonLayoutScreen(
-                                onClose = { dismissAllowingStateLoss() },
-                            )
-                        }
-                    }
-                },
-            ).create()
+class NotificationButtonLayoutDialog : AuroraSheetDialogFragment() {
+    @Composable
+    override fun SheetContent() {
+        NotificationButtonLayoutScreen(onClose = { dismissAllowingStateLoss() })
+    }
 }
 
 private enum class SlotSection {
@@ -96,87 +64,58 @@ private data class SlotTarget(
 
 @Composable
 private fun NotificationButtonLayoutScreen(onClose: () -> Unit) {
-    var layout by remember { mutableStateOf(Preferences.notificationButtonLayout) }
+    val style = remember { Preferences.notificationStyle }
+    var layout by remember { mutableStateOf(Preferences.notificationButtonLayoutForStyle(style)) }
     var editingSlot by remember { mutableStateOf<SlotTarget?>(null) }
-    val maxHeight =
-        with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.height
-                .toDp() * 0.85f
-        }
 
     fun updateLayout(updated: NotificationButtonLayout) {
         layout = NotificationButtonLayoutPolicy.normalize(updated)
         Preferences.notificationButtonLayout = layout
     }
 
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(
-            modifier =
-                Modifier
-                    .heightIn(max = maxHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    PreferenceSheetScaffold(
+        title = stringResource(R.string.notification_button_layout_title),
+        onDone = onClose,
+    ) {
+        AuroraSectionHeader(stringResource(R.string.notification_button_layout_compact_title))
+        Text(
+            text = stringResource(R.string.notification_button_layout_compact_summary),
+            modifier = Modifier.padding(bottom = 4.dp),
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+        )
+        repeat(NotificationButtonLayoutPolicy.MAX_COMPACT_BUTTONS) { index ->
+            ButtonSlotRow(
+                label = stringResource(R.string.notification_button_slot, index + 1),
+                button = layout.compact.getOrNull(index),
+                onClick = { editingSlot = SlotTarget(SlotSection.Compact, index) },
+            )
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        AuroraSectionHeader(stringResource(R.string.notification_button_layout_expanded_title))
+        Text(
+            text = stringResource(R.string.notification_button_layout_expanded_summary),
+            modifier = Modifier.padding(bottom = 4.dp),
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+        )
+        repeat(NotificationButtonLayoutPolicy.MAX_EXPANDED_BUTTONS) { index ->
+            ButtonSlotRow(
+                label = stringResource(R.string.notification_button_slot, index + 1),
+                button = layout.expanded.getOrNull(index),
+                onClick = { editingSlot = SlotTarget(SlotSection.Expanded, index) },
+            )
+        }
+
+        TextButton(
+            onClick = {
+                Preferences.resetNotificationButtonLayout()
+                layout = Preferences.notificationButtonLayoutForStyle(style)
+            },
+            modifier = Modifier.padding(top = 8.dp),
         ) {
-            Text(
-                text = stringResource(R.string.notification_button_layout_title),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-            )
-
-            Text(
-                text = stringResource(R.string.notification_button_layout_compact_title),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = stringResource(R.string.notification_button_layout_compact_summary),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            repeat(NotificationButtonLayoutPolicy.MAX_COMPACT_BUTTONS) { index ->
-                ButtonSlotRow(
-                    label = stringResource(R.string.notification_button_slot, index + 1),
-                    button = layout.compact.getOrNull(index),
-                    onClick = { editingSlot = SlotTarget(SlotSection.Compact, index) },
-                )
-            }
-
-            Text(
-                text = stringResource(R.string.notification_button_layout_expanded_title),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = stringResource(R.string.notification_button_layout_expanded_summary),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            repeat(NotificationButtonLayoutPolicy.MAX_EXPANDED_BUTTONS) { index ->
-                ButtonSlotRow(
-                    label = stringResource(R.string.notification_button_slot, index + 1),
-                    button = layout.expanded.getOrNull(index),
-                    onClick = { editingSlot = SlotTarget(SlotSection.Expanded, index) },
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = {
-                        Preferences.resetNotificationButtonLayout()
-                        layout = Preferences.notificationButtonLayout
-                    },
-                ) {
-                    Text(stringResource(R.string.notification_button_layout_reset))
-                }
-                TextButton(onClick = onClose) {
-                    Text(stringResource(R.string.close_action))
-                }
-            }
+            Text(stringResource(R.string.notification_button_layout_reset))
         }
     }
 
@@ -186,10 +125,38 @@ private fun NotificationButtonLayoutScreen(onClose: () -> Unit) {
                 SlotSection.Compact -> layout.compact.getOrNull(slot.index)
                 SlotSection.Expanded -> layout.expanded.getOrNull(slot.index)
             }
-        ButtonPickerDialog(
+        val buttons =
+            NotificationButton.entries
+                .filter { it != NotificationButton.GhostSearch || GhostMode.isEnabled }
+        ChoiceModal(
             title = stringResource(R.string.notification_button_slot, slot.index + 1),
-            selected = current,
-            onSelect = { button ->
+            options =
+                buildList {
+                    add(
+                        AuroraChoiceOption(
+                            key = EMPTY_BUTTON_KEY,
+                            label = stringResource(R.string.notification_button_empty),
+                        ),
+                    )
+                    buttons.forEach { button ->
+                        add(
+                            AuroraChoiceOption(
+                                key = button.name,
+                                label = stringResource(button.labelRes),
+                            ),
+                        )
+                    }
+                },
+            selectedKeys = setOf(current?.name ?: EMPTY_BUTTON_KEY),
+            onDismissRequest = { editingSlot = null },
+            dismissLabel = stringResource(R.string.close_action),
+            onSelect = { option ->
+                val button =
+                    if (option.key == EMPTY_BUTTON_KEY) {
+                        null
+                    } else {
+                        buttons.firstOrNull { it.name == option.key }
+                    }
                 val updated =
                     when (slot.section) {
                         SlotSection.Compact -> {
@@ -203,7 +170,6 @@ private fun NotificationButtonLayoutScreen(onClose: () -> Unit) {
                 updateLayout(updated)
                 editingSlot = null
             },
-            onDismiss = { editingSlot = null },
         )
     }
 }
@@ -214,78 +180,17 @@ private fun ButtonSlotRow(
     button: NotificationButton?,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Text(
-            text =
-                if (button != null) {
-                    stringResource(button.labelRes)
-                } else {
-                    stringResource(R.string.notification_button_empty)
-                },
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
+    AuroraActionRow(
+        label = label,
+        summary =
+            if (button != null) {
+                stringResource(button.labelRes)
+            } else {
+                stringResource(R.string.notification_button_empty)
+            },
+        showChevron = true,
+        onClick = onClick,
+    )
 }
 
-@Composable
-private fun ButtonPickerDialog(
-    title: String,
-    selected: NotificationButton?,
-    onSelect: (NotificationButton?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val maxHeight =
-        with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.height
-                .toDp() * 0.85f
-        }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .heightIn(max = maxHeight)
-                        .padding(vertical = 16.dp)
-                        .selectableGroup()
-                        .verticalScroll(rememberScrollState()),
-            ) {
-                Text(
-                    text = title,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                DialogListItemWithRadio(
-                    title = stringResource(R.string.notification_button_empty),
-                    isSelected = selected == null,
-                    onClick = { onSelect(null) },
-                )
-                NotificationButton.entries
-                    .filter { it != NotificationButton.GhostSearch || GhostMode.isEnabled }
-                    .forEach { button ->
-                        DialogListItemWithRadio(
-                            title = stringResource(button.labelRes),
-                            isSelected = button == selected,
-                            onClick = { onSelect(button) },
-                        )
-                    }
-            }
-        }
-    }
-}
+private const val EMPTY_BUTTON_KEY = "__empty__"

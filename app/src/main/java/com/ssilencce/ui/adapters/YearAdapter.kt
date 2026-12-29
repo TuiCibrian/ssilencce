@@ -31,6 +31,7 @@ import com.ssilencce.extensions.media.asNumberOfSongs
 import com.ssilencce.ui.IYearCallback
 import com.ssilencce.ui.component.base.AbsMultiSelectAdapter
 import com.ssilencce.ui.component.base.MediaEntryViewHolder
+import com.ssilencce.ui.component.menu.ArtistImageMenu
 import com.ssilencce.ui.component.menu.OnClickMenu
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
@@ -119,6 +120,7 @@ class YearAdapter(
 
                     override fun onPreparePopup(menu: Menu) {
                         menu.removeItem(R.id.action_tag_editor)
+                        ArtistImageMenu.hide(menu)
                     }
 
                     override fun onMenuItemClick(item: MenuItem): Boolean = callback?.yearMenuItemClick(currentYear, item) ?: false

@@ -21,19 +21,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -64,6 +67,10 @@ import com.ssilencce.data.model.Song
 import com.ssilencce.data.model.notes.SongBookmark
 import com.ssilencce.extensions.media.asReadableDuration
 import com.ssilencce.extensions.media.displayTitle
+import com.ssilencce.ui.component.compose.AuroraEmptyState
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.ConfirmModal
+import com.ssilencce.ui.component.compose.floatingChromeBottomPadding
 import com.ssilencce.ui.component.compose.menu.MenuItem
 import com.ssilencce.ui.component.compose.menu.TopAppBarMenu
 import com.ssilencce.ui.screen.player.SeekTimeParser
@@ -92,7 +99,8 @@ fun SongNotesScreen(
     var deletingBookmarkIndex by remember { mutableStateOf<Int?>(null) }
 
     Scaffold(
-        modifier = Modifier.navigationBarsPadding(),
+        modifier = Modifier,
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         containerColor =
             if (Preferences.isAuroraAppearance) {
                 Color.Transparent
@@ -140,7 +148,7 @@ fun SongNotesScreen(
                             listOf(
                                 MenuItem.Button.DropDown(
                                     text = stringResource(R.string.song_notes_import),
-                                    icon = painterResource(R.drawable.ic_download_24dp),
+                                    icon = painterResource(R.drawable.ic_file_open_24dp),
                                     onClick = onImportClick,
                                     enabled = !state.loadFailed,
                                 ),
@@ -157,8 +165,8 @@ fun SongNotesScreen(
         },
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = paddingValues.calculateTopPadding() + 12.dp, end = 16.dp, bottom = paddingValues.calculateBottomPadding() + 24.dp),
+            modifier = Modifier.fillMaxSize().imePadding(),
+            contentPadding = PaddingValues(start = 16.dp, top = paddingValues.calculateTopPadding() + 12.dp, end = 16.dp, bottom = floatingChromeBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.isLoading) {
@@ -189,18 +197,11 @@ fun SongNotesScreen(
                 }
                 if (state.bookmarks.isEmpty()) {
                     item {
-                        Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        AuroraEmptyState(
+                            title = stringResource(R.string.song_notes_no_bookmarks),
+                            iconRes = R.drawable.ic_bookmark_24dp,
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.song_notes_no_bookmarks),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp),
-                            )
-                        }
+                        )
                     }
                 } else {
                     itemsIndexed(state.bookmarks) { index, bookmark ->
@@ -265,25 +266,16 @@ fun SongNotesScreen(
     }
 
     deletingBookmarkIndex?.let { index ->
-        AlertDialog(
+        ConfirmModal(
+            title = stringResource(R.string.song_notes_delete_bookmark),
+            message = stringResource(R.string.song_notes_delete_bookmark_confirm),
+            confirmLabel = stringResource(R.string.delete_action),
+            destructive = true,
+            onConfirm = {
+                onDeleteBookmark(index)
+                deletingBookmarkIndex = null
+            },
             onDismissRequest = { deletingBookmarkIndex = null },
-            title = { Text(stringResource(R.string.song_notes_delete_bookmark)) },
-            text = { Text(stringResource(R.string.song_notes_delete_bookmark_confirm)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteBookmark(index)
-                        deletingBookmarkIndex = null
-                    },
-                ) {
-                    Text(stringResource(R.string.delete_action))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingBookmarkIndex = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
         )
     }
 }
@@ -438,55 +430,52 @@ private fun BookmarkDialog(
     var text by remember { mutableStateOf(initialText) }
     var invalid by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    val timestampInvalid = stringResource(R.string.song_notes_bookmark_time_invalid)
+    AuroraModal(
+        title = title,
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = timestampText,
-                    onValueChange = {
-                        timestampText = it
-                        invalid = false
-                    },
-                    label = { Text(stringResource(R.string.song_notes_bookmark_time_hint)) },
-                    singleLine = true,
-                    isError = invalid,
-                    supportingText =
-                        if (invalid) {
-                            { Text(stringResource(R.string.song_notes_bookmark_time_invalid)) }
-                        } else {
-                            null
-                        },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                )
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = { Text(stringResource(R.string.song_notes_bookmark_text_hint)) },
-                    minLines = 2,
-                    maxLines = 4,
-                )
+        dismissLabel = stringResource(R.string.action_cancel),
+        confirmLabel = confirmLabel,
+        onDismiss = onDismiss,
+        onConfirm = {
+            val position = SeekTimeParser.parse(timestampText)
+            if (position == null) {
+                invalid = true
+            } else {
+                onConfirm(position, text)
             }
         },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val position = SeekTimeParser.parse(timestampText)
-                    if (position == null) {
-                        invalid = true
-                    } else {
-                        onConfirm(position, text)
-                    }
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+        ) {
+            OutlinedTextField(
+                value = timestampText,
+                onValueChange = {
+                    timestampText = it
+                    invalid = false
                 },
-            ) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
+                label = { Text(stringResource(R.string.song_notes_bookmark_time_hint)) },
+                singleLine = true,
+                isError = invalid,
+                supportingText =
+                    if (invalid) {
+                        { Text(timestampInvalid) }
+                    } else {
+                        null
+                    },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text(stringResource(R.string.song_notes_bookmark_text_hint)) },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
 }

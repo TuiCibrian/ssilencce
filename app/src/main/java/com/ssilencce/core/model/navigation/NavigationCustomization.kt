@@ -5,6 +5,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.ssilencce.R
 import com.ssilencce.core.model.CategoryInfo
+import com.ssilencce.data.download.DownloadsFeature
+import org.koin.core.context.GlobalContext
 import java.util.Locale
 
 const val NAVIGATION_CUSTOMIZATION_AURORA_BAR = "navigation_customization_aurora_bar"
@@ -20,11 +22,31 @@ const val NAVIGATION_CUSTOMIZATION_AURORA_DRAWER_SYSTEM = "navigation_customizat
 /** Stable preference-style key for a library category in the navigation catalogs. */
 fun navigationCategoryKey(category: CategoryInfo.Category): String = "category_" + category.name.lowercase(Locale.ROOT)
 
+private const val LEGACY_LYRICS_STATUS_NAV_KEY = "lyrics_status"
+private const val TAGS_NAV_KEY = "tags"
+
+/** Maps the former Lyrics status navigation token to the Tags section. */
+fun migrateLegacyNavigationKey(key: String): String = if (key == LEGACY_LYRICS_STATUS_NAV_KEY) TAGS_NAV_KEY else key
+
+/**
+ * Number of Aurora ribbon slots shown without scrolling. The trailing "more" entry
+ * must always sit within these slots (see [orderedItems]).
+ */
+const val AURORA_RIBBON_MAX_VISIBLE_SLOTS = 6
+
+/** Key of the Aurora ribbon entry that expands the second (More) navigation row. */
+const val AURORA_RIBBON_MORE_KEY = "more"
+
 /**
  * A configurable primary-navigation entry.
  *
  * [key] is persisted instead of destination ids because resource ids are not stable across builds.
  * Library entries carry their [category] so the UI can resolve titles, icons and destinations.
+ * Downloads entries are marked [downloadsOnly] so they disappear on builds without the feature
+ * (the playstore flavor binds an unavailable `DownloadsFeature`).
+ * Opt-in entries ([isDefault] = false) stay in the catalog so the navigation editor can promote
+ * them deliberately, but they are part of neither the default state nor the entries appended to
+ * older saved states when parsing.
  */
 @Immutable
 data class NavigationCustomizationItem(
@@ -32,9 +54,11 @@ data class NavigationCustomizationItem(
     @param:StringRes val titleRes: Int,
     @param:DrawableRes val iconRes: Int,
     val category: CategoryInfo.Category? = null,
+    val downloadsOnly: Boolean = false,
+    val isDefault: Boolean = true,
 ) {
     val isAvailable: Boolean
-        get() = category?.isAvailable ?: true
+        get() = (category?.isAvailable ?: true) && (!downloadsOnly || downloadsFeatureAvailable())
 }
 
 /**
@@ -51,7 +75,13 @@ data class NavigationCustomizationState(
     fun withEnabled(
         key: String,
         enabled: Boolean,
-    ): NavigationCustomizationState = copy(hidden = if (enabled) hidden - key else hidden + key)
+    ): NavigationCustomizationState =
+        copy(
+            // Enabling an opt-in entry that a saved state never contained must place
+            // it in the order, otherwise the persisted token would still omit it.
+            order = if (enabled && key !in order) order + key else order,
+            hidden = if (enabled) hidden - key else hidden + key,
+        )
 
     fun moved(
         key: String,
@@ -65,6 +95,24 @@ data class NavigationCustomizationState(
         )
     }
 
+    /**
+     * Moves [key] to the slot of [targetKey] in the full persisted order. Unlike [moved],
+     * this crosses hidden entries that sit between two visible rows, so drag reordering in
+     * the drawer follows the visible row positions exactly.
+     */
+    fun movedTo(
+        key: String,
+        targetKey: String,
+    ): NavigationCustomizationState {
+        if (key == targetKey) return this
+        val from = order.indexOf(key)
+        val to = order.indexOf(targetKey)
+        if (from < 0 || to < 0) return this
+        return copy(
+            order = order.toMutableList().apply { add(to, removeAt(from)) },
+        )
+    }
+
     fun toPreference(): String =
         order.joinToString(separator = ",") { key ->
             if (isEnabled(key)) key else hiddenPrefix + key
@@ -75,7 +123,7 @@ data class NavigationCustomizationState(
 
         fun default(group: NavigationCustomizationGroup): NavigationCustomizationState =
             NavigationCustomizationState(
-                order = group.items.filter { it.isAvailable }.map { it.key },
+                order = group.items.filter { it.isAvailable && it.isDefault }.map { it.key },
                 hidden = emptySet(),
             )
 
@@ -92,16 +140,26 @@ data class NavigationCustomizationState(
                 .filter { it.isNotEmpty() }
                 .forEach { token ->
                     val isHidden = token.startsWith(hiddenPrefix)
-                    val key = if (isHidden) token.substring(hiddenPrefix.length) else token
-                    if (group.itemByKey(key) != null && key !in order) {
-                        order += key
+                    val rawKey = if (isHidden) token.substring(hiddenPrefix.length) else token
+                    // Saved drawer states from the former "Lyrics status" section migrate in place.
+                    val key = migrateLegacyNavigationKey(rawKey)
+                    if (group.itemByKey(key) != null) {
+                        if (key !in order) {
+                            order += key
+                        }
                         if (isHidden) hidden += key
                     }
                 }
-            // Entries added by a newer app version keep their default (enabled) state.
+            // Entries added by a newer app version keep their default (enabled) state. Opt-in
+            // entries are not appended: a state saved before they existed must not suddenly
+            // show them (the run-12 ribbon downloads entry is opt-in so the default bar
+            // keeps its six slots and the trailing "more" entry stays visible).
             group.items.forEach { item ->
-                if (item.isAvailable && item.key !in order) order += item.key
+                if (item.isAvailable && item.isDefault && item.key !in order) order += item.key
             }
+            // "more" is the only way to reach the second row, so the ribbon can never
+            // persist it as hidden; the bar must always keep it reachable.
+            if (group == NavigationCustomizationGroup.AuroraRibbon) hidden -= AURORA_RIBBON_MORE_KEY
             return NavigationCustomizationState(order, hidden)
         }
     }
@@ -112,6 +170,11 @@ enum class NavigationCustomizationGroup(
     val preferenceKey: String,
     val items: List<NavigationCustomizationItem>,
     val maxVisible: Int = Int.MAX_VALUE,
+    /**
+     * Minimum number of visible entries. Zero lets a whole drawer group disappear, which
+     * also removes its header from the Aurora drawer.
+     */
+    val minVisible: Int = 1,
 ) {
     AuroraRibbon(
         titleRes = R.string.navigation_section_top_bar,
@@ -119,11 +182,20 @@ enum class NavigationCustomizationGroup(
         items =
             listOf(
                 NavigationCustomizationItem("home", R.string.home_label, R.drawable.icon_home),
-                NavigationCustomizationItem("queue", R.string.aurora_queue_label, R.drawable.ic_queue_music_24dp),
+                NavigationCustomizationItem("queue", R.string.aurora_queue_label, R.drawable.ic_queue_24dp),
                 NavigationCustomizationItem("player", R.string.aurora_player_label, R.drawable.ic_play_24dp),
                 NavigationCustomizationItem("folders", R.string.folders_label, R.drawable.icon_folder),
                 NavigationCustomizationItem("albums", R.string.albums_label, R.drawable.icon_album),
-                NavigationCustomizationItem("more", R.string.action_more, R.drawable.ic_more_horiz_24dp),
+                // Opt-in: catalogued so the editor can promote it, but not part of the
+                // six-entry default bar (its default home is the More row).
+                NavigationCustomizationItem(
+                    "downloads",
+                    R.string.downloads_label,
+                    R.drawable.ic_download_24dp,
+                    downloadsOnly = true,
+                    isDefault = false,
+                ),
+                NavigationCustomizationItem(AURORA_RIBBON_MORE_KEY, R.string.action_more, R.drawable.ic_more_vert_24dp),
             ),
     ),
     AuroraMore(
@@ -134,42 +206,46 @@ enum class NavigationCustomizationGroup(
                 NavigationCustomizationItem("search", R.string.search_label, R.drawable.ic_search_24dp),
                 NavigationCustomizationItem("artists", R.string.artists_label, R.drawable.icon_artist),
                 NavigationCustomizationItem("playlists", R.string.playlists_label, R.drawable.icon_playlist),
-                NavigationCustomizationItem("lyrics", R.string.action_show_lyrics, R.drawable.ic_lyrics_outline_24dp),
-                NavigationCustomizationItem("library", R.string.aurora_library_drawer, R.drawable.icon_music),
+                NavigationCustomizationItem("downloads", R.string.downloads_label, R.drawable.ic_download_24dp, downloadsOnly = true),
                 NavigationCustomizationItem("settings", R.string.settings_title, R.drawable.ic_settings_24dp),
             ),
     ),
     AuroraDrawerLibrary(
         titleRes = R.string.aurora_drawer_group_library,
         preferenceKey = NAVIGATION_CUSTOMIZATION_AURORA_DRAWER_LIBRARY,
+        minVisible = 0,
         items =
             listOf(
                 navigationCategoryItem(CategoryInfo.Category.Songs),
                 navigationCategoryItem(CategoryInfo.Category.Albums),
                 navigationCategoryItem(CategoryInfo.Category.Artists),
+                navigationCategoryItem(CategoryInfo.Category.AlbumArtists),
                 navigationCategoryItem(CategoryInfo.Category.Folders),
                 navigationCategoryItem(CategoryInfo.Category.Playlists),
-                navigationCategoryItem(CategoryInfo.Category.Home),
                 navigationCategoryItem(CategoryInfo.Category.Genres),
                 navigationCategoryItem(CategoryInfo.Category.Years),
-                navigationCategoryItem(CategoryInfo.Category.AlbumArtists),
                 navigationCategoryItem(CategoryInfo.Category.Composers),
-                NavigationCustomizationItem("drawer_queue", R.string.aurora_queue_label, R.drawable.ic_queue_music_24dp),
+                NavigationCustomizationItem("drawer_queue", R.string.aurora_queue_label, R.drawable.ic_queue_24dp),
+                navigationCategoryItem(CategoryInfo.Category.Home),
             ),
     ),
     AuroraDrawerDiscover(
         titleRes = R.string.aurora_drawer_group_discover,
         preferenceKey = NAVIGATION_CUSTOMIZATION_AURORA_DRAWER_DISCOVER,
+        minVisible = 0,
         items =
             listOf(
-                NavigationCustomizationItem("most_played", R.string.aurora_most_played, R.drawable.ic_trending_up_24dp),
-                NavigationCustomizationItem("recently_added", R.string.aurora_recently_added, R.drawable.ic_history_24dp),
                 NavigationCustomizationItem("search", R.string.search_label, R.drawable.ic_search_24dp),
+                NavigationCustomizationItem("most_played", R.string.aurora_most_played, R.drawable.ic_trending_up_24dp),
+                NavigationCustomizationItem("recently_added", R.string.aurora_recently_added, R.drawable.ic_library_add_24dp),
+                NavigationCustomizationItem("tags", R.string.tags_label, R.drawable.ic_tag_24dp),
+                NavigationCustomizationItem("drawer_downloads", R.string.downloads_label, R.drawable.ic_download_24dp, downloadsOnly = true),
             ),
     ),
     AuroraDrawerSystem(
         titleRes = R.string.aurora_drawer_group_system,
         preferenceKey = NAVIGATION_CUSTOMIZATION_AURORA_DRAWER_SYSTEM,
+        minVisible = 0,
         items =
             listOf(
                 NavigationCustomizationItem("equalizer", R.string.equalizer_label, R.drawable.ic_equalizer_24dp),
@@ -197,7 +273,22 @@ fun NavigationCustomizationGroup.orderedItems(state: NavigationCustomizationStat
         state.order
             .mapNotNull { key -> available.firstOrNull { it.key == key } }
             .filter { state.isEnabled(it.key) }
-    return ordered.ifEmpty { available }
+    if (ordered.isEmpty()) {
+        // Drawer groups allow every entry to be hidden, which removes the group entirely.
+        // The fallback keeps opt-in entries (e.g. ribbon downloads) out of the default bar.
+        return if (minVisible == 0) emptyList() else available.filter { it.isDefault }
+    }
+    if (this != NavigationCustomizationGroup.AuroraRibbon) return ordered
+    // The second row is only reachable through "more", so it must stay inside the
+    // visible ribbon slots even when a deliberate customization enables more than
+    // six entries or orders "more" last. Other entries keep the user's order.
+    val more = available.firstOrNull { it.key == AURORA_RIBBON_MORE_KEY } ?: return ordered
+    val moreIndex = ordered.indexOf(more)
+    if (moreIndex in 0 until AURORA_RIBBON_MAX_VISIBLE_SLOTS) return ordered
+    val result = ordered.toMutableList()
+    if (moreIndex >= 0) result.removeAt(moreIndex)
+    result.add(minOf(AURORA_RIBBON_MAX_VISIBLE_SLOTS - 1, result.size), more)
+    return result
 }
 
 enum class NavigationCustomizationPage(
@@ -239,3 +330,6 @@ private fun navigationCategoryItem(category: CategoryInfo.Category): NavigationC
         iconRes = category.iconRes,
         category = category,
     )
+
+/** True only on builds whose `DownloadsFeature` binding is available (github/fdroid); safe before Koin starts. */
+private fun downloadsFeatureAvailable(): Boolean = runCatching { GlobalContext.getOrNull()?.get<DownloadsFeature>()?.isAvailable }.getOrDefault(false) == true

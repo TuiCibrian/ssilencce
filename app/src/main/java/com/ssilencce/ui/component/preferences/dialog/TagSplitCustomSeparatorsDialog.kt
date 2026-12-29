@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Christians Martínez Alvarado
+ * Copyright (c) 2026 Christians Mart├¡nez Alvarado
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,22 +17,19 @@
 
 package com.ssilencce.ui.component.preferences.dialog
 
-import android.app.Dialog
-import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,69 +39,79 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.DialogFragment
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
 import com.ssilencce.core.model.TagSplitPolicy
 import com.ssilencce.core.model.TagSplitSeparatorAddResult
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraModalContent
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
 import com.ssilencce.util.Preferences
 
 /**
- * Library settings dialog for user-defined separators used by the multi-value tag expansion.
+ * Library settings modal for user-defined separators used by the multi-value tag expansion. The
+ * input is IME-safe (shared modal padding) and adds on Done; Done closes after every change has
+ * already been persisted.
  */
-class TagSplitCustomSeparatorsDialog : DialogFragment() {
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
-        MaterialAlertDialogBuilder(requireContext())
-            .setView(
-                ComposeView(requireContext()).apply {
-                    setViewCompositionStrategy(
-                        ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
-                    )
-                    setContent {
-                        SsilencceTheme {
-                            TagSplitCustomSeparatorsScreen(onClose = { dismissAllowingStateLoss() })
-                        }
-                    }
-                },
-            ).create()
+class TagSplitCustomSeparatorsDialog : AuroraModalDialogFragment() {
+    @Composable
+    override fun ModalContent() {
+        TagSplitCustomSeparatorsContent(onClose = { dismissAllowingStateLoss() })
+    }
 }
 
 @Composable
-private fun TagSplitCustomSeparatorsScreen(onClose: () -> Unit) {
+private fun TagSplitCustomSeparatorsContent(onClose: () -> Unit) {
     var separators by remember { mutableStateOf(Preferences.tagSplitCustomSeparators) }
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<Int?>(null) }
-    val maxHeight =
-        with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.height
-                .toDp() * 0.85f
-        }
+    val keyboard = LocalSoftwareKeyboardController.current
 
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    fun addSeparator() {
+        when (val result = TagSplitPolicy.addCustomSeparator(separators, input)) {
+            is TagSplitSeparatorAddResult.Added -> {
+                separators = result.separators
+                Preferences.tagSplitCustomSeparators = result.separators
+                input = ""
+                error = null
+                keyboard?.hide()
+            }
+
+            TagSplitSeparatorAddResult.Blank -> {
+                error = R.string.tag_split_custom_separators_blank
+            }
+
+            TagSplitSeparatorAddResult.TooLong -> {
+                error = R.string.tag_split_custom_separators_too_long
+            }
+
+            TagSplitSeparatorAddResult.Duplicate -> {
+                error = R.string.tag_split_custom_separators_duplicate
+            }
+
+            TagSplitSeparatorAddResult.Full -> {
+                error = R.string.tag_split_custom_separators_full
+            }
+        }
+    }
+
+    AuroraModalContent(
+        title = stringResource(R.string.tag_split_custom_separators_title),
+        onDismissRequest = onClose,
+        confirmLabel = stringResource(R.string.action_done),
+        onConfirm = onClose,
+    ) {
         Column(
             modifier =
                 Modifier
-                    .heightIn(max = maxHeight)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(R.string.tag_split_custom_separators_title),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-            )
             Text(
                 text = stringResource(R.string.tag_split_custom_separators_description),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -132,35 +139,9 @@ private fun TagSplitCustomSeparatorsScreen(onClose: () -> Unit) {
                             { Text(stringResource(message)) }
                         },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { addSeparator() }),
                 )
-                TextButton(
-                    onClick = {
-                        when (val result = TagSplitPolicy.addCustomSeparator(separators, input)) {
-                            is TagSplitSeparatorAddResult.Added -> {
-                                separators = result.separators
-                                Preferences.tagSplitCustomSeparators = result.separators
-                                input = ""
-                                error = null
-                            }
-
-                            TagSplitSeparatorAddResult.Blank -> {
-                                error = R.string.tag_split_custom_separators_blank
-                            }
-
-                            TagSplitSeparatorAddResult.TooLong -> {
-                                error = R.string.tag_split_custom_separators_too_long
-                            }
-
-                            TagSplitSeparatorAddResult.Duplicate -> {
-                                error = R.string.tag_split_custom_separators_duplicate
-                            }
-
-                            TagSplitSeparatorAddResult.Full -> {
-                                error = R.string.tag_split_custom_separators_full
-                            }
-                        }
-                    },
-                ) {
+                TextButton(onClick = { addSeparator() }) {
                     Text(stringResource(R.string.tag_split_custom_separators_add))
                 }
             }
@@ -200,15 +181,6 @@ private fun TagSplitCustomSeparatorsScreen(onClose: () -> Unit) {
                             )
                         }
                     }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = onClose) {
-                    Text(stringResource(R.string.action_done))
                 }
             }
         }

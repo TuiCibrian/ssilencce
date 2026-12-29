@@ -22,12 +22,16 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.view.isGone
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.ssilencce.R
-import com.ssilencce.core.model.shuffle.OpenShuffleMode
+import com.ssilencce.core.model.library.PlayAllScreenType
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.sort.SongSortMode
 import com.ssilencce.data.mapper.searchFilter
 import com.ssilencce.data.model.Folder
@@ -35,12 +39,9 @@ import com.ssilencce.data.model.Song
 import com.ssilencce.databinding.FragmentDetailListBinding
 import com.ssilencce.extensions.applyHorizontalWindowInsets
 import com.ssilencce.extensions.materialSharedAxis
-import com.ssilencce.extensions.media.songCountStr
-import com.ssilencce.extensions.media.songsDurationStr
 import com.ssilencce.extensions.navigation.searchArgs
 import com.ssilencce.extensions.setSupportActionBar
 import com.ssilencce.extensions.showToast
-import com.ssilencce.extensions.utilities.buildInfoString
 import com.ssilencce.ui.ISongCallback
 import com.ssilencce.ui.adapters.song.SongAdapter
 import com.ssilencce.ui.component.base.AbsMainActivityFragment
@@ -48,11 +49,16 @@ import com.ssilencce.ui.component.base.QuickSearchHost
 import com.ssilencce.ui.component.base.QuickSearchPolicy
 import com.ssilencce.ui.component.base.QuickSearchState
 import com.ssilencce.ui.component.base.matchesDetailQuery
+import com.ssilencce.ui.component.compose.library.LibraryPlayAllHeaderSpec
+import com.ssilencce.ui.component.compose.library.bindLibraryPlayAllHeader
 import com.ssilencce.ui.component.menu.onSongMenu
 import com.ssilencce.ui.component.menu.onSongsMenu
 import com.ssilencce.ui.component.menu.showAddShortcutDialog
+import com.ssilencce.ui.screen.library.playAllFromHeader
 import com.ssilencce.util.GhostMode
+import com.ssilencce.util.Preferences
 import com.ssilencce.util.ShortcutEntityType
+import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
 
@@ -71,6 +77,7 @@ class FolderDetailFragment :
     private var allSongs: List<Song> = emptyList()
     private var quickSearchQuery: String = ""
     private var quickSearchHost: QuickSearchHost? = null
+    private val playAllHeaderState = mutableStateOf<LibraryPlayAllHeaderSpec?>(null)
 
     private val folder: Folder
         get() = detailViewModel.getFolder().value ?: Folder.empty
@@ -83,10 +90,21 @@ class FolderDetailFragment :
         _binding = FragmentDetailListBinding.bind(view)
         materialSharedAxis(view)
         setSupportActionBar(binding.toolbar)
+        // The folder name remains the fixed level label while the detail list scrolls.
+        view.findViewById<View>(R.id.app_bar)?.setTag(R.id.aurora_keep_title_visible, true)
+        if (Preferences.isAuroraAppearance) {
+            // Aurora keeps the level name in the pinned toolbar. Disable the collapsing title
+            // and hide the large header copy so the name is shown only once and cannot roll
+            // away with the play-all row.
+            binding.toolbar.title = null
+            binding.collapsingAppBarLayout.title = null
+            binding.collapsingAppBarLayout.isTitleEnabled = false
+            binding.title.isGone = true
+        }
 
         view.applyHorizontalWindowInsets()
 
-        setupButtons()
+        setupPlayAllHeader()
         setupRecyclerView()
 
         quickSearchQuery = QuickSearchState.restore(savedInstanceState)
@@ -106,20 +124,63 @@ class FolderDetailFragment :
             ).also { it.setup() }
 
         detailViewModel.getFolder().observe(viewLifecycleOwner) {
-            binding.collapsingAppBarLayout.title = it.fileName
-            binding.title.text = it.fileName
+            songAdapter.queueSource = currentQueueSource()
+            if (Preferences.isAuroraAppearance) {
+                binding.toolbar.title = it.fileName
+            } else {
+                binding.collapsingAppBarLayout.title = it.fileName
+                binding.title.text = it.fileName
+            }
             songs(it.songs)
         }
     }
 
-    private fun setupButtons() {
-        binding.playAction.setOnClickListener {
-            playerViewModel.openQueue(songAdapter.dataSet, shuffleMode = OpenShuffleMode.Off)
-        }
-        binding.shuffleAction.setOnClickListener {
-            playerViewModel.openAndShuffleQueue(songAdapter.dataSet)
+    private fun setupPlayAllHeader() {
+        binding.actions.isVisible = false
+        binding.playAllHeader?.apply {
+            isVisible = true
+            bindLibraryPlayAllHeader(playAllHeaderState)
         }
     }
+
+    private fun updatePlayAllHeader() {
+        val currentFolder = folder
+        playAllHeaderState.value =
+            if (currentFolder == Folder.empty || currentFolder.filePath.isBlank() || currentFolder.totalSongCount == 0) {
+                null
+            } else {
+                LibraryPlayAllHeaderSpec(
+                    songCount = currentFolder.totalSongCount,
+                    sourceName = currentFolder.fileName,
+                    includeSubfolders = true,
+                    // Aurora keeps the folder name in the collapsing title.
+                    showSourceName = !Preferences.isAuroraAppearance,
+                    mode = Preferences.playAllMode(PlayAllScreenType.FolderDetail),
+                    onModeSelected = { mode ->
+                        Preferences.setPlayAllMode(PlayAllScreenType.FolderDetail, mode)
+                        updatePlayAllHeader()
+                    },
+                    onPlay = { playFolder(currentFolder) },
+                )
+            }
+    }
+
+    private fun playFolder(target: Folder) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val songs = libraryViewModel.songsByFolder(target.filePath, includeSubfolders = true)
+            if (songs.isEmpty()) return@launch
+            playerViewModel.playAllFromHeader(
+                songs = songs,
+                source = QueueSource.folder(target.filePath, target.fileName),
+                mode = Preferences.playAllMode(PlayAllScreenType.FolderDetail),
+            )
+        }
+    }
+
+    private fun currentQueueSource(): QueueSource? =
+        folder
+            .takeUnless { it == Folder.empty || it.filePath.isBlank() }
+            ?.let { QueueSource.folder(it.filePath, it.fileName) }
 
     private fun setupRecyclerView() {
         songAdapter =
@@ -143,8 +204,8 @@ class FolderDetailFragment :
             return
         }
         binding.progressIndicator.hide()
-        binding.subtitle.text =
-            buildInfoString(songs.songCountStr(requireContext()), songs.songsDurationStr())
+        binding.subtitle.isVisible = false
+        updatePlayAllHeader()
         applyQuickSearch()
     }
 
@@ -171,7 +232,7 @@ class FolderDetailFragment :
         songs: List<Song>,
         menuItem: MenuItem,
     ) {
-        songs.onSongsMenu(this, menuItem)
+        songs.onSongsMenu(this, menuItem, currentQueueSource())
     }
 
     override fun onCreateMenu(
@@ -260,7 +321,7 @@ class FolderDetailFragment :
             }
 
             else -> {
-                songAdapter.dataSet.onSongsMenu(this, item)
+                songAdapter.dataSet.onSongsMenu(this, item, currentQueueSource())
             }
         }
 

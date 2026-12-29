@@ -17,11 +17,9 @@
 
 package com.ssilencce.ui.dialogs.playlists
 
-import android.app.Dialog
-import android.content.DialogInterface
 import android.os.Bundle
-import androidx.fragment.app.DialogFragment
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import com.ssilencce.R
 import com.ssilencce.data.local.room.PlaylistEntity
 import com.ssilencce.data.local.room.PlaylistWithSongs
@@ -29,30 +27,35 @@ import com.ssilencce.extensions.EXTRA_PLAYLISTS
 import com.ssilencce.extensions.extraNotNull
 import com.ssilencce.extensions.toHtml
 import com.ssilencce.extensions.withArgs
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
+import com.ssilencce.ui.component.compose.container.ConfirmModal
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.util.ShortcutEntityType
 import com.ssilencce.util.ShortcutHelper
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
-class DeletePlaylistDialog : DialogFragment() {
+class DeletePlaylistDialog : AuroraModalDialogFragment() {
     private val libraryViewModel: LibraryViewModel by activityViewModel()
     private val playlists: List<PlaylistEntity> by extraNotNull(EXTRA_PLAYLISTS)
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val titleRes: Int
-        val content: CharSequence
-        if (playlists.size > 1) {
-            titleRes = R.string.delete_playlists_title
-            content = getString(R.string.delete_x_playlists, playlists.size).toHtml()
-        } else {
-            titleRes = R.string.delete_playlist_title
-            content = getString(R.string.delete_playlist_x, playlists[0].playlistName).toHtml()
-        }
-
-        return MaterialAlertDialogBuilder(requireActivity())
-            .setTitle(titleRes)
-            .setMessage(content)
-            .setPositiveButton(R.string.delete_action) { _: DialogInterface, _: Int ->
+    @Composable
+    override fun ModalContent() {
+        val multiple = playlists.size > 1
+        ConfirmModal(
+            title =
+                stringResource(
+                    if (multiple) R.string.delete_playlists_title else R.string.delete_playlist_title,
+                ),
+            message =
+                if (multiple) {
+                    stringResource(R.string.delete_x_playlists, playlists.size).toHtml().toString()
+                } else {
+                    stringResource(R.string.delete_playlist_x, playlists[0].playlistName).toHtml().toString()
+                },
+            confirmLabel = stringResource(R.string.delete_action),
+            dismissLabel = stringResource(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
                 playlists.forEach { playlist ->
                     ShortcutHelper.remove(
                         requireContext(),
@@ -61,8 +64,10 @@ class DeletePlaylistDialog : DialogFragment() {
                     )
                 }
                 libraryViewModel.deletePlaylists(playlists)
-            }.setNegativeButton(android.R.string.cancel, null)
-            .create()
+                dismissAllowingStateLoss()
+            },
+            onDismissRequest = { dismissAllowingStateLoss() },
+        )
     }
 
     companion object {

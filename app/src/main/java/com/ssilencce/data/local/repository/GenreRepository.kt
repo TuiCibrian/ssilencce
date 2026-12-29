@@ -30,6 +30,7 @@ import android.provider.MediaStore.Audio.Genres
 import com.ssilencce.core.model.TagSplitField
 import com.ssilencce.core.model.TagSplitPolicy
 import com.ssilencce.core.model.TagSplitSettings
+import com.ssilencce.core.model.download.LyricsStatus
 import com.ssilencce.core.sort.GenreSortMode
 import com.ssilencce.core.sort.SongSortMode
 import com.ssilencce.data.local.SongDurationFilterPolicy
@@ -41,7 +42,8 @@ import com.ssilencce.extensions.utilities.mapIfValid
 import com.ssilencce.extensions.utilities.takeOrDefault
 import com.ssilencce.util.GhostMode
 import com.ssilencce.util.Preferences
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 interface GenreRepository {
     suspend fun genres(query: String): List<Genre>
@@ -58,6 +60,12 @@ interface GenreRepository {
     ): List<Song>
 
     fun song(genreId: Long): Song
+
+    /** Split genre display name for a synthetic genre id, or null for legacy MediaStore ids. */
+    suspend fun genreName(genreId: Long): String?
+
+    /** Drops the cached split-genre snapshot; the next query rescans the library. */
+    fun invalidateCache()
 }
 
 @SuppressLint("InlinedApi")
@@ -65,211 +73,184 @@ class RealGenreRepository(
     private val contentResolver: ContentResolver,
     private val songRepository: RealSongRepository,
 ) : GenreRepository {
-    private val splitGenreSongCache = ConcurrentHashMap<Long, CachedGenreSongs>()
+    private val snapshotLock = Any()
 
-    override suspend fun genres(query: String): List<Genre> {
-        val settings = Preferences.tagSplitSettings
-        if (isGenreSplittingEnabled(settings)) {
-            val songs =
-                songRepository.songs(
-                    songRepository.makeSongCursor(
-                        selection = "$GENRE_SELECTION AND ${AudioColumns.GENRE} LIKE ?",
-                        selectionValues = arrayOf("%$query%"),
-                    ),
-                )
-            val genres =
-                splitGenres(songs, settings).filter { genre ->
+    @Volatile
+    private var splitSnapshot: GenreSplitSnapshot? = null
+
+    override fun invalidateCache() {
+        splitSnapshot = null
+    }
+
+    override suspend fun genres(query: String): List<Genre> =
+        withContext(Dispatchers.IO) {
+            val settings = Preferences.tagSplitSettings
+            if (isGenreSplittingEnabled(settings)) {
+                return@withContext splitSnapshot(settings).genres.filter { genre ->
                     genre.name.contains(query, ignoreCase = true)
                 }
-            splitGenreSongCache.clear()
-            return genres
+            }
+            getGenresFromCursor(
+                makeGenreCursor(selection = "${Genres.NAME} LIKE ?", selectionValues = arrayOf("%$query%")),
+            )
         }
-        return getGenresFromCursor(
-            makeGenreCursor(selection = "${Genres.NAME} LIKE ?", selectionValues = arrayOf("%$query%")),
-        )
-    }
 
-    override suspend fun genres(): List<Genre> {
-        val settings = Preferences.tagSplitSettings
-        if (isGenreSplittingEnabled(settings)) {
-            val songs = songRepository.songs(songRepository.makeSongCursor(GENRE_SELECTION, null))
-            val genres = with(GenreSortMode.AllGenres) { splitGenres(songs, settings).sorted() }
-            splitGenreSongCache.clear()
-            return genres
-        }
-        return with(GenreSortMode.AllGenres) {
-            getGenresFromCursor(makeGenreCursor()).sorted()
-        }
-    }
-
-    override suspend fun genre(song: Song): Genre {
-        val settings = Preferences.tagSplitSettings
-        if (isGenreSplittingEnabled(settings)) {
-            TagSplitResolver.genreNames(song, settings).firstOrNull()?.let { name ->
-                val id = TagSplitPolicy.genreIdForName(name)
-                TagSplitPolicy.rememberSplitGenre(id, name)
-                return Genre(id, name, splitGenreSongsCached(id, name, settings).size)
+    override suspend fun genres(): List<Genre> =
+        withContext(Dispatchers.IO) {
+            val settings = Preferences.tagSplitSettings
+            if (isGenreSplittingEnabled(settings)) {
+                val genres = splitSnapshot(settings).genres
+                return@withContext with(GenreSortMode.AllGenres) { genres.sorted() }
+            }
+            with(GenreSortMode.AllGenres) {
+                getGenresFromCursor(makeGenreCursor()).sorted()
             }
         }
-        val uri =
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-                .buildUpon()
-                .appendEncodedPath(song.id.toString())
-                .appendEncodedPath("genres")
-                .build()
 
-        return makeGenreCursor(uri = uri).use {
-            it.takeOrDefault(Genre.EmptyGenre) { getGenreFromCursor(this) }
-        }
-    }
+    override suspend fun genre(song: Song): Genre =
+        withContext(Dispatchers.IO) {
+            val settings = Preferences.tagSplitSettings
+            if (isGenreSplittingEnabled(settings)) {
+                TagSplitResolver.genreNames(song, settings).firstOrNull()?.let { name ->
+                    val id = TagSplitPolicy.genreIdForName(name)
+                    TagSplitPolicy.rememberSplitGenre(id, name)
+                    val count = splitSnapshot(settings).songsById[id]?.size ?: 0
+                    return@withContext Genre(id, name, count)
+                }
+            }
+            val uri =
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                    .buildUpon()
+                    .appendEncodedPath(song.id.toString())
+                    .appendEncodedPath("genres")
+                    .build()
 
-    override suspend fun songs(genreId: Long): List<Song> {
-        val settings = Preferences.tagSplitSettings
-        if (TagSplitPolicy.isSplitGenreId(genreId) && isGenreSplittingEnabled(settings)) {
-            val name =
-                TagSplitPolicy.splitGenreName(genreId)
-                    ?: resolveSplitGenreName(genreId, settings)
-                    ?: return emptyList()
-            TagSplitPolicy.rememberSplitGenre(genreId, name)
-            return splitGenreSongsCached(genreId, name, settings)
+            makeGenreCursor(uri = uri)
+                .use {
+                    it.takeOrDefault(Genre.EmptyGenre) { getGenreFromCursor(this) }
+                }.takeUnless { LyricsStatus.isLyricsStatusMarker(it.name) } ?: Genre.EmptyGenre
         }
-        // The genres table only stores songs that have a genre specified,
-        // so we need to get songs without a genre a different way.
-        return if (genreId == -1L) {
-            getSongsWithNoGenre()
-        } else {
-            with(SongSortMode.GenreSongs) {
-                songRepository.songs(makeGenreSongCursor(genreId)).sorted()
+
+    override suspend fun songs(genreId: Long): List<Song> =
+        withContext(Dispatchers.IO) {
+            val settings = Preferences.tagSplitSettings
+            if (isSplitGenreId(genreId, settings)) {
+                return@withContext splitSnapshot(settings).songsById[genreId].orEmpty()
+            }
+            // The genres table only stores songs that have a genre specified,
+            // so we need to get songs without a genre a different way.
+            if (genreId == -1L) {
+                getSongsWithNoGenre()
+            } else {
+                with(SongSortMode.GenreSongs) {
+                    songRepository.songs(makeGenreSongCursor(genreId)).sorted()
+                }
             }
         }
-    }
 
     override suspend fun songs(
         genreId: Long,
         query: String,
-    ): List<Song> {
-        val settings = Preferences.tagSplitSettings
-        if (TagSplitPolicy.isSplitGenreId(genreId) && isGenreSplittingEnabled(settings)) {
-            val name =
-                TagSplitPolicy.splitGenreName(genreId)
-                    ?: resolveSplitGenreName(genreId, settings)
-                    ?: return emptyList()
-            TagSplitPolicy.rememberSplitGenre(genreId, name)
-            return splitGenreSongs(name, settings, query)
+    ): List<Song> =
+        withContext(Dispatchers.IO) {
+            val settings = Preferences.tagSplitSettings
+            if (isSplitGenreId(genreId, settings)) {
+                return@withContext filterByQuery(splitSnapshot(settings).songsById[genreId].orEmpty(), query)
+            }
+            // The genres table only stores songs that have a genre specified,
+            // so we need to get songs without a genre a different way.
+            val pattern = RealSongRepository.generateSearchPattern(query)
+            if (genreId == -1L) {
+                emptyList()
+            } else {
+                songRepository.songs(
+                    makeGenreSongCursor(
+                        genreId = genreId,
+                        selection = "${RealSongRepository.BASE_SELECTION} AND (${pattern.first})",
+                        selectionValues = pattern.second,
+                    ),
+                )
+            }
         }
-        // The genres table only stores songs that have a genre specified,
-        // so we need to get songs without a genre a different way.
-        val pattern = RealSongRepository.generateSearchPattern(query)
-        return if (genreId == -1L) {
-            emptyList()
-        } else {
-            songRepository.songs(
-                makeGenreSongCursor(
-                    genreId = genreId,
-                    selection = "${RealSongRepository.BASE_SELECTION} AND (${pattern.first})",
-                    selectionValues = pattern.second,
-                ),
-            )
-        }
-    }
 
     override fun song(genreId: Long): Song {
         val settings = Preferences.tagSplitSettings
-        if (TagSplitPolicy.isSplitGenreId(genreId) && isGenreSplittingEnabled(settings)) {
-            val name =
-                TagSplitPolicy.splitGenreName(genreId)
-                    ?: resolveSplitGenreName(genreId, settings)
-                    ?: return Song.emptySong
-            TagSplitPolicy.rememberSplitGenre(genreId, name)
-            return splitGenreSongsCached(genreId, name, settings).firstOrNull() ?: Song.emptySong
+        if (isSplitGenreId(genreId, settings)) {
+            return splitSnapshot(settings).songsById[genreId]?.firstOrNull() ?: Song.emptySong
         }
         return songRepository.song(makeGenreSongCursor(genreId, skipDurationFilter = true))
     }
 
+    override suspend fun genreName(genreId: Long): String? =
+        withContext(Dispatchers.IO) {
+            val settings = Preferences.tagSplitSettings
+            if (isSplitGenreId(genreId, settings)) {
+                splitSnapshot(settings).genresById[genreId]?.name
+                    ?: TagSplitPolicy.splitGenreName(genreId)
+            } else {
+                null
+            }
+        }
+
     private fun isGenreSplittingEnabled(settings: TagSplitSettings): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && settings.isEnabled(TagSplitField.Genre)
 
-    private fun splitGenres(
-        songs: List<Song>,
-        settings: TagSplitSettings,
-    ): List<Genre> {
-        val groups = LinkedHashMap<String, MutableList<Song>>()
-        val names = HashMap<String, String>()
-        songs.forEach { song ->
-            TagSplitResolver.genreNames(song, settings).forEach { name ->
-                val key = TagSplitPolicy.key(name) ?: return@forEach
-                names.putIfAbsent(key, TagSplitPolicy.normalizeName(name) ?: name)
-                groups.getOrPut(key) { mutableListOf() }.add(song)
-            }
-        }
-        return groups.map { (key, group) ->
-            val name = names.getValue(key)
-            val id = TagSplitPolicy.genreIdForName(name)
-            TagSplitPolicy.rememberSplitGenre(id, name)
-            Genre(id, name, group.size)
-        }
-    }
-
-    private fun splitGenreSongs(
-        name: String,
-        settings: TagSplitSettings,
-        query: String? = null,
-    ): List<Song> {
-        val targetKey = TagSplitPolicy.key(name) ?: return emptyList()
-        val pattern = query?.let(RealSongRepository::generateSearchPattern)
-        val selection = pattern?.let { "$GENRE_SELECTION AND (${it.first})" } ?: GENRE_SELECTION
-        val songs =
-            songRepository.songs(
-                songRepository.makeSongCursor(
-                    selection = selection,
-                    selectionValues = pattern?.second,
-                ),
-            )
-        return with(SongSortMode.GenreSongs) {
-            songs
-                .filter { song ->
-                    TagSplitResolver.genreNames(song, settings).any {
-                        TagSplitPolicy.key(it) == targetKey
-                    }
-                }.sorted()
-        }
-    }
-
-    /**
-     * Split-genre covers ask for the same genre songs repeatedly while the grid scrolls, so keep
-     * the resolved subset briefly instead of scanning the library for every bind.
-     */
-    private fun splitGenreSongsCached(
+    private fun isSplitGenreId(
         genreId: Long,
-        name: String,
         settings: TagSplitSettings,
-    ): List<Song> {
+    ): Boolean = TagSplitPolicy.isSplitGenreId(genreId) && isGenreSplittingEnabled(settings)
+
+    private fun splitSnapshot(settings: TagSplitSettings): GenreSplitSnapshot {
+        val signature = settingsSignature(settings)
         val now = SystemClock.elapsedRealtime()
-        splitGenreSongCache[genreId]
-            ?.takeIf { now - it.timestampMillis <= SPLIT_GENRE_SONGS_CACHE_TTL_MS }
-            ?.let { return it.songs }
-        val songs = splitGenreSongs(name, settings)
-        if (splitGenreSongCache.size >= MAX_SPLIT_GENRE_SONGS_CACHE_ENTRIES) {
-            splitGenreSongCache.clear()
+        splitSnapshot?.takeIf { it.matches(signature, now) }?.let { return it }
+        return synchronized(snapshotLock) {
+            val lockedNow = SystemClock.elapsedRealtime()
+            splitSnapshot?.takeIf { it.matches(signature, lockedNow) }
+                ?: run {
+                    val songs = songRepository.songs(songRepository.makeSongCursor(GENRE_SELECTION, null))
+                    GenreSplitIndexBuilder
+                        .build(songs, settings, signature, lockedNow)
+                        .also { splitSnapshot = it }
+                }
         }
-        splitGenreSongCache[genreId] = CachedGenreSongs(songs, now)
-        return songs
     }
 
-    private fun resolveSplitGenreName(
-        genreId: Long,
-        settings: TagSplitSettings,
-    ): String? =
-        songRepository
-            .songs(songRepository.makeSongCursor(GENRE_SELECTION, null))
-            .firstNotNullOfOrNull { song ->
-                val names =
-                    if (settings.isEnabled(TagSplitField.Genre)) {
-                        TagSplitResolver.genreNames(song, settings)
-                    } else {
-                        listOfNotNull(TagSplitPolicy.normalizeName(song.genreName))
-                    }
-                names.firstOrNull { TagSplitPolicy.genreIdForName(it) == genreId }
+    private fun GenreSplitSnapshot.matches(
+        signature: String,
+        now: Long,
+    ): Boolean = this.signature == signature && now - builtAtMillis <= SPLIT_SNAPSHOT_TTL_MS
+
+    private fun settingsSignature(settings: TagSplitSettings): String =
+        buildString {
+            append(settings.isEnabled(TagSplitField.Genre))
+            settings.separators.forEach { separator ->
+                append('\u0000')
+                append(separator)
             }
+            append('\u0001')
+            append(Preferences.minimumSongDuration)
+            append('\u0001')
+            append(Preferences.maximumSongDuration)
+            append('\u0001')
+            append(GhostMode.isFilteringActive)
+            append('\u0001')
+            append(Preferences.whitelistEnabled)
+            append('\u0001')
+            append(Preferences.blacklistEnabled)
+        }
+
+    private fun filterByQuery(
+        songs: List<Song>,
+        query: String,
+    ): List<Song> {
+        val needle = query.trim()
+        if (needle.isEmpty()) return songs
+        return songs.filter { song ->
+            song.title.contains(needle, ignoreCase = true) ||
+                song.artistName.contains(needle, ignoreCase = true) ||
+                song.albumName.contains(needle, ignoreCase = true)
+        }
+    }
 
     private fun getSongCount(genreId: Long): Int {
         val ghostSelection = GhostMode.exclusionSelection()
@@ -318,7 +299,8 @@ class RealGenreRepository(
         cursor.use {
             it
                 .mapIfValid { getGenreFromCursor(this) }
-                .filter { genre -> genre.id > -1 && genre.songCount > 0 }
+                // Legacy lyrics-status markers are statuses, never genres (run-12 fw2).
+                .filter { genre -> genre.id > -1 && genre.songCount > 0 && !LyricsStatus.isLyricsStatusMarker(genre.name) }
         }
 
     private fun makeGenreCursor(
@@ -371,12 +353,6 @@ class RealGenreRepository(
 
     private companion object {
         const val GENRE_SELECTION = "${AudioColumns.GENRE} IS NOT NULL AND ${AudioColumns.GENRE} != ''"
-        const val SPLIT_GENRE_SONGS_CACHE_TTL_MS = 10_000L
-        const val MAX_SPLIT_GENRE_SONGS_CACHE_ENTRIES = 256
+        const val SPLIT_SNAPSHOT_TTL_MS = 10_000L
     }
 }
-
-private data class CachedGenreSongs(
-    val songs: List<Song>,
-    val timestampMillis: Long,
-)

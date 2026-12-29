@@ -25,42 +25,18 @@ fun Album.searchFilter(context: Context) =
         ),
     )
 
-fun Artist.searchFilter(context: Context): SmartSearchFilter =
-    if (isAlbumArtist) {
-        SmartSearchFilter(
-            context.getString(R.string.search_artist_x_label, displayName()),
-            null,
-            FilterSelection(
-                SearchQuery.FilterMode.Songs,
-                MediaStore.Audio.AudioColumns.TITLE,
-                "${MediaStore.Audio.AudioColumns.ALBUM_ARTIST}=?",
-                name,
-            ),
-            FilterSelection(
-                SearchQuery.FilterMode.Albums,
-                MediaStore.Audio.AudioColumns.ALBUM,
-                "${MediaStore.Audio.AudioColumns.ALBUM_ARTIST}=?",
-                name,
-            ),
-        )
-    } else {
-        SmartSearchFilter(
-            context.getString(R.string.search_artist_x_label, displayName()),
-            null,
-            FilterSelection(
-                SearchQuery.FilterMode.Songs,
-                MediaStore.Audio.AudioColumns.TITLE,
-                "${MediaStore.Audio.AudioColumns.ARTIST_ID}=?",
-                id.toString(),
-            ),
-            FilterSelection(
-                SearchQuery.FilterMode.Albums,
-                MediaStore.Audio.AudioColumns.ALBUM,
-                "${MediaStore.Audio.AudioColumns.ARTIST_ID}=?",
-                id.toString(),
-            ),
-        )
-    }
+fun Artist.searchFilter(context: Context): SearchFilter {
+    val tagType =
+        when {
+            isComposer -> BasicSearchFilter.Argument.COMPOSER
+            isAlbumArtist -> BasicSearchFilter.Argument.ALBUM_ARTIST
+            else -> BasicSearchFilter.Argument.ARTIST
+        }
+    return BasicSearchFilter(
+        context.getString(R.string.search_artist_x_label, displayName()),
+        BasicSearchFilter.Argument(name, tagType),
+    )
+}
 
 fun Folder.searchFilter(context: Context): SearchFilter =
     BasicSearchFilter(

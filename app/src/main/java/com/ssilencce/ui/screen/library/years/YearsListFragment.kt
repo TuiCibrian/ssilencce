@@ -28,6 +28,7 @@ import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import com.ssilencce.R
 import com.ssilencce.core.model.GridViewType
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.sort.YearSortMode
 import com.ssilencce.data.model.ReleaseYear
 import com.ssilencce.ui.IYearCallback
@@ -43,7 +44,6 @@ class YearsListFragment :
     IYearCallback,
     QuickSearchable {
     override val titleRes: Int = R.string.release_years_label
-    override val isShuffleVisible: Boolean = false
 
     private var allYears: List<ReleaseYear> = emptyList()
     override var quickSearchQuery: String = ""
@@ -101,7 +101,7 @@ class YearsListFragment :
     override fun yearMenuItemClick(
         year: ReleaseYear,
         menuItem: MenuItem,
-    ): Boolean = year.songs.onSongsMenu(this, menuItem)
+    ): Boolean = year.songs.onSongsMenu(this, menuItem, QueueSource.year(year.year, year.name))
 
     override fun yearsMenuItemClick(
         selection: List<ReleaseYear>,

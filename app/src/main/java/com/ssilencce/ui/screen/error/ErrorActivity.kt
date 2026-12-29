@@ -67,7 +67,7 @@ class ErrorActivity : AbsThemeActivity() {
             ShareCompat
                 .IntentBuilder(this)
                 .setSubject("${getString(R.string.app_name)} - crash log")
-                .setText("Please, add a description of the problem")
+                .setText(getString(R.string.crash_report_description))
                 .setType("*/*")
                 .setStream(FileProvider.getUriForFile(this, fileProviderAuthority, file))
                 .setChooserTitle(R.string.uncaught_error_send)

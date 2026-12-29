@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
+import com.ssilencce.R
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.model.shuffle.OpenShuffleMode
 import com.ssilencce.data.model.Song
 import com.ssilencce.ui.screen.player.PlayerViewModel
@@ -88,6 +90,7 @@ class GhostSearchFragment : Fragment() {
             queue = songs,
             position = position.coerceIn(songs.indices),
             shuffleMode = OpenShuffleMode.Off,
+            source = QueueSource.smartList("GhostSearch", getString(R.string.queue_source_ghost_search)),
         )
     }
 }

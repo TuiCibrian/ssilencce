@@ -18,10 +18,12 @@
 package com.ssilencce.ui.component.views;
 
 import android.content.Context;
+import android.os.Parcelable;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 
 import androidx.annotation.NonNull;
+import androidx.customview.view.AbsSavedState;
 import androidx.viewpager.widget.ViewPager;
 
 import com.ssilencce.util.Preferences;
@@ -44,6 +46,13 @@ public class AlbumCoverViewPager extends ViewPager {
 
 	public void setAllowSwiping(boolean allowSwiping) {
 		this.allowSwiping = allowSwiping;
+	}
+
+	@Override
+	public void onRestoreInstanceState(Parcelable state) {
+		// Cover pages are always rebuilt from the live queue. Restoring a previous adapter state
+		// and page position can resurrect pages from a queue/session that no longer exists.
+		super.onRestoreInstanceState(AbsSavedState.EMPTY_STATE);
 	}
 
 	@Override

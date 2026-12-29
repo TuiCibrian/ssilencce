@@ -18,9 +18,7 @@
 package com.ssilencce.ui.dialogs.songs
 
 import android.app.Activity
-import android.app.Dialog
 import android.app.PendingIntent
-import android.content.DialogInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -29,18 +27,37 @@ import android.util.Log
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.os.BundleCompat
-import androidx.core.view.isVisible
-import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
 import com.ssilencce.data.model.Song
-import com.ssilencce.databinding.DialogDeleteSongsBinding
-import com.ssilencce.extensions.*
+import com.ssilencce.extensions.EXTRA_SONGS
 import com.ssilencce.extensions.files.isSAFAccessGranted
 import com.ssilencce.extensions.files.isSAFRequiredForSongs
 import com.ssilencce.extensions.media.displayTitle
+import com.ssilencce.extensions.showToast
+import com.ssilencce.extensions.withArgs
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
+import com.ssilencce.ui.component.compose.container.AuroraModalContent
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
+import com.ssilencce.ui.component.compose.container.ConfirmModal
 import com.ssilencce.ui.dialogs.SAFDialog
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.util.MusicUtil
@@ -54,19 +71,35 @@ import org.koin.androidx.viewmodel.ext.android.activityViewModel
  * @author Christians M. A. (mardous)
  */
 class DeleteSongsDialog :
-    DialogFragment(),
+    AuroraModalDialogFragment(),
     SAFDialog.SAFResultListener {
     private val libraryViewModel: LibraryViewModel by activityViewModel()
 
     private lateinit var songs: MutableList<Song>
 
-    private var binding: DialogDeleteSongsBinding? = null
     private var songsToDelete: List<Song>? = null
+    private var deleting by mutableStateOf(false)
+    private var deleteDone by mutableStateOf(0)
+    private var deleteTotal by mutableStateOf(0)
+    private var deleteProgressText by mutableStateOf<String?>(null)
+    private var failureMessage by mutableStateOf<String?>(null)
+    private var deleteRequestStarted by mutableStateOf(false)
 
-    override fun onSAFResult(treeUri: Uri?) {
-        if (treeUri != null) {
-            onDeleteSongs(songsToDelete)
+    private val deleteResultLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                libraryViewModel.deleteSongs(songs)
+            }
+            dismissAllowingStateLoss()
         }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        songs =
+            BundleCompat
+                .getParcelableArrayList(requireArguments(), EXTRA_SONGS, Song::class.java)!!
+                .distinct()
+                .toMutableList()
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -77,65 +110,77 @@ class DeleteSongsDialog :
             MediaStore.createDeleteRequest(requireActivity().contentResolver, uris)
         }
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        songs =
-            BundleCompat
-                .getParcelableArrayList(requireArguments(), EXTRA_SONGS, Song::class.java)!!
-                .distinct()
-                .toMutableList()
+    @Composable
+    override fun ModalContent() {
+        failureMessage?.let { message ->
+            ConfirmModal(
+                title = stringResource(R.string.delete_songs_title),
+                message = message,
+                confirmLabel = stringResource(R.string.close_action),
+                dismissLabel = null,
+                onConfirm = { dismissAllowingStateLoss() },
+                onDismissRequest = { dismissAllowingStateLoss() },
+            )
+            return
+        }
 
-        if (hasR()) {
-            val deleteResultLauncher =
-                registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-                    if (result.resultCode == Activity.RESULT_OK) {
-                        libraryViewModel.deleteSongs(songs)
-                        dismiss()
-                    } else {
-                        dismiss()
-                    }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!deleteRequestStarted) {
+                LaunchedEffect(Unit) {
+                    deleteRequestStarted = true
+                    launchSystemDeleteRequest()
                 }
-
-            try {
-                val pendingIntent = createDeleteRequest(songs.map { it.uri })
-                deleteResultLauncher.launch(
-                    IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+            }
+            AuroraModalContent(
+                title =
+                    stringResource(
+                        if (songs.size == 1) R.string.delete_song_title else R.string.delete_songs_title,
+                    ),
+                onDismissRequest = {},
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    AuroraLoadingIndicator()
+                }
+                Text(
+                    text = stringResource(R.string.deleting_songs),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
-                return MaterialAlertDialogBuilder(requireContext())
-                    .setView(R.layout.dialog_deleting_songs)
-                    .create()
-            } catch (t: Throwable) {
-                return MaterialAlertDialogBuilder(requireContext())
-                    .setMessage("Failed to delete songs: ${t.localizedMessage}")
-                    .create()
             }
         } else {
-            val titleRes: Int
-            val message: CharSequence
-            if (songs.size == 1) {
-                titleRes = R.string.delete_song_title
-                message = getString(R.string.delete_the_song_x, songs[0].displayTitle())
-            } else {
-                titleRes = R.string.delete_songs_title
-                message = getString(R.string.delete_x_songs, songs.size)
-            }
-            return MaterialAlertDialogBuilder(requireContext())
-                .setTitle(titleRes)
-                .also {
-                    binding = DialogDeleteSongsBinding.inflate(layoutInflater.cloneInContext(it.context))
-                    binding!!.message.text = message
-                }.setView(binding!!.root)
-                .setPositiveButton(R.string.delete_action, null)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setCancelable(false)
-                .create { dialog ->
-                    dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                        onStartDeletion(songs)
-                    }
-                }
+            DeleteConfirmContent(
+                songs = songs,
+                deleting = deleting,
+                deleteDone = deleteDone,
+                deleteTotal = deleteTotal,
+                deleteProgressText = deleteProgressText,
+                onConfirm = { onStartDeletion(songs) },
+                onDismiss = { dismissAllowingStateLoss() },
+            )
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun launchSystemDeleteRequest() {
+        try {
+            val pendingIntent = createDeleteRequest(songs.map { it.uri })
+            deleteResultLauncher.launch(
+                IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+            )
+        } catch (t: Throwable) {
+            failureMessage =
+                getString(
+                    R.string.saf_delete_failed,
+                    t.localizedMessage ?: t.javaClass.simpleName,
+                )
         }
     }
 
     private fun onStartDeletion(songsToDelete: List<Song>) {
+        if (deleting) return
         this.songsToDelete = ArrayList(songsToDelete)
         if (!songsToDelete.isSAFRequiredForSongs()) {
             onDeleteSongs(songsToDelete)
@@ -148,49 +193,48 @@ class DeleteSongsDialog :
         }
     }
 
+    override fun onSAFResult(treeUri: Uri?) {
+        if (treeUri != null) {
+            onDeleteSongs(songsToDelete)
+        }
+    }
+
     private fun onDeleteSongs(songs: List<Song>?) {
-        if (songs.isNullOrEmpty()) {
+        if (songs.isNullOrEmpty() || deleting) {
             return
         }
 
+        deleting = true
+        deleteDone = 0
+        deleteTotal = songs.size
+        deleteProgressText = getString(R.string.deleting_songs)
+
         lifecycleScope.launch {
-            requireAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = false
-            requireAlertDialog().getButton(DialogInterface.BUTTON_NEGATIVE)?.isEnabled = false
-
-            binding?.let {
-                it.message.setText(R.string.deleting_songs)
-                it.progress.isVisible = true
-                it.progressText.isVisible = true
-            }
-
             withContext(IO) {
                 try {
                     MusicUtil.deleteTracks(
                         requireContext(),
                         songs,
                         onProgress = { song: Song, progress: Int, max: Int ->
-                            requestContext { context ->
-                                binding?.let { nonNullBinding ->
-                                    nonNullBinding.progressText.text =
-                                        context.getString(
-                                            R.string.song_x_of_x,
-                                            progress,
-                                            max,
-                                            song.displayTitle(),
-                                        )
-                                    nonNullBinding.progress.isIndeterminate = false
-                                    nonNullBinding.progress.progress = progress
-                                    nonNullBinding.progress.max = max
-                                }
+                            activity?.runOnUiThread {
+                                deleteDone = progress
+                                deleteTotal = max
+                                deleteProgressText =
+                                    getString(
+                                        R.string.song_x_of_x,
+                                        progress,
+                                        max,
+                                        song.displayTitle(),
+                                    )
                             }
                         },
                         onCompleted = { deleted ->
-                            requestContext {
-                                it.showToast(
+                            activity?.runOnUiThread {
+                                showToast(
                                     if (deleted == 1) {
-                                        it.getString(R.string.deleted_one_song)
+                                        getString(R.string.deleted_one_song)
                                     } else {
-                                        it.getString(R.string.deleted_x_songs, deleted)
+                                        getString(R.string.deleted_x_songs, deleted)
                                     },
                                 )
                                 dismissAllowingStateLoss()
@@ -199,6 +243,14 @@ class DeleteSongsDialog :
                     )
                 } catch (t: Throwable) {
                     Log.e("DeleteSongsDialog", "${songs.size} song deletion failed", t)
+                    activity?.runOnUiThread {
+                        deleting = false
+                        failureMessage =
+                            getString(
+                                R.string.saf_delete_failed,
+                                t.localizedMessage ?: t.javaClass.simpleName,
+                            )
+                    }
                 }
             }
         }
@@ -211,5 +263,58 @@ class DeleteSongsDialog :
             DeleteSongsDialog().withArgs {
                 putParcelableArrayList(EXTRA_SONGS, ArrayList(songs))
             }
+    }
+}
+
+@Composable
+private fun DeleteConfirmContent(
+    songs: List<Song>,
+    deleting: Boolean,
+    deleteDone: Int,
+    deleteTotal: Int,
+    deleteProgressText: String?,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val title =
+        stringResource(
+            if (songs.size == 1) R.string.delete_song_title else R.string.delete_songs_title,
+        )
+    if (deleting) {
+        AuroraModalContent(
+            title = title,
+            onDismissRequest = {},
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LinearProgressIndicator(
+                    progress = {
+                        if (deleteTotal == 0) 0f else deleteDone.toFloat() / deleteTotal
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = deleteProgressText ?: stringResource(R.string.deleting_songs),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    } else {
+        ConfirmModal(
+            title = title,
+            message =
+                if (songs.size == 1) {
+                    stringResource(R.string.delete_the_song_x, songs[0].displayTitle())
+                } else {
+                    stringResource(R.string.delete_x_songs, songs.size)
+                },
+            confirmLabel = stringResource(R.string.delete_action),
+            dismissLabel = stringResource(R.string.action_cancel),
+            destructive = true,
+            onConfirm = onConfirm,
+            onDismissRequest = onDismiss,
+        )
     }
 }

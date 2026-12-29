@@ -15,9 +15,6 @@
         android:id="@+id/action_pause_after_this_song"
         android:title="@string/queue_action_pause_after_this_song" />
     <item
-        android:id="@+id/action_play_after_current"
-        android:title="@string/queue_action_play_after_current" />
-    <item
         android:id="@+id/action_load_next_and_pause"
         android:title="@string/queue_action_load_next_and_pause" />
     <item
@@ -65,6 +62,20 @@
     <item
         android:id="@+id/action_trim_audio"
         android:title="@string/action_trim_audio"/>
+    <item
+        android:id="@+id/action_set_song_video"
+        android:title="@string/action_set_song_video"/>
+    <item
+        android:id="@+id/action_remove_song_video"
+        android:title="@string/action_remove_song_video"/>
+    <item
+        android:id="@+id/action_song_video_visibility"
+        android:title="@string/action_song_video_show_cover"
+        android:visible="false"/>
+    <item
+        android:id="@+id/action_song_video_adjust"
+        android:title="@string/action_song_video_adjust"
+        android:visible="false"/>
     <item
         android:id="@+id/action_share"
         android:title="@string/action_share"/>

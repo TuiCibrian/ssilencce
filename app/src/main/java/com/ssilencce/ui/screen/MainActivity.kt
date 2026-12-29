@@ -18,7 +18,6 @@ import androidx.navigation.findNavController
 import androidx.navigation.fragment.FragmentNavigator
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.setupWithNavController
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.ssilencce.R
@@ -27,6 +26,8 @@ import com.ssilencce.core.model.MediaEvent
 import com.ssilencce.core.model.navigation.AuroraStartDestinationPolicy
 import com.ssilencce.core.model.shuffle.OpenShuffleMode
 import com.ssilencce.core.model.shuffle.ShuffleModeState
+import com.ssilencce.data.download.DownloadsFeature
+import com.ssilencce.data.local.tags.ExtraTagsIndex
 import com.ssilencce.data.model.Genre
 import com.ssilencce.data.model.Song
 import com.ssilencce.data.model.network.NetworkFeature
@@ -39,13 +40,21 @@ import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.utilities.toEnum
 import com.ssilencce.extensions.whichFragment
 import com.ssilencce.playback.Playback
+import com.ssilencce.playback.PlaybackDiagnostics
 import com.ssilencce.playback.library.MediaIDs
 import com.ssilencce.ui.IScrollHelper
 import com.ssilencce.ui.component.base.AbsSlidingMusicPanelActivity
 import com.ssilencce.ui.dialogs.AudioFocusAskDialog
 import com.ssilencce.ui.dialogs.playlists.AddToPlaylistDialog
+import com.ssilencce.ui.screen.download.DownloadShareLinks
+import com.ssilencce.ui.screen.download.extractDownloadUrl
+import com.ssilencce.ui.screen.download.isCatalogLink
+import com.ssilencce.ui.screen.download.isYouTubeLink
 import com.ssilencce.ui.screen.lockscreen.LockScreenEntityLauncher
 import com.ssilencce.ui.screen.lockscreen.LockScreenEntityType
+import com.ssilencce.ui.screen.player.RepeatOptionsDialog
+import com.ssilencce.ui.screen.settings.PlaybackDeathBatteryDialog
+import com.ssilencce.ui.screen.settings.SettingsFragment
 import com.ssilencce.ui.screen.setup.SetupWizardActivity
 import com.ssilencce.ui.screen.update.UpdateDialog
 import com.ssilencce.ui.screen.update.UpdateSearchResult
@@ -54,13 +63,16 @@ import com.ssilencce.util.GhostMode
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.ShortcutEntityType
 import com.ssilencce.util.ShortcutHelper
+import com.ssilencce.util.oem.PowerManagementGuide
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.viewmodel.ext.android.viewModel
+import org.koin.core.context.GlobalContext
 
 /**
  * @author Christians M. A. (mardous)
@@ -90,9 +102,22 @@ class MainActivity :
                 playerViewModel.cancelAudioFocus(requestId)
             }
         }
+        supportFragmentManager.setFragmentResultListener(PlaybackDeathBatteryDialog.RESULT_KEY, this) { _, result ->
+            if (result.getBoolean(PlaybackDeathBatteryDialog.ARG_OPEN_GUIDE)) {
+                openBatteryGuideFromSettings()
+            }
+        }
 
         updateTabs()
         setupNavigationController()
+        maybeShowPlaybackDeathBatteryPrompt()
+        if (savedInstanceState == null) {
+            GlobalContext.getOrNull()?.get<ExtraTagsIndex>()?.let { index ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching { index.refresh() }
+                }
+            }
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -118,10 +143,29 @@ class MainActivity :
             }
         }
 
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                playerViewModel.appMessage.collect { message ->
+                    showToast(getString(message.messageRes, *message.formatArgs.toTypedArray()))
+                }
+            }
+        }
+
         val shortcutManager = getSystemService<ShortcutManager>()
         shortcutManager?.removeDynamicShortcuts(OLD_SHORTCUT_IDS)
 
         prepareUpdateViewModel()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        PlaybackDiagnostics.setBackgroundDeathListener(::maybeShowPlaybackDeathBatteryPrompt)
+        maybeShowPlaybackDeathBatteryPrompt()
+    }
+
+    override fun onPause() {
+        PlaybackDiagnostics.setBackgroundDeathListener(null)
+        super.onPause()
     }
 
     override fun onConnected(controller: MediaController) {
@@ -195,19 +239,6 @@ class MainActivity :
         return Futures.immediateFuture(sessionResult)
     }
 
-    fun scanAllPaths() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.scan_media)
-            .setMessage(R.string.scan_media_message)
-            .setPositiveButton(R.string.scan_media_positive) { _, _ ->
-                libraryViewModel.scanAllPaths(this).observe(this) {
-                    // TODO show detailed info about scanned songs
-                    showToast(R.string.scan_finished)
-                }
-            }.setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
     private fun setupNavigationController() {
         val navController = whichFragment<NavHostFragment>(R.id.fragment_container).navController
         val navInflater = navController.navInflater
@@ -217,7 +248,7 @@ class MainActivity :
                 navController.navigatorProvider.getNavigator(FragmentNavigator::class.java).createDestination().apply {
                     id = R.id.nav_queue
                     setClassName("com.ssilencce.ui.screen.queue.AuroraQueueFragment")
-                    label = getString(R.string.playing_queue_label)
+                    label = getString(R.string.queue_label)
                 },
             )
         }
@@ -276,7 +307,7 @@ class MainActivity :
                 if (Preferences.isRememberLastPage) saveTab(destination.id)
                 setBottomNavVisibility(
                     visible = true,
-                    hideBottomSheet = if (destination.id in listOf(R.id.nav_lyrics_editor, R.id.nav_play_info, R.id.nav_about)) true else null,
+                    hideBottomSheet = if (destination.id in listOf(R.id.nav_lyrics_editor, R.id.nav_play_info, R.id.nav_about, R.id.nav_profile, R.id.nav_profile_customize, R.id.nav_downloads)) true else null,
                 )
                 return@addOnDestinationChangedListener
             }
@@ -305,6 +336,9 @@ class MainActivity :
                 R.id.nav_lyrics_editor,
                 R.id.nav_play_info,
                 R.id.nav_about,
+                R.id.nav_profile,
+                R.id.nav_profile_customize,
+                R.id.nav_downloads,
                 -> {
                     setBottomNavVisibility(visible = false, hideBottomSheet = true)
                 }
@@ -336,6 +370,13 @@ class MainActivity :
         intent: Intent,
         canRestorePlayback: Boolean,
     ) {
+        // A Spotify/Deezer/YouTube link shared or opened into the app opens the Downloads
+        // flow instead of the audio-file handling below. The alias only exists on builds
+        // with the feature; the availability check keeps every other build untouched.
+        if ((intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_VIEW) && openDownloadsLink(intent)) {
+            setIntent(Intent())
+            return
+        }
         when (intent.action) {
             APP_SHORTCUT_LAST_ADDED -> {
                 playerViewModel.playMediaId(MediaIDs.LAST_ADDED)
@@ -377,6 +418,11 @@ class MainActivity :
                 setIntent(Intent())
             }
 
+            ACTION_OPEN_REPEAT_OPTIONS -> {
+                openRepeatOptions()
+                setIntent(Intent())
+            }
+
             else -> {
                 libraryViewModel.handleIntent(intent).observe(this) { result ->
                     if (result.handled) {
@@ -399,10 +445,71 @@ class MainActivity :
         }
     }
 
+    /**
+     * Opens the Downloads flow for a shared/opened Spotify, Deezer or YouTube link.
+     * Returns false when the intent carries no such link (or the build has no downloads
+     * feature), leaving the regular playback/library handling untouched.
+     */
+    private fun openDownloadsLink(intent: Intent): Boolean {
+        val downloadsAvailable =
+            runCatching { GlobalContext.getOrNull()?.get<DownloadsFeature>()?.isAvailable }.getOrDefault(false) == true
+        if (!downloadsAvailable || isFinishing || isDestroyed) return false
+        val raw =
+            when (intent.action) {
+                Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+                Intent.ACTION_VIEW -> intent.dataString
+                else -> null
+            }
+        val link = raw?.let(::extractDownloadUrl) ?: return false
+        if (!isCatalogLink(link) && !isYouTubeLink(link)) return false
+        DownloadShareLinks.offer(link)
+        runCatching {
+            val navController = whichFragment<NavHostFragment>(R.id.fragment_container).navController
+            if (navController.currentDestination?.id != R.id.nav_downloads) {
+                navController.navigate(R.id.nav_downloads)
+            }
+        }
+        return true
+    }
+
     private fun openGhostSearch() {
         val navController = whichFragment<NavHostFragment>(R.id.fragment_container).navController
         if (navController.currentDestination?.id != R.id.nav_ghost_search) {
             navController.navigate(R.id.nav_ghost_search)
+        }
+    }
+
+    private fun maybeShowPlaybackDeathBatteryPrompt() {
+        if (!PlaybackDiagnostics.consumeBackgroundPlaybackDeath()) return
+        if (Preferences.playbackDeathBatteryPromptShown) return
+        if (isFinishing || isDestroyed) return
+        if (!PowerManagementGuide.isPlaybackBatteryRestricted(this)) return
+        Preferences.playbackDeathBatteryPromptShown = true
+        if (supportFragmentManager.findFragmentByTag(PlaybackDeathBatteryDialog.TAG) == null) {
+            PlaybackDeathBatteryDialog.show(supportFragmentManager)
+        }
+    }
+
+    private fun openBatteryGuideFromSettings() {
+        if (isFinishing || isDestroyed) return
+        val navController = whichFragment<NavHostFragment>(R.id.fragment_container).navController
+        navController.navigate(
+            R.id.nav_settings,
+            Bundle().apply { putBoolean(SettingsFragment.ARG_OPEN_BATTERY_GUIDE, true) },
+        )
+    }
+
+    private fun openRepeatOptions() {
+        if (isFinishing || isDestroyed) return
+        if (supportFragmentManager.findFragmentByTag(RepeatOptionsDialog.TAG) != null) return
+        val dialog = RepeatOptionsDialog()
+        if (supportFragmentManager.isStateSaved) {
+            supportFragmentManager
+                .beginTransaction()
+                .add(dialog, RepeatOptionsDialog.TAG)
+                .commitAllowingStateLoss()
+        } else {
+            dialog.show(supportFragmentManager, RepeatOptionsDialog.TAG)
         }
     }
 
@@ -604,6 +711,7 @@ class MainActivity :
     companion object {
         const val ACTION_ADD_TO_PLAYLIST = "com.ssilencce.action.ADD_TO_PLAYLIST"
         const val ACTION_OPEN_GHOST_SEARCH = "com.ssilencce.action.OPEN_GHOST_SEARCH"
+        const val ACTION_OPEN_REPEAT_OPTIONS = "com.ssilencce.action.OPEN_REPEAT_OPTIONS"
         private const val ADD_TO_PLAYLIST_TIMEOUT_MS = 1500L
 
         private const val APP_SHORTCUT_LAST_ADDED = "com.ssilencce.shortcut.LAST_ADDED"

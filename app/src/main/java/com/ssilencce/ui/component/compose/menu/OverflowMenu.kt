@@ -217,60 +217,80 @@ private fun DropDownMenuInternal(
             if (it.visible) {
                 when (it) {
                     is MenuItem.Button -> {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = it.text,
-                                    color =
-                                        if (it.dangerous) {
-                                            MaterialTheme.colorScheme.error
+                        val longClick = (it as? MenuItem.Button.DropDown)?.onLongClick
+                        if (longClick != null) {
+                            LongPressMenuItem(
+                                text = it.text,
+                                icon = it.icon,
+                                showIcon = showIcons,
+                                dangerous = it.dangerous,
+                                enabled = it.enabled,
+                                onLongClickLabel = stringResource(R.string.play_again_stepper_edit),
+                                onClick = {
+                                    it.onClick()
+                                    onDismissRequest()
+                                },
+                                onLongClick = {
+                                    longClick()
+                                    onDismissRequest()
+                                },
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = it.text,
+                                        color =
+                                            if (it.dangerous) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                Color.Unspecified
+                                            },
+                                    )
+                                },
+                                leadingIcon =
+                                    if (showIcons) {
+                                        {
+                                            if (it.icon != null) {
+                                                Icon(
+                                                    painter = it.icon,
+                                                    contentDescription = null,
+                                                    tint =
+                                                        if (it.dangerous) {
+                                                            MaterialTheme.colorScheme.error
+                                                        } else {
+                                                            LocalContentColor.current
+                                                        },
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                trailingIcon = {
+                                    if (it is MenuItem.Button.Checkable) {
+                                        if (it.isSingleSelection) {
+                                            RadioButton(
+                                                selected = it.isChecked,
+                                                enabled = it.enabled,
+                                                onClick = null,
+                                            )
                                         } else {
-                                            Color.Unspecified
-                                        },
-                                )
-                            },
-                            leadingIcon =
-                                if (showIcons) {
-                                    {
-                                        if (it.icon != null) {
-                                            Icon(
-                                                painter = it.icon,
-                                                contentDescription = null,
-                                                tint =
-                                                    if (it.dangerous) {
-                                                        MaterialTheme.colorScheme.error
-                                                    } else {
-                                                        LocalContentColor.current
-                                                    },
+                                            Checkbox(
+                                                checked = it.isChecked,
+                                                enabled = it.enabled,
+                                                onCheckedChange = null,
                                             )
                                         }
                                     }
-                                } else {
-                                    null
                                 },
-                            trailingIcon = {
-                                if (it is MenuItem.Button.Checkable) {
-                                    if (it.isSingleSelection) {
-                                        RadioButton(
-                                            selected = it.isChecked,
-                                            enabled = it.enabled,
-                                            onClick = null,
-                                        )
-                                    } else {
-                                        Checkbox(
-                                            checked = it.isChecked,
-                                            enabled = it.enabled,
-                                            onCheckedChange = null,
-                                        )
-                                    }
-                                }
-                            },
-                            onClick = {
-                                it.onClick()
-                                onDismissRequest()
-                            },
-                            enabled = it.enabled,
-                        )
+                                onClick = {
+                                    it.onClick()
+                                    onDismissRequest()
+                                },
+                                enabled = it.enabled,
+                            )
+                        }
                     }
 
                     is MenuItem.Divider -> {

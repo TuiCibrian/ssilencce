@@ -46,7 +46,7 @@ fun Context.getShareSongIntent(song: Song): Intent =
             .createChooserIntent()
     } catch (e: IllegalArgumentException) {
         e.printStackTrace()
-        showToast("Could not share this file.")
+        showToast(R.string.could_not_share_file)
         Intent()
     }
 

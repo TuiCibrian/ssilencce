@@ -18,46 +18,38 @@
 package com.ssilencce.ui.screen.other
 
 import android.os.Build
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ssilencce.R
 import com.ssilencce.core.model.shuffle.ShuffleModeAvailabilityPolicy
 import com.ssilencce.core.model.shuffle.ShuffleOperationState
 import com.ssilencce.core.model.shuffle.SpecialShuffleMode
-import com.ssilencce.ui.component.compose.BottomSheetDialogSurface
-import com.ssilencce.ui.screen.library.LibraryViewModel
-import com.ssilencce.ui.screen.library.ReloadType
+import com.ssilencce.ui.component.compose.container.AuroraSheetHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
+import com.ssilencce.ui.component.compose.shuffle.SpecialShuffleModeRows
 import com.ssilencce.ui.screen.player.PlayerViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShuffleModeBottomSheet(
-    libraryViewModel: LibraryViewModel,
     playerViewModel: PlayerViewModel,
     modes: Array<SpecialShuffleMode> = SpecialShuffleMode.entries.toTypedArray(),
 ) {
-    val allSongs by libraryViewModel.getSongs().observeAsState(emptyList())
-    val shuffleState by playerViewModel.shuffleOperationState.collectAsState()
+    val queue by playerViewModel.queueFlow.collectAsStateWithLifecycle()
+    val activeQueueId by playerViewModel.activeNamedQueueIdFlow.collectAsStateWithLifecycle()
+    val shuffleState by playerViewModel.shuffleOperationState.collectAsStateWithLifecycle()
     val availableModes =
         remember(modes) {
             ShuffleModeAvailabilityPolicy.available(
@@ -67,123 +59,38 @@ fun ShuffleModeBottomSheet(
         }
 
     val isBusy = shuffleState.status == ShuffleOperationState.Status.InProgress
+    val canReorderQueue = queue.size >= 2 && activeQueueId != null
 
-    LaunchedEffect(Unit) {
-        if (allSongs.isEmpty()) {
-            libraryViewModel.forceReload(ReloadType.Songs)
-        }
-    }
-
-    var maxItemHeight by remember { mutableIntStateOf(0) }
-
-    BottomSheetDialogSurface {
+    AuroraSheetSurface {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .wrapContentHeight()
                     .padding(bottom = 16.dp)
-                    .padding(horizontal = 16.dp)
-                    .nestedScroll(rememberNestedScrollInteropConnection()),
+                    .padding(horizontal = 16.dp),
         ) {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
-            LazyColumn(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp)),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                items(availableModes) { mode ->
-                    ShuffleModeItem(
-                        mode = mode,
-                        isEnabled = allSongs.isNotEmpty() && !isBusy,
-                        isShuffling = shuffleState.mode == mode,
-                        onClick = {
-                            playerViewModel.openSpecialShuffle(allSongs, mode)
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (maxItemHeight > 0) {
-                                        with(LocalDensity.current) {
-                                            Modifier.height(maxItemHeight.toDp())
-                                        }
-                                    } else {
-                                        Modifier
-                                    },
-                                ).onGloballyPositioned { coordinates ->
-                                    val height = coordinates.size.height
-                                    if (height > maxItemHeight) {
-                                        maxItemHeight = height
-                                    }
-                                },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShuffleModeItem(
-    mode: SpecialShuffleMode,
-    modifier: Modifier = Modifier,
-    isEnabled: Boolean = true,
-    isShuffling: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val animatedAlpha by animateFloatAsState(
-        targetValue = if (isEnabled) 1f else 0.5f,
-        animationSpec = tween(500),
-    )
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .75f),
-        shape = RoundedCornerShape(4.dp),
-        modifier = modifier.clickable(enabled = isEnabled, onClick = onClick),
-    ) {
-        Row(
-            modifier =
-                modifier
-                    .alpha(animatedAlpha)
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Crossfade(
-                targetState = isShuffling,
-                animationSpec = tween(500),
-            ) { loading ->
-                if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(mode.iconRes),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-            Column {
-                Text(
-                    text = stringResource(mode.titleRes),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = stringResource(mode.descriptionRes),
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            AuroraSheetHeader(
+                title = stringResource(R.string.shuffle_more_modes),
+                onBack = null,
+            )
+            SpecialShuffleModeRows(
+                availableModes = availableModes,
+                canApply = canReorderQueue,
+                isBusy = isBusy,
+                busyMode = shuffleState.mode.takeIf { isBusy },
+                selectedMode = null,
+                hintRes =
+                    if (canReorderQueue) {
+                        R.string.shuffle_modes_hint
+                    } else {
+                        R.string.shuffle_modes_empty_hint
+                    },
+                onModeClick = { playerViewModel.openSpecialShuffle(it) },
+            )
         }
     }
 }

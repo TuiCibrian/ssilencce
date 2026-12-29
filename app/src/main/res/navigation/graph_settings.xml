@@ -65,6 +65,13 @@
             app:popExitAnim="@anim/ssilencce_fragment_close_exit"
             app:destination="@+id/nav_network_preferences"/>
         <action
+            android:id="@+id/action_to_downloadsPreferences"
+            app:enterAnim="@anim/ssilencce_fragment_open_enter"
+            app:exitAnim="@anim/ssilencce_fragment_open_exit"
+            app:popEnterAnim="@anim/ssilencce_fragment_close_enter"
+            app:popExitAnim="@anim/ssilencce_fragment_close_exit"
+            app:destination="@+id/nav_downloads_preferences"/>
+        <action
             android:id="@+id/action_to_advancedPreferences"
             app:enterAnim="@anim/ssilencce_fragment_open_enter"
             app:exitAnim="@anim/ssilencce_fragment_open_exit"
@@ -83,6 +90,10 @@
         android:id="@+id/nav_interface_preferences"
         android:name="com.ssilencce.ui.screen.settings.AppearancePreferencesFragment"
         android:label="@string/appearance_title"/>
+    <fragment
+        android:id="@+id/nav_ui_customizer"
+        android:name="com.ssilencce.ui.screen.settings.customizer.UiCustomizerFragment"
+        android:label="@string/ui_customizer_title"/>
     <fragment
         android:id="@+id/nav_now_playing_preferences"
         android:name="com.ssilencce.ui.screen.settings.NowPlayingPreferencesFragment"
@@ -112,6 +123,10 @@
         android:name="com.ssilencce.ui.screen.settings.NetworkPreferencesFragment"
         android:label="@string/network_title"/>
     <fragment
+        android:id="@+id/nav_downloads_preferences"
+        android:name="com.ssilencce.ui.screen.settings.DownloadsPreferencesFragment"
+        android:label="@string/downloads_label"/>
+    <fragment
         android:id="@+id/nav_advanced_preferences"
         android:name="com.ssilencce.ui.screen.settings.AdvancedPreferencesFragment"
         android:label="@string/advanced_title"/>
@@ -123,4 +138,8 @@
         android:id="@+id/nav_ghost_settings"
         android:name="com.ssilencce.ui.screen.settings.GhostSettingsFragment"
         android:label="@string/ghost_mode_title"/>
+    <fragment
+        android:id="@+id/nav_ai_lyrics_settings"
+        android:name="com.ssilencce.ui.screen.lyrics.ai.AiLyricsSettingsFragment"
+        android:label="@string/ai_lyrics_title"/>
 </navigation>

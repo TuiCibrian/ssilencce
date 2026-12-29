@@ -23,19 +23,33 @@ import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.ViewGroup
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import android.widget.LinearLayout
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.ssilencce.R
 import com.ssilencce.coil.DEFAULT_SONG_IMAGE
+import com.ssilencce.core.model.tag.CustomTagOperation
 import com.ssilencce.data.local.MetadataReader
 import com.ssilencce.data.local.toBitmap
 import com.ssilencce.data.remote.musicbrainz.model.MusicBrainzRecording
-import com.ssilencce.databinding.DialogMusicbrainzSearchBinding
 import com.ssilencce.databinding.TagEditorSongFieldBinding
 import com.ssilencce.extensions.resources.getResized
 import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.webSearch
 import com.ssilencce.ui.component.base.AbsTagEditorActivity
 import com.ssilencce.ui.component.views.getPlaceholderDrawable
+import com.ssilencce.ui.dialogs.ComposeChoiceDialogFragment
+import com.ssilencce.ui.theme.SsilencceTheme
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
 
@@ -53,9 +67,30 @@ class SongTagEditorActivity : AbsTagEditorActivity() {
 
     private var _songBinding: TagEditorSongFieldBinding? = null
     private val songBinding get() = _songBinding!!
+    private var pendingRecordings: List<MusicBrainzRecording> = emptyList()
+    private val customTagRows = mutableStateListOf<SingleCustomTagRow>()
+    private var customTagNextId = 1L
+    private var customTagsInitialized = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        supportFragmentManager.setFragmentResultListener(MUSICBRAINZ_SEARCH_REQUEST_KEY, this) { _, result ->
+            val title = result.getString(MusicBrainzSearchDialogFragment.RESULT_TITLE)
+            val artist = result.getString(MusicBrainzSearchDialogFragment.RESULT_ARTIST)
+            if (!title.isNullOrBlank() && !artist.isNullOrBlank()) {
+                searchMusicBrainz(title, artist)
+            }
+        }
+        supportFragmentManager.setFragmentResultListener(RECORDING_REQUEST_KEY, this) { _, result ->
+            val index = result.getInt(ComposeChoiceDialogFragment.RESULT_SELECTED_INDEX, -1)
+            pendingRecordings.getOrNull(index)?.let { selectedRecording ->
+                viewModel.fetchMusicBrainzRecordingDetails(selectedRecording).observe(this) { tagResult ->
+                    if (tagResult != null) {
+                        applyMusicBrainzTags(tagResult)
+                    }
+                }
+            }
+        }
         viewModel.artworkResult.observe(this) { picture ->
             setImageBitmap(picture?.toBitmap()?.getResized(1080))
         }
@@ -77,6 +112,13 @@ class SongTagEditorActivity : AbsTagEditorActivity() {
             songBinding.lyricist.setText(tagResult.lyricist)
             songBinding.arranger.setText(tagResult.arranger)
             songBinding.comment.setText(tagResult.comment)
+            if (!customTagsInitialized) {
+                customTagsInitialized = true
+                val rows = singleCustomTagRowsFrom(tagResult.customTags)
+                customTagRows.clear()
+                customTagRows.addAll(rows)
+                customTagNextId = (rows.maxOfOrNull { it.id } ?: 0L) + 1L
+            }
         }
         viewModel.loadContent()
     }
@@ -91,6 +133,109 @@ class SongTagEditorActivity : AbsTagEditorActivity() {
                     selectDefaultGenre()
                 }
             }
+        val composeView =
+            ComposeView(parent.context).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setContent {
+                    SsilencceTheme {
+                        val rows = customTagRows.toList()
+                        val errors = remember(rows) { validateSingleCustomTagRows(rows) }
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CustomTagsHeader(
+                                emptyText =
+                                    if (rows.isEmpty()) {
+                                        stringResource(R.string.custom_tags_empty_single)
+                                    } else {
+                                        null
+                                    },
+                                onAdd = {
+                                    customTagRows.add(
+                                        SingleCustomTagRow(
+                                            id = customTagNextId++,
+                                            name = "",
+                                            value = "",
+                                        ),
+                                    )
+                                },
+                            )
+                            rows.forEach { row ->
+                                key(row.id) {
+                                    val error = errors[row.id]
+                                    val nameError =
+                                        if (error != null && error.isNameError()) {
+                                            stringResource(error.messageRes)
+                                        } else {
+                                            null
+                                        }
+                                    val valueError =
+                                        if (error != null && !error.isNameError()) {
+                                            stringResource(error.messageRes)
+                                        } else {
+                                            null
+                                        }
+                                    CustomTagEditorCard(
+                                        name = row.name,
+                                        value = row.value,
+                                        onNameChange = { newName ->
+                                            val index = customTagRows.indexOfFirst { it.id == row.id }
+                                            if (index >= 0) {
+                                                customTagRows[index] = customTagRows[index].copy(name = newName)
+                                            }
+                                        },
+                                        onValueChange = { newValue ->
+                                            val index = customTagRows.indexOfFirst { it.id == row.id }
+                                            if (index >= 0) {
+                                                customTagRows[index] = customTagRows[index].copy(value = newValue)
+                                            }
+                                        },
+                                        nameError = nameError,
+                                        valueError = valueError,
+                                        removed = row.removed,
+                                        onRemove = {
+                                            val index = customTagRows.indexOfFirst { it.id == row.id }
+                                            if (index >= 0) {
+                                                val current = customTagRows[index]
+                                                if (current.originalName == null) {
+                                                    customTagRows.removeAt(index)
+                                                } else {
+                                                    customTagRows[index] = current.copy(removed = true)
+                                                }
+                                            }
+                                        },
+                                        onRestore = {
+                                            val index = customTagRows.indexOfFirst { it.id == row.id }
+                                            if (index >= 0) {
+                                                customTagRows[index] = customTagRows[index].copy(removed = false)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        parent.addView(
+            composeView,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+    }
+
+    override fun save() {
+        if (validateSingleCustomTagRows(customTagRows.toList()).isNotEmpty()) {
+            showToast(R.string.custom_tags_fix_errors)
+            return
+        }
+        super.save()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -107,23 +252,18 @@ class SongTagEditorActivity : AbsTagEditorActivity() {
     }
 
     private fun showMusicBrainzSearchDialog() {
-        val binding = DialogMusicbrainzSearchBinding.inflate(layoutInflater)
-        binding.title.setText(songBinding.title.text)
-        binding.artist.setText(songBinding.artist.text)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.musicbrainz_search_title)
-            .setView(binding.root)
-            .setPositiveButton(R.string.search_label) { _, _ ->
-                val title = binding.title.text?.toString()
-                val artist = binding.artist.text?.toString()
-                if (!title.isNullOrBlank() && !artist.isNullOrBlank()) {
-                    searchMusicBrainz(title, artist)
-                    return@setPositiveButton
-                }
-                showToast(R.string.album_or_artist_empty)
-            }.setNegativeButton(android.R.string.cancel, null)
-            .show()
+        MusicBrainzSearchDialogFragment.show(
+            manager = supportFragmentManager,
+            title =
+                songBinding.title.text
+                    ?.toString()
+                    .orEmpty(),
+            artist =
+                songBinding.artist.text
+                    ?.toString()
+                    .orEmpty(),
+            requestKey = MUSICBRAINZ_SEARCH_REQUEST_KEY,
+        )
     }
 
     private fun searchMusicBrainz(
@@ -141,25 +281,20 @@ class SongTagEditorActivity : AbsTagEditorActivity() {
     }
 
     private fun showRecordingSelectionDialog(recordings: List<MusicBrainzRecording>) {
+        pendingRecordings = recordings
         val titles =
-            recordings
-                .map { recording ->
-                    val artist = recording.artistCredit.joinToString("; ") { it.name }
-                    val release = recording.releases.firstOrNull()?.title ?: "Unknown Album"
-                    "$artist - ${recording.title} ($release)"
-                }.toTypedArray()
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.musicbrainz_select_recording)
-            .setItems(titles) { _, which ->
-                val selectedRecording = recordings[which]
-                viewModel.fetchMusicBrainzRecordingDetails(selectedRecording).observe(this) { tagResult ->
-                    if (tagResult != null) {
-                        applyMusicBrainzTags(tagResult)
-                    }
-                }
-            }.setNegativeButton(android.R.string.cancel, null)
-            .show()
+            recordings.map { recording ->
+                val artist = recording.artistCredit.joinToString("; ") { it.name }
+                val release = recording.releases.firstOrNull()?.title ?: getString(R.string.unknown_album)
+                "$artist - ${recording.title} ($release)"
+            }
+        ComposeChoiceDialogFragment
+            .newInstance(
+                title = getString(R.string.musicbrainz_select_recording),
+                options = titles,
+                selectedIndex = -1,
+                resultKey = RECORDING_REQUEST_KEY,
+            ).show(supportFragmentManager, "MUSICBRAINZ_RECORDINGS")
     }
 
     private fun applyMusicBrainzTags(mbContent: Pair<String?, TagEditorResult>) {
@@ -222,29 +357,45 @@ class SongTagEditorActivity : AbsTagEditorActivity() {
     }
 
     override val propertyMap: Map<String, String?>
-        get() =
-            hashMapOf(
-                MetadataReader.TITLE to songBinding.title.text?.toString(),
-                MetadataReader.ALBUM to songBinding.album.text?.toString(),
-                MetadataReader.ARTIST to songBinding.artist.text?.toString(),
-                MetadataReader.ALBUM_ARTIST to songBinding.albumArtist.text?.toString(),
-                MetadataReader.COMPOSER to songBinding.composer.text?.toString(),
-                MetadataReader.PRODUCER to songBinding.conductor.text?.toString(),
-                MetadataReader.COPYRIGHT to songBinding.publisher.text?.toString(),
-                MetadataReader.GENRE to songBinding.genre.text?.toString(),
-                MetadataReader.YEAR to songBinding.year.text?.toString(),
-                MetadataReader.TRACK_NUMBER to songBinding.trackNumber.text?.toString(),
-                MetadataReader.TRACK_TOTAL to songBinding.trackTotal.text?.toString(),
-                MetadataReader.DISC_NUMBER to songBinding.discNumber.text?.toString(),
-                MetadataReader.DISC_TOTAL to songBinding.discTotal.text?.toString(),
-                MetadataReader.LYRICS to songBinding.lyrics.text?.toString(),
-                MetadataReader.LYRICIST to songBinding.lyricist.text?.toString(),
-                MetadataReader.ARRANGER to songBinding.arranger.text?.toString(),
-                MetadataReader.COMMENT to songBinding.comment.text?.toString(),
-            )
+        get() {
+            val map =
+                hashMapOf(
+                    MetadataReader.TITLE to songBinding.title.text?.toString(),
+                    MetadataReader.ALBUM to songBinding.album.text?.toString(),
+                    MetadataReader.ARTIST to songBinding.artist.text?.toString(),
+                    MetadataReader.ALBUM_ARTIST to songBinding.albumArtist.text?.toString(),
+                    MetadataReader.COMPOSER to songBinding.composer.text?.toString(),
+                    MetadataReader.PRODUCER to songBinding.conductor.text?.toString(),
+                    MetadataReader.COPYRIGHT to songBinding.publisher.text?.toString(),
+                    MetadataReader.GENRE to songBinding.genre.text?.toString(),
+                    MetadataReader.YEAR to songBinding.year.text?.toString(),
+                    MetadataReader.TRACK_NUMBER to songBinding.trackNumber.text?.toString(),
+                    MetadataReader.TRACK_TOTAL to songBinding.trackTotal.text?.toString(),
+                    MetadataReader.DISC_NUMBER to songBinding.discNumber.text?.toString(),
+                    MetadataReader.DISC_TOTAL to songBinding.discTotal.text?.toString(),
+                    MetadataReader.LYRICS to songBinding.lyrics.text?.toString(),
+                    MetadataReader.LYRICIST to songBinding.lyricist.text?.toString(),
+                    MetadataReader.ARRANGER to songBinding.arranger.text?.toString(),
+                    MetadataReader.COMMENT to songBinding.comment.text?.toString(),
+                )
+            singleCustomTagOperations(customTagRows.toList()).forEach { (name, operation) ->
+                when (operation) {
+                    is CustomTagOperation.Set -> map[name] = operation.value
+                    CustomTagOperation.Clear -> map[name] = null
+                }
+            }
+            return map
+        }
+
+    override fun customTagOperations(): Map<String, CustomTagOperation> = singleCustomTagOperations(customTagRows.toList())
 
     override fun onDestroy() {
         super.onDestroy()
         _songBinding = null
+    }
+
+    private companion object {
+        const val MUSICBRAINZ_SEARCH_REQUEST_KEY = "musicbrainz_search"
+        const val RECORDING_REQUEST_KEY = "musicbrainz_recording"
     }
 }

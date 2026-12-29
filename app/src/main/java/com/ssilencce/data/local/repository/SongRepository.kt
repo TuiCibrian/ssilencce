@@ -37,6 +37,7 @@ import com.ssilencce.data.local.SongDurationFilterPolicy
 import com.ssilencce.data.local.extra.ExtraFormatLibrary
 import com.ssilencce.data.local.room.InclExclDao
 import com.ssilencce.data.local.room.InclExclEntity
+import com.ssilencce.data.local.tags.ExtraTagsIndex
 import com.ssilencce.data.model.Album
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.files.getCanonicalPathSafe
@@ -80,6 +81,7 @@ interface SongRepository {
 class RealSongRepository(
     private val context: Context,
     private val inclExclDao: InclExclDao,
+    private val extraTagsIndex: ExtraTagsIndex,
 ) : SongRepository {
     override fun songs(): List<Song> {
         val songs = songs(makeSongCursor(null, null))
@@ -102,11 +104,13 @@ class RealSongRepository(
                     add(AudioColumns.ALBUM_ARTIST)
                 }
             }
+        val snapshot = extraTagsIndex.snapshot()
+        val (selection, selectionValues) = searchSelection(columns, query, snapshot)
         val mediaSongs =
             songs(
                 makeSongCursor(
-                    selection = columns.joinToString(" OR ") { "$it LIKE ?" },
-                    selectionValues = Array(columns.size) { "%$query%" },
+                    selection = selection,
+                    selectionValues = selectionValues,
                 ),
             )
         if (!Preferences.supplementaryLibraryScanEnabled) return mediaSongs
@@ -115,9 +119,64 @@ class RealSongRepository(
                 song.title.contains(query, ignoreCase = true) ||
                     song.artistName.contains(query, ignoreCase = true) ||
                     song.albumName.contains(query, ignoreCase = true) ||
-                    (song.albumArtistName?.contains(query, ignoreCase = true) == true)
+                    (song.albumArtistName?.contains(query, ignoreCase = true) == true) ||
+                    snapshot.matchesSortQuery(song.id, query)
             }
         return mediaSongs + extra
+    }
+
+    /**
+     * Songs whose sort-name tags match [query] case/accent-insensitively via
+     * the shared in-memory [ExtraTagsIndex.Snapshot]. Used by album/artist
+     * search and never reads audio files per query.
+     */
+    fun songsBySortMatch(query: String): List<Song> {
+        val snapshot = extraTagsIndex.snapshot()
+        val ids = snapshot.matchedSongIds(query).filter { it > 0 }
+        val mediaSongs =
+            if (ids.isEmpty()) {
+                emptyList()
+            } else {
+                val result = mutableListOf<Song>()
+                ids.chunked(MAX_ITEMS_PER_CHUNK).forEach { chunk ->
+                    val placeholders = chunk.joinToString(",") { "?" }
+                    result +=
+                        songs(
+                            makeSongCursor(
+                                selection = "${AudioColumns._ID} IN ($placeholders)",
+                                selectionValues = chunk.map { it.toString() }.toTypedArray(),
+                            ),
+                        )
+                }
+                result
+            }
+        if (!Preferences.supplementaryLibraryScanEnabled) return mediaSongs
+        val extra =
+            filterGhostExtraSongs(extraFormatSongs()).filter { song ->
+                snapshot.matchesSortQuery(song.id, query)
+            }
+        return mediaSongs + extra
+    }
+
+    /**
+     * MediaStore search selection matching the regular text columns with LIKE
+     * plus songs whose sort-name tags (TITLESORT/ARTISTSORT/ALBUMSORT/
+     * ALBUMARTISTSORT) match [query] case/accent-insensitively through the
+     * shared in-memory [ExtraTagsIndex.Snapshot]. No files are read here.
+     */
+    private fun searchSelection(
+        columns: List<String>,
+        query: String,
+        snapshot: ExtraTagsIndex.Snapshot,
+    ): Pair<String, Array<String>> {
+        val likeSelection = columns.joinToString(" OR ") { "$it LIKE ?" }
+        val arguments = Array(columns.size) { "%$query%" }
+        val matchedIds = snapshot.matchedSongIds(query).filter { it > 0 }
+        if (matchedIds.isEmpty()) {
+            return likeSelection to arguments
+        }
+        val idList = matchedIds.joinToString(",")
+        return "($likeSelection OR ${AudioColumns._ID} IN ($idList))" to arguments
     }
 
     override fun songs(cursor: Cursor?): List<Song> =
@@ -136,23 +195,19 @@ class RealSongRepository(
                     add(AudioColumns.ALBUM_ARTIST)
                 }
             }
-        val selection =
-            query
-                ?.takeIf { it.isNotBlank() }
-                ?.let { searchColumns.joinToString(" OR ") { column -> "$column LIKE ?" } }
-        val selectionValues =
-            query
-                ?.takeIf { it.isNotBlank() }
-                ?.let { Array(searchColumns.size) { "%$it%" } }
+        val snapshot = extraTagsIndex.snapshot()
+        val searchQuery = query?.takeIf { it.isNotBlank() }
+        val searchPattern =
+            searchQuery?.let { searchSelection(searchColumns, it, snapshot) }
         val extraGhost =
             if (Preferences.supplementaryLibraryScanEnabled) {
-                val normalizedQuery = query?.takeIf { it.isNotBlank() }
                 ghostExtraFormatSongs().filter { song ->
-                    normalizedQuery == null ||
-                        song.title.contains(normalizedQuery, ignoreCase = true) ||
-                        song.artistName.contains(normalizedQuery, ignoreCase = true) ||
-                        song.albumName.contains(normalizedQuery, ignoreCase = true) ||
-                        (song.albumArtistName?.contains(normalizedQuery, ignoreCase = true) == true)
+                    searchQuery == null ||
+                        song.title.contains(searchQuery, ignoreCase = true) ||
+                        song.artistName.contains(searchQuery, ignoreCase = true) ||
+                        song.albumName.contains(searchQuery, ignoreCase = true) ||
+                        (song.albumArtistName?.contains(searchQuery, ignoreCase = true) == true) ||
+                        snapshot.matchesSortQuery(song.id, searchQuery)
                 }
             } else {
                 emptyList()
@@ -161,8 +216,8 @@ class RealSongRepository(
             (
                 songs(
                     makeSongCursor(
-                        selection = selection,
-                        selectionValues = selectionValues,
+                        selection = searchPattern?.first,
+                        selectionValues = searchPattern?.second,
                         ghostOnly = true,
                     ),
                 ) + extraGhost

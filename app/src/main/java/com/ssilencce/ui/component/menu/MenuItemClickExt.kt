@@ -22,6 +22,7 @@ import android.view.MenuItem
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.ssilencce.R
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.model.shuffle.OpenShuffleMode
 import com.ssilencce.data.local.EditTarget
 import com.ssilencce.data.local.repository.AlbumGroupingPolicy
@@ -39,6 +40,7 @@ import com.ssilencce.extensions.navigation.genreDetailArgs
 import com.ssilencce.extensions.navigation.songDetailArgs
 import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.toChooser
+import com.ssilencce.ui.component.base.AbsMainActivityFragment
 import com.ssilencce.ui.component.base.AbsTagEditorActivity
 import com.ssilencce.ui.dialogs.playlists.AddToPlaylistDialog
 import com.ssilencce.ui.dialogs.playlists.DeletePlaylistDialog
@@ -53,6 +55,7 @@ import com.ssilencce.ui.screen.library.folders.HideSongsDialog
 import com.ssilencce.ui.screen.miniplayer.MiniPlayerActivity
 import com.ssilencce.ui.screen.notes.SongNotesFragmentArgs
 import com.ssilencce.ui.screen.player.PlayerViewModel
+import com.ssilencce.ui.screen.player.video.SongVideoActions
 import com.ssilencce.ui.screen.replaygain.ReplayGainScanActivity
 import com.ssilencce.ui.screen.tageditor.BatchTagEditorActivity
 import com.ssilencce.ui.screen.tageditor.BatchTagEditorViewModel
@@ -92,11 +95,6 @@ fun Song.onSongMenu(
 
         R.id.action_pause_after_this_song -> {
             fragment.getActivityViewModel<PlayerViewModel>().pauseAfterSong(this)
-            true
-        }
-
-        R.id.action_play_after_current -> {
-            fragment.getActivityViewModel<PlayerViewModel>().playAfterCurrentSong(this)
             true
         }
 
@@ -179,6 +177,26 @@ fun Song.onSongMenu(
             true
         }
 
+        R.id.action_set_song_video -> {
+            SongVideoActions.pick(fragment, this)
+            true
+        }
+
+        R.id.action_remove_song_video -> {
+            SongVideoActions.remove(fragment, this)
+            true
+        }
+
+        R.id.action_song_video_visibility -> {
+            SongVideoActions.toggleVisibility(fragment, this)
+            true
+        }
+
+        R.id.action_song_video_adjust -> {
+            SongVideoActions.adjust(fragment, this)
+            true
+        }
+
         R.id.action_delete_from_device -> {
             DeleteSongsDialog.create(this).show(fragment.childFragmentManager, "DELETE_SONGS")
             true
@@ -208,6 +226,7 @@ fun Song.onSongMenu(
 fun List<Song>.onSongsMenu(
     fragment: Fragment,
     menuItem: MenuItem,
+    source: QueueSource? = null,
 ): Boolean {
     if (isEmpty()) {
         return false
@@ -215,13 +234,13 @@ fun List<Song>.onSongsMenu(
     return when (menuItem.itemId) {
         R.id.action_play -> {
             val playerViewModel = fragment.getActivityViewModel<PlayerViewModel>()
-            playerViewModel.openQueue(this, shuffleMode = OpenShuffleMode.Off)
+            playerViewModel.openQueue(this, shuffleMode = OpenShuffleMode.Off, source = source)
             true
         }
 
         R.id.action_shuffle_play -> {
             val playerViewModel = fragment.getActivityViewModel<PlayerViewModel>()
-            playerViewModel.openAndShuffleQueue(this)
+            playerViewModel.openAndShuffleQueue(this, source = source)
             true
         }
 
@@ -398,7 +417,7 @@ fun Album.onAlbumMenu(
         }
 
         else -> {
-            songs.onSongsMenu(fragment, menuItem)
+            songs.onSongsMenu(fragment, menuItem, QueueSource.album(id, name))
         }
     }
 
@@ -420,6 +439,22 @@ fun Artist.onArtistMenu(
     menuItem: MenuItem,
 ): Boolean =
     when (menuItem.itemId) {
+        R.id.action_set_artist_image -> {
+            if (composerName != null) {
+                false
+            } else {
+                (fragment as? AbsMainActivityFragment)?.requestArtistImagePick(this) ?: false
+            }
+        }
+
+        R.id.action_reset_artist_image -> {
+            if (composerName != null) {
+                false
+            } else {
+                (fragment as? AbsMainActivityFragment)?.requestArtistImageReset(this) ?: false
+            }
+        }
+
         R.id.action_tag_editor -> {
             if (composerName != null) {
                 false
@@ -439,7 +474,7 @@ fun Artist.onArtistMenu(
         }
 
         else -> {
-            songs.onSongsMenu(fragment, menuItem)
+            songs.onSongsMenu(fragment, menuItem, QueueSource.artist(id, name))
         }
     }
 
@@ -494,7 +529,11 @@ fun PlaylistWithSongs.onPlaylistMenu(
             return true
         }
     }
-    return songs.toSongs().onSongsMenu(fragment, menuItem)
+    return songs.toSongs().onSongsMenu(
+        fragment,
+        menuItem,
+        QueueSource.playlist(playlistEntity.playListId, playlistEntity.playlistName),
+    )
 }
 
 fun List<PlaylistWithSongs>.onPlaylistsMenu(

@@ -3,6 +3,7 @@ package com.ssilencce.playback
 object Playback {
     // Custom commands
     const val TOGGLE_SHUFFLE = "com.ssilencce.command.shuffle.toggle"
+    const val SET_SHUFFLE_STATE = "com.ssilencce.command.shuffle.set_state"
     const val RESHUFFLE_QUEUE = "com.ssilencce.command.shuffle.reshuffle_queue"
     const val GET_SHUFFLE_STATE = "com.ssilencce.command.shuffle.get_state"
     const val CYCLE_REPEAT = "com.ssilencce.command.repeat.cycle"
@@ -31,6 +32,7 @@ object Playback {
     const val GET_AB_REPEAT = "com.ssilencce.command.get.ab_repeat"
     const val SET_SONG_PLAYBACK_PARAMS = "com.ssilencce.command.set.song_playback_params"
     const val RESET_SONG_PLAYBACK_PARAMS = "com.ssilencce.command.reset.song_playback_params"
+    const val REFRESH_NOTIFICATION = "com.ssilencce.command.refresh_notification"
 
     const val EXTRA_AB_ACTIVE = "ab_active"
     const val EXTRA_AB_START_MS = "ab_start_ms"

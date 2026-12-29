@@ -1,31 +1,20 @@
 package com.ssilencce.ui.component.compose
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.unit.dp
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.InputModal
 
+/**
+ * Legacy confirmation helper. It now renders through the shared [AuroraModal] so every caller
+ * gets the same Aurora glass surface, radius, scrim and button row.
+ */
 @Composable
 fun ConfirmDialog(
     onConfirm: () -> Unit,
@@ -36,30 +25,15 @@ fun ConfirmDialog(
     title: String? = null,
     icon: Painter? = null,
 ) {
-    AlertDialog(
+    AuroraModal(
+        title = title,
         onDismissRequest = onDismiss,
-        icon = {
-            icon?.let {
-                Icon(
-                    painter = it,
-                    contentDescription = null,
-                )
-            }
-        },
-        title = {
-            title?.let { Text(it) }
-        },
-        text = { Text(message) },
-        confirmButton = {
-            Button(onClick = onConfirm) {
-                Text(confirmButton)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(dismissButton)
-            }
-        },
+        supportingText = message,
+        dismissLabel = dismissButton,
+        confirmLabel = confirmButton,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+        icon = icon,
     )
 }
 
@@ -80,18 +54,18 @@ fun InputDialog(
 ) {
     var isChecked by remember { mutableStateOf(initialChecked) }
 
-    InputDialog(
-        onConfirm = { onConfirm(it, isChecked) },
-        onDismiss = onDismiss,
-        message = message,
-        confirmButton = confirmButton,
-        dismissButton = dismissButton,
+    InputModal(
         title = title,
+        onConfirm = { onConfirm(it, isChecked) },
+        onDismissRequest = onDismiss,
+        initialValue = inputPrefill,
+        label = inputHint,
+        supportingText = message,
+        maxLength = inputMaxLength,
+        confirmLabel = confirmButton,
+        dismissLabel = dismissButton,
         icon = icon,
-        inputHint = inputHint,
-        inputPrefill = inputPrefill,
-        inputMaxLength = inputMaxLength,
-        additionalContent = {
+        extraContent = {
             DialogCheckBox(
                 text = checkBoxPrompt,
                 isChecked = isChecked,
@@ -113,74 +87,19 @@ fun InputDialog(
     inputHint: String? = null,
     inputPrefill: String = "",
     inputMaxLength: Int = Int.MAX_VALUE,
-    additionalContent: @Composable (ColumnScope.() -> Unit)? = null,
+    additionalContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    val inputState = rememberTextFieldState(initialText = inputPrefill)
-
-    val inputLength = inputState.text.length
-    val isOverMaxLength = inputLength > inputMaxLength
-    val isInputValid = !isOverMaxLength && inputState.text.isNotBlank()
-
-    AlertDialog(
+    InputModal(
+        title = title,
+        onConfirm = onConfirm,
         onDismissRequest = onDismiss,
-        icon = {
-            icon?.let {
-                Icon(
-                    painter = it,
-                    contentDescription = null,
-                )
-            }
-        },
-        title = {
-            title?.let { Text(it) }
-        },
-        text = {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-            ) {
-                Text(
-                    text = message,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    state = inputState,
-                    label = inputHint?.let { { Text(it) } },
-                    isError = isOverMaxLength,
-                    suffix = {
-                        if (inputMaxLength < Int.MAX_VALUE) {
-                            Text("$inputLength/$inputMaxLength")
-                        }
-                    },
-                    keyboardOptions =
-                        KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Words,
-                        ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                additionalContent?.invoke(this)
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(inputState.text.toString()) },
-                enabled = isInputValid,
-            ) {
-                Text(confirmButton)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(dismissButton)
-            }
-        },
+        initialValue = inputPrefill,
+        label = inputHint,
+        supportingText = message,
+        maxLength = inputMaxLength,
+        confirmLabel = confirmButton,
+        dismissLabel = dismissButton,
+        icon = icon,
+        extraContent = additionalContent,
     )
 }

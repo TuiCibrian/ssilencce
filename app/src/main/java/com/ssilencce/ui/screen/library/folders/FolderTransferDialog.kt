@@ -23,22 +23,18 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -51,13 +47,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.os.BundleCompat
-import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.ssilencce.R
@@ -67,8 +59,12 @@ import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.files.getPrettyAbsolutePath
 import com.ssilencce.extensions.hasR
 import com.ssilencce.extensions.showToast
+import com.ssilencce.ui.component.base.applyImeSafeWindow
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
+import com.ssilencce.ui.component.compose.container.AuroraChoiceRow
+import com.ssilencce.ui.component.compose.container.AuroraModalContent
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
 import com.ssilencce.ui.dialogs.SAFDialog
-import com.ssilencce.ui.theme.SsilencceTheme
 import com.ssilencce.util.FolderFileOperations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -81,7 +77,7 @@ import org.koin.android.ext.android.inject
  * to re-run the pending destination.
  */
 class FolderTransferDialog :
-    DialogFragment(),
+    AuroraModalDialogFragment(),
     SAFDialog.SAFResultListener {
     private val repository: Repository by inject()
 
@@ -109,36 +105,27 @@ class FolderTransferDialog :
             }
         }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, 0)
+    override fun onStart() {
+        super.onStart()
+        applyImeSafeWindow()
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    TransferContent(
-                        state = uiState,
-                        copy = copy,
-                        songCount = songs.size,
-                        onSelect = { path ->
-                            (uiState as? TransferUiState.Picking)?.let {
-                                uiState = it.copy(selectedPath = path)
-                            }
-                        },
-                        onConfirm = { path -> startTransfer(path) },
-                        onRemoveOriginals = { requestOriginalRemoval() },
-                        onDismiss = { dismissAllowingStateLoss() },
-                    )
+    @Composable
+    override fun ModalContent() {
+        TransferContent(
+            state = uiState,
+            copy = copy,
+            songCount = songs.size,
+            onSelect = { path ->
+                (uiState as? TransferUiState.Picking)?.let {
+                    uiState = it.copy(selectedPath = path)
                 }
-            }
-        }
+            },
+            onConfirm = { path -> startTransfer(path) },
+            onRemoveOriginals = { requestOriginalRemoval() },
+            onDismiss = { dismissAllowingStateLoss() },
+        )
+    }
 
     override fun onViewCreated(
         view: View,
@@ -350,24 +337,19 @@ private fun TransferContent(
 ) {
     when (state) {
         TransferUiState.Loading -> {
-            AlertDialog(
+            AuroraModalContent(
+                title = stringResource(R.string.choose_destination_folder),
                 onDismissRequest = onDismiss,
-                title = { Text(stringResource(R.string.choose_destination_folder)) },
-                text = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                },
-            )
+                dismissLabel = stringResource(R.string.action_cancel),
+                onDismiss = onDismiss,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    AuroraLoadingIndicator()
+                }
+            }
         }
 
         is TransferUiState.Picking -> {
@@ -383,212 +365,172 @@ private fun TransferContent(
                         }
                     }
                 }
-            AlertDialog(
+            AuroraModalContent(
+                title =
+                    stringResource(
+                        if (copy) R.string.transfer_copy_title else R.string.transfer_move_title,
+                        songCount,
+                    ),
                 onDismissRequest = onDismiss,
-                title = {
+                dismissLabel = stringResource(R.string.action_cancel),
+                confirmLabel =
+                    stringResource(
+                        if (copy) R.string.transfer_action_copy else R.string.transfer_action_move,
+                    ),
+                confirmEnabled = state.selectedPath != null,
+                onDismiss = onDismiss,
+                onConfirm = { state.selectedPath?.let(onConfirm) },
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
-                        stringResource(
-                            if (copy) R.string.transfer_copy_title else R.string.transfer_move_title,
-                            songCount,
-                        ),
+                        text = stringResource(R.string.transfer_choose_hint),
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.search_label)) },
+                    )
+                    if (visibleFolders.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.transfer_choose_hint),
+                            text = stringResource(R.string.transfer_no_folders),
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.search_label)) },
-                        )
-                        if (visibleFolders.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.transfer_no_folders),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-                                items(visibleFolders, key = { it.filePath }) { folder ->
-                                    val selected = folder.filePath == state.selectedPath
-                                    Column(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onSelect(folder.filePath) }
-                                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                                    ) {
-                                        Text(
-                                            text = folder.fileName,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color =
-                                                if (selected) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = folder.filePath.getPrettyPath(),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                            contentPadding = PaddingValues(bottom = 8.dp),
+                        ) {
+                            items(visibleFolders, key = { it.filePath }) { folder ->
+                                AuroraChoiceRow(
+                                    label = folder.fileName,
+                                    summary = folder.filePath.getPrettyPath(),
+                                    selected = folder.filePath == state.selectedPath,
+                                    onClick = { onSelect(folder.filePath) },
+                                )
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = { state.selectedPath?.let(onConfirm) },
-                        enabled = state.selectedPath != null,
-                    ) {
-                        Text(
-                            stringResource(
-                                if (copy) R.string.transfer_action_copy else R.string.transfer_action_move,
-                            ),
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                },
-            )
+                }
+            }
         }
 
         is TransferUiState.Running -> {
-            AlertDialog(
+            AuroraModalContent(
+                title =
+                    stringResource(
+                        if (copy) R.string.transfer_copy_title else R.string.transfer_move_title,
+                        state.total,
+                    ),
                 onDismissRequest = {},
-                title = {
-                    Text(
-                        stringResource(
-                            if (copy) R.string.transfer_copy_title else R.string.transfer_move_title,
-                            state.total,
-                        ),
-                    )
-                },
-                text = {
-                    Column(
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LinearProgressIndicator(
+                        progress = {
+                            if (state.total == 0) 0f else state.done.toFloat() / state.total
+                        },
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        LinearProgressIndicator(
-                            progress = {
-                                if (state.total == 0) 0f else state.done.toFloat() / state.total
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            text =
-                                stringResource(
-                                    R.string.transfer_progress,
-                                    state.done,
-                                    state.total,
-                                ),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {},
-            )
+                    )
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.transfer_progress,
+                                state.done,
+                                state.total,
+                            ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
         }
 
         is TransferUiState.Finished -> {
-            AlertDialog(
+            AuroraModalContent(
+                title =
+                    stringResource(
+                        if (copy) R.string.transfer_copy_title else R.string.transfer_move_title,
+                        songCount,
+                    ),
                 onDismissRequest = onDismiss,
-                title = {
-                    Text(
-                        stringResource(
-                            if (copy) R.string.transfer_copy_title else R.string.transfer_move_title,
-                            songCount,
-                        ),
-                    )
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val errorRes = state.errorRes
-                        if (errorRes != null) {
+                dismissLabel = stringResource(R.string.close_action),
+                onDismiss = onDismiss,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val errorRes = state.errorRes
+                    if (errorRes != null) {
+                        Text(
+                            text = stringResource(errorRes),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        val result = state.result
+                        if (result != null) {
                             Text(
-                                text = stringResource(errorRes),
+                                text =
+                                    stringResource(
+                                        R.string.transfer_result,
+                                        result.copied,
+                                        result.moved,
+                                        result.failed,
+                                    ),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                        } else {
-                            val result = state.result
-                            if (result != null) {
+                            if (result.skipped > 0) {
+                                Text(
+                                    text = stringResource(R.string.transfer_skipped, result.skipped),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            if (result.missingSources > 0) {
+                                Text(
+                                    text = stringResource(R.string.transfer_source_missing),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            if (result.needsOriginalRemoval) {
                                 Text(
                                     text =
                                         stringResource(
-                                            R.string.transfer_result,
-                                            result.copied,
-                                            result.moved,
-                                            result.failed,
+                                            R.string.transfer_source_not_removed,
+                                            result.pendingDeleteUris.size,
                                         ),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall,
                                 )
-                                if (result.skipped > 0) {
-                                    Text(
-                                        text = stringResource(R.string.transfer_skipped, result.skipped),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                if (result.missingSources > 0) {
-                                    Text(
-                                        text = stringResource(R.string.transfer_source_missing),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                if (result.needsOriginalRemoval) {
-                                    Text(
-                                        text =
-                                            stringResource(
-                                                R.string.transfer_source_not_removed,
-                                                result.pendingDeleteUris.size,
-                                            ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                if (state.originalsRemovalFailed) {
-                                    Text(
-                                        text = stringResource(R.string.transfer_originals_removal_failed),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (state.result?.needsOriginalRemoval == true) {
-                                TextButton(onClick = onRemoveOriginals) {
-                                    Text(stringResource(R.string.transfer_remove_originals))
-                                }
+                            if (state.originalsRemovalFailed) {
+                                Text(
+                                    text = stringResource(R.string.transfer_originals_removal_failed),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.close_action))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (state.result?.needsOriginalRemoval == true) {
+                            TextButton(onClick = onRemoveOriginals) {
+                                Text(stringResource(R.string.transfer_remove_originals))
+                            }
+                        }
                     }
-                },
-                dismissButton = {},
-            )
+                }
+            }
         }
     }
 }

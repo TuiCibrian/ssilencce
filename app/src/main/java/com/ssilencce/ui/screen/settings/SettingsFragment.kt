@@ -73,6 +73,11 @@ class SettingsFragment :
                 addOnDestinationChangedListener(this@SettingsFragment)
             }
 
+        if (savedInstanceState == null && arguments?.getBoolean(ARG_OPEN_BATTERY_GUIDE, false) == true) {
+            arguments?.putBoolean(ARG_OPEN_BATTERY_GUIDE, false)
+            view.post { childNavController?.navigate(R.id.action_to_batteryPreferences) }
+        }
+
         childFragmentManager.setFragmentResultListener(SettingsSearchDialog.RESULT_KEY, viewLifecycleOwner) { _, result ->
             val screen =
                 result
@@ -150,4 +155,8 @@ class SettingsFragment :
                 }
             }
         }
+
+    companion object {
+        const val ARG_OPEN_BATTERY_GUIDE = "open_battery_guide"
+    }
 }

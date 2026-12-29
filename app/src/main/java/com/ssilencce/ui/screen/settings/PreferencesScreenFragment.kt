@@ -23,16 +23,20 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.View
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.edit
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.os.LocaleListCompat
-import androidx.core.view.updatePadding
+import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
@@ -43,7 +47,6 @@ import androidx.preference.SeekBarPreference
 import androidx.preference.SwitchPreferenceCompat
 import coil3.SingletonImageLoader
 import com.google.android.material.color.DynamicColors
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.BuildConfig
 import com.ssilencce.R
 import com.ssilencce.coil.CoverProvider
@@ -55,22 +58,30 @@ import com.ssilencce.core.model.lyrics.LyricsViewSettings
 import com.ssilencce.core.model.menu.MenuCustomizationGroup
 import com.ssilencce.core.model.navigation.NavigationCustomizationPage
 import com.ssilencce.core.model.player.NotificationStyle
+import com.ssilencce.core.model.video.SongVideoDisplayMode
 import com.ssilencce.core.sort.SortField
+import com.ssilencce.data.download.DownloadsFeature
 import com.ssilencce.data.local.LibraryRescan
 import com.ssilencce.data.local.SongDurationFilterPolicy
 import com.ssilencce.data.local.extra.ExtraFormatScanner
+import com.ssilencce.data.local.lyrics.ai.AiLyricsSettingsStore
 import com.ssilencce.data.local.room.InclExclDao
+import com.ssilencce.data.model.lyrics.LyricsTranslationLanguages
 import com.ssilencce.data.model.network.ScrobblingService
 import com.ssilencce.extensions.files.getFormattedFileName
 import com.ssilencce.extensions.hasR
 import com.ssilencce.extensions.hasS
 import com.ssilencce.extensions.isTablet
+import com.ssilencce.extensions.launchAndRepeatWithViewLifecycle
 import com.ssilencce.extensions.materialSharedAxis
 import com.ssilencce.extensions.navigation.findActivityNavController
 import com.ssilencce.extensions.requestContext
 import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.utilities.dateStr
 import com.ssilencce.extensions.utilities.toEnum
+import com.ssilencce.ui.component.base.FloatingChromePadding
+import com.ssilencce.ui.component.feedback.AuroraFeedback
+import com.ssilencce.ui.component.preferences.ProfileCardPreference
 import com.ssilencce.ui.component.preferences.ProgressIndicatorPreference
 import com.ssilencce.ui.component.preferences.SwitchWithButtonPreference
 import com.ssilencce.ui.component.preferences.ThemePreference
@@ -81,6 +92,7 @@ import com.ssilencce.ui.component.preferences.dialog.ExtraInfoPreferenceDialog
 import com.ssilencce.ui.component.preferences.dialog.HeadsetButtonMappingDialog
 import com.ssilencce.ui.component.preferences.dialog.HeadsetDeviceFilterDialog
 import com.ssilencce.ui.component.preferences.dialog.IgnoreKeywordsPreferenceDialog
+import com.ssilencce.ui.component.preferences.dialog.LyricsFavoriteLanguagesDialog
 import com.ssilencce.ui.component.preferences.dialog.MenuCustomizationDialog
 import com.ssilencce.ui.component.preferences.dialog.NaturalSortFieldsDialog
 import com.ssilencce.ui.component.preferences.dialog.NavigationCustomizationDialog
@@ -95,10 +107,17 @@ import com.ssilencce.ui.component.preferences.dialog.titleRes
 import com.ssilencce.ui.dialogs.MultiCheckDialog
 import com.ssilencce.ui.dialogs.SongListInfoDialog
 import com.ssilencce.ui.dialogs.library.BlacklistWhitelistDialog
+import com.ssilencce.ui.screen.MainActivity
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.ui.screen.library.ReloadType
 import com.ssilencce.ui.screen.lyrics.LyricsViewModel
+import com.ssilencce.ui.screen.lyrics.ai.labelRes
+import com.ssilencce.ui.screen.player.PlayerViewModel
+import com.ssilencce.ui.screen.player.video.SongVideoActions
+import com.ssilencce.ui.screen.profile.ARG_PROFILE_OPEN_EDIT
+import com.ssilencce.ui.screen.profile.ProfileHeaderViewModel
 import com.ssilencce.ui.screen.scrobbling.ScrobblingServiceLoginFragment
+import com.ssilencce.ui.screen.settings.backup.BackupOptionsDialogFragment
 import com.ssilencce.ui.screen.settings.backup.BackupShareDialogFragment
 import com.ssilencce.ui.screen.setup.SetupWizardActivity
 import com.ssilencce.ui.screen.update.UpdateSearchResult
@@ -124,6 +143,7 @@ import com.ssilencce.util.COVER_LONG_PRESS_ACTION
 import com.ssilencce.util.COVER_RIGHT_DOUBLE_TAP_ACTION
 import com.ssilencce.util.COVER_SINGLE_TAP_ACTION
 import com.ssilencce.util.DISABLE_ALBUM_ART
+import com.ssilencce.util.DOWNLOADS_RESET_NOTICE
 import com.ssilencce.util.ENABLE_ROTATION_LOCK
 import com.ssilencce.util.EXTRA_FORMATS_SCAN
 import com.ssilencce.util.FULL_FILE_SCAN
@@ -142,12 +162,14 @@ import com.ssilencce.util.HEADSET_TRIPLE_CLICK_ACTION
 import com.ssilencce.util.IGNORE_ARTICLES_WHEN_SORTING
 import com.ssilencce.util.IGNORE_AUDIO_FOCUS
 import com.ssilencce.util.IGNORE_MEDIA_STORE
+import com.ssilencce.util.InsufficientFreeSpaceException
 import com.ssilencce.util.LANGUAGE_NAME
 import com.ssilencce.util.LASTFM_LOGIN
 import com.ssilencce.util.LAST_ADDED_CUTOFF
 import com.ssilencce.util.LIBRARY_CATEGORIES
 import com.ssilencce.util.LIBRARY_RESCAN
 import com.ssilencce.util.LISTENBRAINZ_LOGIN
+import com.ssilencce.util.LYRICS_TRANSLATION_FAVORITE_LANGUAGES
 import com.ssilencce.util.MATERIAL_YOU
 import com.ssilencce.util.MAXIMUM_SONG_DURATION
 import com.ssilencce.util.MINIMUM_SONG_DURATION
@@ -160,11 +182,13 @@ import com.ssilencce.util.NOTIFICATION_CUSTOM_BACKGROUND_COLOR
 import com.ssilencce.util.NOTIFICATION_EXPANDED_BUTTONS
 import com.ssilencce.util.NOTIFICATION_REPLACE_CLOSE_WITH_ADD_TO_PLAYLIST
 import com.ssilencce.util.NOTIFICATION_STYLE
+import com.ssilencce.util.NOTIFICATION_USE_NOW_PLAYING_COLOR
 import com.ssilencce.util.NOW_PLAYING_EXTRA_INFO
 import com.ssilencce.util.NOW_PLAYING_QUICK_ACCESS
 import com.ssilencce.util.NOW_PLAYING_SCREEN
 import com.ssilencce.util.ON_CLEAR_QUEUE_ACTION
 import com.ssilencce.util.ON_SONG_CLICK_ACTION
+import com.ssilencce.util.PLAYBACK_DIAGNOSTICS
 import com.ssilencce.util.PREFERRED_IMAGE_SIZE
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.REMOVE_MISSING_SONGS
@@ -178,11 +202,13 @@ import com.ssilencce.util.SORTING_NATURAL_FIELDS
 import com.ssilencce.util.TAG_SPLIT_CUSTOM_SEPARATORS
 import com.ssilencce.util.TAG_SPLIT_SEPARATORS
 import com.ssilencce.util.TRASH_MUSIC_FILES
+import com.ssilencce.util.UI_CUSTOMIZER
 import com.ssilencce.util.USE_CUSTOM_FONT
 import com.ssilencce.util.USE_FOLDER_ART
 import com.ssilencce.util.WHITELIST_ENABLED
 import com.ssilencce.util.WIDGET_IMAGE_CORNER_RADIUS
 import com.ssilencce.util.WIDGET_THIRD_LINE_CONTENT
+import com.ssilencce.util.backup.BackupExtra
 import com.ssilencce.util.backup.BackupShareStaging
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -191,16 +217,63 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
+import org.koin.androidx.viewmodel.ext.android.viewModel
 import java.util.Locale
 
 private const val CAST_SETTINGS_KEY = "cast_settings"
+private const val STATE_BACKUP_EXTRAS = "state_backup_extras"
+private const val AI_LYRICS_ENTRY_KEY = "ai_lyrics_settings"
+
+/**
+ * Restore feedback captured before the Settings activity is recreated and consumed once by the
+ * recreated screen. Kept outside the fragment/saved state so later rotations do not repeat it.
+ */
+private object PendingRestoreFeedback {
+    private val lock = Any()
+    private var messageRes: Int? = null
+
+    fun set(
+        @StringRes resId: Int,
+    ) {
+        synchronized(lock) {
+            messageRes = resId
+        }
+    }
+
+    fun take(): Int? =
+        synchronized(lock) {
+            val resId = messageRes
+            messageRes = null
+            resId
+        }
+}
 
 class AppearancePreferencesFragment : PreferenceScreenFragment() {
+    private val playerViewModel: PlayerViewModel by activityViewModel()
+
     override fun onCreatePreferences(
         savedInstanceState: Bundle?,
         rootKey: String?,
     ) {
         addPreferencesFromResource(R.xml.preferences_screen_appearance)
+        findPreference<Preference>(UI_CUSTOMIZER)?.setOnPreferenceClickListener {
+            findNavController().navigate(R.id.nav_ui_customizer)
+            true
+        }
+        findPreference<ListPreference>("song_video_display_mode")?.setOnPreferenceChangeListener { _, newValue ->
+            if (newValue == SongVideoDisplayMode.FullscreenBackground.name) {
+                view?.post {
+                    val song = playerViewModel.currentSong
+                    if (song.id <= 0L) return@post
+                    SongVideoActions.openAdjustIfFullscreenActive(
+                        this@AppearancePreferencesFragment,
+                        song,
+                        SongVideoDisplayMode.FullscreenBackground,
+                    )
+                }
+            }
+            true
+        }
     }
 }
 
@@ -214,11 +287,52 @@ class NowPlayingPreferencesFragment : PreferenceScreenFragment() {
 }
 
 class LyricsPreferencesFragment : PreferenceScreenFragment() {
+    private val aiLyricsSettingsStore: AiLyricsSettingsStore by inject()
+
     override fun onCreatePreferences(
         savedInstanceState: Bundle?,
         rootKey: String?,
     ) {
         addPreferencesFromResource(R.xml.preferences_screen_lyrics)
+        findPreference<Preference>(AI_LYRICS_ENTRY_KEY)?.setOnPreferenceClickListener {
+            findNavController().navigate(R.id.nav_ai_lyrics_settings)
+            true
+        }
+    }
+
+    override fun onViewCreated(
+        view: View,
+        savedInstanceState: Bundle?,
+    ) {
+        super.onViewCreated(view, savedInstanceState)
+        if (arguments?.getString(PreferenceScreenFragment.ARG_SCROLL_TO_PREFERENCE) == AI_LYRICS_ENTRY_KEY) {
+            arguments?.remove(PreferenceScreenFragment.ARG_SCROLL_TO_PREFERENCE)
+            view.post {
+                if (isAdded) {
+                    findNavController().navigate(R.id.nav_ai_lyrics_settings)
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateAiLyricsSummary()
+    }
+
+    private fun updateAiLyricsSummary() {
+        val preference = findPreference<Preference>(AI_LYRICS_ENTRY_KEY) ?: return
+        val settings = aiLyricsSettingsStore.load()
+        preference.summary =
+            if (settings.enabled) {
+                getString(
+                    R.string.ai_lyrics_summary_enabled,
+                    getString(settings.transcriptionPreset.labelRes()),
+                    settings.transcriptionModel,
+                )
+            } else {
+                getString(R.string.ai_lyrics_summary)
+            }
     }
 }
 
@@ -276,12 +390,35 @@ class NetworkPreferencesFragment : PreferenceScreenFragment() {
     }
 }
 
+class DownloadsPreferencesFragment : PreferenceScreenFragment() {
+    override fun onCreatePreferences(
+        savedInstanceState: Bundle?,
+        rootKey: String?,
+    ) {
+        // Legacy single folder switch -> two switches (run-12 fw2): migrate
+        // before inflation so both switches bind the migrated values.
+        Preferences.migrateDownloadsFolderPreferences()
+        addPreferencesFromResource(R.xml.preferences_screen_downloads)
+        findPreference<Preference>(DOWNLOADS_RESET_NOTICE)?.setOnPreferenceClickListener {
+            Preferences.downloadsNoticeShown = false
+            showToast(R.string.downloads_notice_reset_done)
+            true
+        }
+    }
+}
+
 class AdvancedPreferencesFragment : PreferenceScreenFragment() {
     override fun onCreatePreferences(
         savedInstanceState: Bundle?,
         rootKey: String?,
     ) {
         addPreferencesFromResource(R.xml.preferences_screen_advanced)
+        findPreference<Preference>(PLAYBACK_DIAGNOSTICS)?.setOnPreferenceClickListener {
+            if (childFragmentManager.findFragmentByTag(PlaybackDiagnosticsDialog.TAG) == null) {
+                PlaybackDiagnosticsDialog().show(childFragmentManager, PlaybackDiagnosticsDialog.TAG)
+            }
+            true
+        }
     }
 }
 
@@ -291,6 +428,7 @@ open class PreferenceScreenFragment :
     private val libraryViewModel: LibraryViewModel by activityViewModel()
     private val lyricsViewModel: LyricsViewModel by activityViewModel()
     private val updateViewModel: UpdateViewModel by activityViewModel()
+    private val profileHeaderViewModel: ProfileHeaderViewModel by viewModel()
 
     private val importFontLauncher: ActivityResultLauncher<Array<String>> =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -313,17 +451,43 @@ open class PreferenceScreenFragment :
             if (uri != null) {
                 val appContext = requireContext().applicationContext
                 GlobalScope.launch {
-                    when (val result = BackupHelper.createBackupFile(appContext, uri)) {
-                        BackupCreationResult.Success -> {
-                            val staged = BackupShareStaging.stageFromSaf(appContext, uri)
+                    when (val result = BackupHelper.createBackupFile(appContext, uri, pendingBackupExtras)) {
+                        is BackupCreationResult.Success -> {
+                            val stageResult = BackupShareStaging.stageFromSaf(appContext, uri)
                             withContext(Dispatchers.Main) {
-                                showManualBackupResult(appContext, staged)
+                                if (result.skippedMediaFiles.isNotEmpty()) {
+                                    appContext.showToast(
+                                        appContext.getString(
+                                            R.string.backup_successful_with_skipped,
+                                            result.skippedMediaFiles.size,
+                                        ),
+                                    )
+                                }
+                                when (stageResult) {
+                                    is BackupShareStaging.StageResult.Staged -> {
+                                        showManualBackupResult(appContext, stageResult.backup)
+                                    }
+
+                                    BackupShareStaging.StageResult.TooLarge -> {
+                                        appContext.showToast(R.string.backup_saved_too_large_to_share)
+                                    }
+
+                                    BackupShareStaging.StageResult.Failed -> {
+                                        appContext.showToast(R.string.backup_saved_share_unavailable)
+                                    }
+                                }
                             }
                         }
 
                         is BackupCreationResult.Failure -> {
                             withContext(Dispatchers.Main) {
-                                appContext.showToast(R.string.backup_failed)
+                                val messageRes =
+                                    if (result.throwable is InsufficientFreeSpaceException) {
+                                        R.string.backup_failed_no_space
+                                    } else {
+                                        R.string.backup_failed
+                                    }
+                                appContext.showToast(messageRes)
                             }
                         }
                     }
@@ -352,15 +516,17 @@ open class PreferenceScreenFragment :
                             val context = requireContext()
                             val hostActivity = activity
                             GlobalScope.launch {
-                                val settingsRestored =
-                                    BackupHelper.restoreBackup(context, selection, content)
-                                if (settingsRestored) {
-                                    hostActivity?.let { activity ->
-                                        activity.runOnUiThread {
-                                            if (!activity.isFinishing && !activity.isDestroyed) {
-                                                activity.recreate()
-                                            }
-                                        }
+                                val result = BackupHelper.restoreBackup(context, selection, content)
+                                withContext(Dispatchers.Main) {
+                                    if (result.requiresRecreate &&
+                                        hostActivity != null &&
+                                        !hostActivity.isFinishing &&
+                                        !hostActivity.isDestroyed
+                                    ) {
+                                        PendingRestoreFeedback.set(result.messageRes)
+                                        hostActivity.recreate()
+                                    } else {
+                                        AuroraFeedback.show(result.messageRes)
                                     }
                                 }
                             }
@@ -383,13 +549,43 @@ open class PreferenceScreenFragment :
         }
 
     private val preferences: SharedPreferences by inject()
+    private val downloadsFeature: DownloadsFeature by inject()
     private val affectedCategories = hashMapOf<Preference, Boolean>()
+    private var pendingBackupExtras: Set<BackupExtra> = BackupExtra.entries.filter { it.includedByDefault }.toSet()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        pendingBackupExtras =
+            savedInstanceState
+                ?.getStringArrayList(STATE_BACKUP_EXTRAS)
+                ?.mapNotNullTo(mutableSetOf()) { name -> BackupExtra.entries.firstOrNull { it.name == name } }
+                ?: BackupExtra.entries.filter { it.includedByDefault }.toSet()
+        childFragmentManager.setFragmentResultListener(BackupOptionsDialogFragment.RESULT_KEY, this) { _, result ->
+            val selected = result.getStringArrayList(BackupOptionsDialogFragment.RESULT_EXTRAS).orEmpty()
+            pendingBackupExtras = BackupExtra.entries.filter { it.name in selected }.toSet()
+            createBackupLauncher.launch(
+                getFormattedFileName(
+                    "Backup",
+                    BackupHelper.BACKUP_EXTENSION,
+                ),
+            )
+        }
+        childFragmentManager.setFragmentResultListener(RESCAN_CONFIRM_REQUEST, this) { _, _ ->
+            rescanLibrary()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putStringArrayList(STATE_BACKUP_EXTRAS, ArrayList(pendingBackupExtras.map { it.name }))
+        super.onSaveInstanceState(outState)
+    }
 
     override fun onCreatePreferences(
         savedInstanceState: Bundle?,
         rootKey: String?,
     ) {
         addPreferencesFromResource(R.xml.preferences)
+        findPreference<Preference>("downloads")?.isVisible = downloadsFeature.isAvailable
     }
 
     override fun onViewCreated(
@@ -399,7 +595,12 @@ open class PreferenceScreenFragment :
         super.onViewCreated(view, savedInstanceState)
         preferences.registerOnSharedPreferenceChangeListener(this)
         libraryViewModel.getMiniPlayerMargin().observe(viewLifecycleOwner) {
-            listView.updatePadding(bottom = it.getWithSpace(includeNavigation = true))
+            applyContentBottomPadding()
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            snapshotFlow { (requireActivity() as MainActivity).navigationHeightWithInsets }.collect {
+                applyContentBottomPadding()
+            }
         }
         setDivider(Color.TRANSPARENT.toDrawable())
         materialSharedAxis(view)
@@ -412,13 +613,40 @@ open class PreferenceScreenFragment :
         }
     }
 
+    private fun applyContentBottomPadding() {
+        val activity = requireActivity() as MainActivity
+        FloatingChromePadding.applyToContent(
+            recyclerView = listView,
+            resources = resources,
+            navigationHeightWithInsets = activity.navigationHeightWithInsets,
+            margin = libraryViewModel.getMiniPlayerMargin().value,
+            searchAccessoryHeight = activity.bottomSearchAccessoryHeight,
+        )
+    }
+
     override fun onResume() {
         super.onResume()
+        showPendingRestoreFeedback()
         findPreference<Preference>(GHOST_MODE)?.summary = ghostModeSummary()
+        if (findPreference<ProfileCardPreference>(ProfileCardPreference.KEY) != null) {
+            profileHeaderViewModel.refresh()
+        }
+    }
+
+    private fun showPendingRestoreFeedback() {
+        val messageRes = PendingRestoreFeedback.take() ?: return
+        Handler(Looper.getMainLooper()).post {
+            AuroraFeedback.show(messageRes)
+        }
     }
 
     fun preparePreferences() {
-        listOf(GENERAL_THEME, MATERIAL_YOU, BLACK_THEME, ACCENT_COLOR).forEach { key ->
+        findPreference<ProfileCardPreference>(ProfileCardPreference.KEY)?.apply {
+            viewModel = profileHeaderViewModel
+            onOpenProfile = ::openProfile
+        }
+        // Aurora ignores the saved theme and black toggles but honours the interactive accent.
+        listOf(GENERAL_THEME, MATERIAL_YOU, BLACK_THEME).forEach { key ->
             findPreference<Preference>(key)?.isEnabled = !Preferences.isAuroraAppearance
         }
         findPreference<Preference>("about")?.summary =
@@ -491,20 +719,6 @@ open class PreferenceScreenFragment :
         findPreference<Preference>(WIDGET_IMAGE_CORNER_RADIUS)?.isVisible = hasS()
         findPreference<Preference>(ADD_EXTRA_CONTROLS)?.isVisible = !resources.isTablet
 
-        findPreference<ListPreference>(LyricsViewSettings.Key.BACKGROUND_EFFECT)?.apply {
-            if (!hasS()) {
-                val indexOfBlur = entryValues.indexOf("blur")
-                entries =
-                    entries
-                        .filterIndexed { index, _ -> index != indexOfBlur }
-                        .toTypedArray()
-                entryValues =
-                    entryValues
-                        .filterIndexed { index, _ -> index != indexOfBlur }
-                        .toTypedArray()
-            }
-        }
-
         findPreference<Preference>(LyricsViewSettings.Key.BLUR_EFFECT)
             ?.isVisible = hasS()
 
@@ -516,6 +730,17 @@ open class PreferenceScreenFragment :
                 )
                 true
             }
+
+        findPreference<Preference>(LYRICS_TRANSLATION_FAVORITE_LANGUAGES)?.apply {
+            setOnPreferenceClickListener {
+                if (childFragmentManager.findFragmentByTag(LyricsFavoriteLanguagesDialog.TAG) == null) {
+                    LyricsFavoriteLanguagesDialog()
+                        .show(childFragmentManager, LyricsFavoriteLanguagesDialog.TAG)
+                }
+                true
+            }
+            onUpdateLyricsTranslationFavorites(this)
+        }
 
         findPreference<Preference>("clear_lyrics")
             ?.onPreferenceClickListener =
@@ -634,12 +859,11 @@ open class PreferenceScreenFragment :
         }
 
         findPreference<Preference>(BACKUP_DATA)?.setOnPreferenceClickListener {
-            createBackupLauncher.launch(
-                getFormattedFileName(
-                    "Backup",
-                    BackupHelper.BACKUP_EXTENSION,
-                ),
-            )
+            if (childFragmentManager.findFragmentByTag(BackupOptionsDialogFragment.TAG) == null) {
+                BackupOptionsDialogFragment
+                    .newInstance()
+                    .show(childFragmentManager, BackupOptionsDialogFragment.TAG)
+            }
             true
         }
 
@@ -698,12 +922,16 @@ open class PreferenceScreenFragment :
         onUpdateHeadsetDeviceFilter()
         onUpdateNotificationButtons()
         onUpdateNotificationAppearance()
-        onUpdateLyricsPreferences()
         onUpdateQueuePreferences()
         onUpdateSortingIgnoreKeywords()
         onUpdateNaturalSortFields()
         onUpdateSongListInfo()
         applyUnimportantSettingsVisibility()
+    }
+
+    private fun openProfile(create: Boolean) {
+        findActivityNavController(R.id.fragment_container)
+            .navigate(R.id.nav_profile, bundleOf(ARG_PROFILE_OPEN_EDIT to create))
     }
 
     private fun applyUnimportantSettingsVisibility() {
@@ -729,12 +957,8 @@ open class PreferenceScreenFragment :
 
     private fun showManualBackupResult(
         appContext: Context,
-        staged: BackupShareStaging.StagedBackup?,
+        staged: BackupShareStaging.StagedBackup,
     ) {
-        if (staged == null) {
-            appContext.showToast(R.string.backup_saved_share_unavailable)
-            return
-        }
         if (!isAdded || view == null || childFragmentManager.isStateSaved) {
             appContext.showToast(R.string.backup_successful)
             return
@@ -805,7 +1029,7 @@ open class PreferenceScreenFragment :
                     COVER_LONG_PRESS_ACTION,
                     COVER_LEFT_DOUBLE_TAP_ACTION,
                     COVER_RIGHT_DOUBLE_TAP_ACTION,
-                    -> ActionOnCoverPreferenceDialog.newInstance(preference.key)
+                    -> ActionOnCoverPreferenceDialog.newInstance(preference.key, preference.title.toString())
 
                     LASTFM_LOGIN -> ScrobblingServiceLoginFragment.create(ScrobblingService.Lastfm)
 
@@ -936,6 +1160,10 @@ open class PreferenceScreenFragment :
                 onUpdateSongListInfo()
             }
 
+            LYRICS_TRANSLATION_FAVORITE_LANGUAGES -> {
+                findPreference<Preference>(LYRICS_TRANSLATION_FAVORITE_LANGUAGES)?.let(::onUpdateLyricsTranslationFavorites)
+            }
+
             TAG_SPLIT_SEPARATORS,
             TAG_SPLIT_CUSTOM_SEPARATORS,
             TagSplitField.Artist.preferenceKey,
@@ -945,10 +1173,6 @@ open class PreferenceScreenFragment :
             -> {
                 onUpdateTagSplit()
                 libraryViewModel.reloadAll()
-            }
-
-            LyricsViewSettings.Key.BACKGROUND_EFFECT -> {
-                onUpdateLyricsPreferences()
             }
 
             NOTIFICATION_COMPACT_BUTTONS,
@@ -962,7 +1186,9 @@ open class PreferenceScreenFragment :
                 onUpdateNotificationButtons()
             }
 
-            NOTIFICATION_CUSTOM_BACKGROUND_COLOR -> {
+            NOTIFICATION_CUSTOM_BACKGROUND_COLOR,
+            NOTIFICATION_USE_NOW_PLAYING_COLOR,
+            -> {
                 onUpdateNotificationAppearance()
             }
 
@@ -975,14 +1201,16 @@ open class PreferenceScreenFragment :
     }
 
     private fun onUpdateNotificationButtons() {
-        val classic = Preferences.notificationStyle == NotificationStyle.Classic
+        val style = Preferences.notificationStyle
+        val classic = style == NotificationStyle.Classic
         findPreference<Preference>(NOTIFICATION_BUTTON_LAYOUT)?.apply {
             isEnabled = !classic
             summary =
                 if (classic) {
                     getString(R.string.notification_button_layout_summary_classic)
                 } else {
-                    val names = Preferences.notificationButtonLayout.compact.map { getString(it.labelRes) }
+                    val names =
+                        Preferences.notificationButtonLayoutForStyle(style).compact.map { getString(it.labelRes) }
                     if (names.isEmpty()) {
                         getString(R.string.notification_button_layout_summary)
                     } else {
@@ -1011,11 +1239,13 @@ open class PreferenceScreenFragment :
                     )
                 }
             }
+        val useNowPlayingColor = Preferences.notificationUseNowPlayingColor
+        findPreference<Preference>(NOTIFICATION_USE_NOW_PLAYING_COLOR)?.isEnabled = style.isCustom
         listOf(
             NOTIFICATION_BACKGROUND_MODE,
             NOTIFICATION_CUSTOM_BACKGROUND_COLOR,
         ).forEach { key ->
-            findPreference<Preference>(key)?.isEnabled = style.isCustom
+            findPreference<Preference>(key)?.isEnabled = style.isCustom && !useNowPlayingColor
         }
         val fixedLayout = style == NotificationStyle.Classic
         findPreference<Preference>(NOTIFICATION_REPLACE_CLOSE_WITH_ADD_TO_PLAYLIST)?.isEnabled = !fixedLayout
@@ -1102,15 +1332,6 @@ open class PreferenceScreenFragment :
             }
     }
 
-    private fun onUpdateLyricsPreferences() {
-        val hasBackgroundEffects =
-            preferences.getString(LyricsViewSettings.Key.BACKGROUND_EFFECT, "none") != "none"
-        findPreference<Preference>(LyricsViewSettings.Key.SHADOW_EFFECT)
-            ?.isEnabled = hasBackgroundEffects
-        findPreference<Preference>(LyricsViewSettings.Key.BLUR_EFFECT)
-            ?.isEnabled = hasBackgroundEffects
-    }
-
     private fun onUpdateQueuePreferences() {
         findPreference<Preference>(ON_SONG_CLICK_ACTION)
             ?.summary = getString(Preferences.songClickAction.titleRes)
@@ -1193,6 +1414,19 @@ open class PreferenceScreenFragment :
         findPreference<Preference>(SORTING_NATURAL_FIELDS)?.summary = summary
     }
 
+    private fun onUpdateLyricsTranslationFavorites(preference: Preference) {
+        val languages = Preferences.lyricsTranslationFavoriteLanguages
+        preference.summary =
+            if (languages.isEmpty()) {
+                getString(R.string.lyrics_translation_favorite_languages_summary)
+            } else {
+                getString(
+                    R.string.lyrics_translation_favorite_languages_summary_selected,
+                    languages.joinToString(", ") { LyricsTranslationLanguages.displayName(it) },
+                )
+            }
+    }
+
     private fun onUpdateSongListInfo() {
         val fields = Preferences.songListInfoFields
         findPreference<Preference>(SONG_LIST_INFO_FIELDS)?.summary =
@@ -1219,12 +1453,13 @@ open class PreferenceScreenFragment :
     }
 
     private fun confirmLibraryRescan() {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.rescan_library_title)
-            .setMessage(R.string.rescan_library_message)
-            .setPositiveButton(R.string.rescan_library_action) { _, _ -> rescanLibrary() }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        SettingsConfirmDialog.show(
+            manager = childFragmentManager,
+            requestKey = RESCAN_CONFIRM_REQUEST,
+            title = getString(R.string.rescan_library_title),
+            message = getString(R.string.rescan_library_message),
+            confirmLabel = getString(R.string.rescan_library_action),
+        )
     }
 
     private fun rescanLibrary() {
@@ -1281,5 +1516,6 @@ open class PreferenceScreenFragment :
 
     companion object {
         const val ARG_SCROLL_TO_PREFERENCE = "scroll_to_preference"
+        private const val RESCAN_CONFIRM_REQUEST = "rescan_confirm_result"
     }
 }

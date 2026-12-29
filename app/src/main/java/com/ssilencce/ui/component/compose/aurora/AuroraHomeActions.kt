@@ -36,11 +36,11 @@ fun AuroraHomeActions(
         // (the subtitle tile must not be taller than its peer).
         Row(Modifier.heightIn(min = 66.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ActionTile(R.drawable.ic_trending_up_24dp, R.string.top_tracks_label, onTopTracks, Modifier.weight(1f).fillMaxHeight())
-            ActionTile(R.drawable.ic_album_24dp, R.string.last_added_label, onLastAdded, Modifier.weight(1f).fillMaxHeight())
+            ActionTile(R.drawable.ic_library_add_24dp, R.string.last_added_label, onLastAdded, Modifier.weight(1f).fillMaxHeight())
         }
         Row(Modifier.heightIn(min = 66.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ActionTile(R.drawable.ic_history_24dp, R.string.history_label, onHistory, Modifier.weight(1f).fillMaxHeight())
-            ActionTile(R.drawable.ic_shuffle_24dp, R.string.shuffle_action, onShuffle, Modifier.weight(1f).fillMaxHeight(), songCount)
+            ActionTile(R.drawable.ic_shuffle_on_24dp, R.string.shuffle_all_action, onShuffle, Modifier.weight(1f).fillMaxHeight(), songCount)
         }
     }
 }
@@ -53,22 +53,23 @@ private fun ActionTile(
     modifier: Modifier,
     subtitle: String? = null,
 ) {
+    val shape = RoundedCornerShape(AuroraDesign.cornerRadius + 4.dp)
     Row(
         modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(AuroraDesign.glass)
-            .border(1.dp, AuroraDesign.border, RoundedCornerShape(16.dp))
+            .border(1.dp, AuroraDesign.border, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 66.dp)
-            .padding(horizontal = 12.dp, vertical = 14.dp),
+            .padding(horizontal = 8.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(38.dp).background(Color.White.copy(alpha = .08f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).background(Color.White.copy(alpha = .08f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), null, Modifier.size(20.dp), tint = Color.White)
         }
         Column(Modifier.weight(1f)) {
-            Text(stringResource(label), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = AuroraDesign.foreground)
+            Text(stringResource(label), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AuroraDesign.foreground)
             if (subtitle != null) Text(subtitle, Modifier.padding(top = 2.dp), fontSize = 11.5.sp, color = AuroraDesign.muted)
         }
     }

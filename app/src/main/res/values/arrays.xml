@@ -49,17 +49,27 @@
         <item>expanded</item>
     </string-array>
 
+    <string-array name="pref_song_video_display_mode_entries">
+        <item>@string/song_video_display_mode_in_cover</item>
+        <item>@string/song_video_display_mode_fullscreen</item>
+    </string-array>
+
+    <string-array name="pref_song_video_display_mode_values">
+        <item>InCover</item>
+        <item>FullscreenBackground</item>
+    </string-array>
+
     <string-array name="pref_notification_style_entries">
-        <item>@string/notification_style_classic</item>
         <item>@string/notification_style_system</item>
+        <item>@string/notification_style_classic</item>
         <item>@string/notification_style_small</item>
         <item>@string/notification_style_big_simple</item>
         <item>@string/notification_style_big_advanced</item>
     </string-array>
 
     <string-array name="pref_notification_style_values">
-        <item>classic</item>
         <item>system</item>
+        <item>classic</item>
         <item>small</item>
         <item>big_simple</item>
         <item>big_advanced</item>
@@ -131,6 +141,32 @@
     <string-array name="pref_shuffle_behavior_values">
         <item>all_songs</item>
         <item>below_current</item>
+    </string-array>
+
+    <string-array name="pref_repeat_song_end_entries">
+        <item>@string/repeat_play_next_song</item>
+        <item>@string/repeat_stop_after_this_song</item>
+        <item>@string/repeat_same_song</item>
+        <item>@string/repeat_mode_load_next_pause</item>
+    </string-array>
+
+    <string-array name="pref_repeat_song_end_values">
+        <item>play_next_song</item>
+        <item>stop_after_this_song</item>
+        <item>repeat_song</item>
+        <item>load_next_and_pause</item>
+    </string-array>
+
+    <string-array name="pref_repeat_queue_end_entries">
+        <item>@string/repeat_jump_to_next_queue</item>
+        <item>@string/repeat_just_stop_there</item>
+        <item>@string/repeat_same_queue</item>
+    </string-array>
+
+    <string-array name="pref_repeat_queue_end_values">
+        <item>jump_to_next_queue</item>
+        <item>just_stop_there</item>
+        <item>repeat_queue</item>
     </string-array>
 
     <string-array name="pref_album_shuffle_mode_entries">
@@ -251,6 +287,16 @@
         <item>1</item>
     </string-array>
 
+    <string-array name="pref_queue_same_source_entries">
+        <item>@string/queue_same_source_replace</item>
+        <item>@string/queue_same_source_merge</item>
+    </string-array>
+
+    <string-array name="pref_queue_same_source_values">
+        <item>Replace</item>
+        <item>Merge</item>
+    </string-array>
+
     <string-array name="pref_image_size_entries">
         <item>@string/image_size_large</item>
         <item>@string/image_size_medium</item>
@@ -323,18 +369,6 @@
         <item>never</item>
         <item>with_minimized_player</item>
         <item>with_expanded_player</item>
-    </string-array>
-
-    <string-array name="pref_lyrics_background_effect_entries">
-        <item>@string/lyrics_background_gradient</item>
-        <item>@string/lyrics_background_blur</item>
-        <item>@string/label_none</item>
-    </string-array>
-
-    <string-array name="pref_lyrics_background_effect_values">
-        <item>gradient</item>
-        <item>blur</item>
-        <item>none</item>
     </string-array>
 
     <string-array name="pref_lyrics_file_format_entries">
@@ -417,6 +451,7 @@
         <item>Russian</item>
         <item>Spanish</item>
         <item>Spanish (Latin America)</item>
+        <item>Spanish (Spain)</item>
         <item>Swedish</item>
         <item>Tamil</item>
         <item>Tatar</item>
@@ -461,6 +496,7 @@
         <item>ru</item>
         <item>es</item>
         <item>es-419</item>
+        <item>es-ES</item>
         <item>sv</item>
         <item>ta</item>
         <item>tt</item>

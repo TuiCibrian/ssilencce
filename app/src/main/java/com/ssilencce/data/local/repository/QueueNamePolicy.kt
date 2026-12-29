@@ -21,7 +21,7 @@ package com.ssilencce.data.local.repository
  * cannot bypass the UI.
  */
 object QueueNamePolicy {
-    const val MAX_NAMED_QUEUES = 100
+    const val MAX_NAMED_QUEUES = 20
     const val MAX_NAME_LENGTH = 80
     const val DEFAULT_NAME = "Queue"
 

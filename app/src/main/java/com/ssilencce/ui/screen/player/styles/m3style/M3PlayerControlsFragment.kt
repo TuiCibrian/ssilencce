@@ -39,6 +39,7 @@ import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTIO
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
 import com.ssilencce.ui.component.views.MusicSlider
 import com.ssilencce.ui.screen.player.PlayerAnimator
+import com.ssilencce.ui.screen.player.ShuffleModeDialogFragment
 import java.util.LinkedList
 
 /**
@@ -56,6 +57,9 @@ class M3PlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_m3_
 
     override val repeatButton: MaterialButton
         get() = binding.repeatButton
+
+    override val queueRepeatButton: MaterialButton
+        get() = binding.queueRepeatButton
 
     override val shuffleButton: MaterialButton
         get() = binding.shuffleButton
@@ -143,6 +147,13 @@ class M3PlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_m3_
                 scheme.onSurfaceColor,
                 scheme.onSurfaceVariantColor,
             )
+        val oldQueueRepeatColor = getPlaybackControlsColor(isQueueRepeatModeOn)
+        val newQueueRepeatColor =
+            getPlaybackControlsColor(
+                isQueueRepeatModeOn,
+                scheme.onSurfaceColor,
+                scheme.onSurfaceVariantColor,
+            )
 
         return listOfNotNull(
             binding.playPauseButton.tintTarget(oldPlayPauseColor, scheme.primaryColor),
@@ -151,6 +162,7 @@ class M3PlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_m3_
             binding.previousButton.iconButtonTintTarget(oldControlColor, scheme.onSurfaceColor),
             binding.shuffleButton.iconButtonTintTarget(oldShuffleColor, newShuffleColor),
             binding.repeatButton.iconButtonTintTarget(oldRepeatColor, newRepeatColor),
+            binding.queueRepeatButton.iconButtonTintTarget(oldQueueRepeatColor, newQueueRepeatColor),
             binding.title.tintTarget(oldPrimaryTextColor, scheme.onSurfaceColor),
             binding.text.tintTarget(oldSecondaryTextColor, scheme.onSurfaceVariantColor),
             binding.songInfo.tintTarget(oldSecondaryTextColor, scheme.onSurfaceVariantColor),
@@ -162,8 +174,8 @@ class M3PlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_m3_
     override fun onClick(view: View) {
         super.onClick(view)
         when (view) {
-            binding.repeatButton -> playerViewModel.cycleRepeatMode()
-            binding.shuffleButton -> playerViewModel.toggleShuffleMode()
+            binding.repeatButton -> showRepeatOptions()
+            binding.shuffleButton -> ShuffleModeDialogFragment.show(requireActivity().supportFragmentManager)
             binding.playPauseButton -> playerViewModel.togglePlayPause()
         }
     }
@@ -183,6 +195,7 @@ class M3PlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_m3_
         ) {
             addScaleAnimation(animators, binding.shuffleButton, interpolator, 100)
             addScaleAnimation(animators, binding.repeatButton, interpolator, 100)
+            addScaleAnimation(animators, binding.queueRepeatButton, interpolator, 100)
             addScaleAnimation(animators, binding.previousButton, interpolator, 100)
             addScaleAnimation(animators, binding.nextButton, interpolator, 100)
             addScaleAnimation(animators, binding.songCurrentProgress, interpolator, 200)
@@ -194,6 +207,7 @@ class M3PlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_m3_
             prepareForScaleAnimation(binding.nextButton)
             prepareForScaleAnimation(binding.shuffleButton)
             prepareForScaleAnimation(binding.repeatButton)
+            prepareForScaleAnimation(binding.queueRepeatButton)
             prepareForScaleAnimation(binding.songCurrentProgress)
             prepareForScaleAnimation(binding.songTotalTime)
         }

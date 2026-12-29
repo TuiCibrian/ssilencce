@@ -35,20 +35,22 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.selectAll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
@@ -61,7 +63,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -69,7 +70,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,7 +87,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -98,7 +97,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ssilencce.R
-import com.ssilencce.core.model.LibraryMargin
+import com.ssilencce.data.local.lyrics.ai.AiAlignmentOrigin
+import com.ssilencce.data.local.lyrics.ai.AiRequestKind
+import com.ssilencce.data.local.lyrics.ai.AiSongAlignmentState
 import com.ssilencce.data.model.Song
 import com.ssilencce.data.model.lyrics.LyricsMode
 import com.ssilencce.data.model.lyrics.LyricsSource
@@ -113,14 +114,21 @@ import com.ssilencce.extensions.media.isArtistNameUnknown
 import com.ssilencce.extensions.openUrl
 import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.webSearch
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
 import com.ssilencce.ui.component.compose.ButtonGroup
-import com.ssilencce.ui.component.compose.DialogListItemWithRadio
 import com.ssilencce.ui.component.compose.MediaImage
 import com.ssilencce.ui.component.compose.ObserveAsEvent
+import com.ssilencce.ui.component.compose.container.AuroraChoiceOption
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.ChoiceModal
+import com.ssilencce.ui.component.compose.container.ConfirmModal
+import com.ssilencce.ui.component.compose.floatingChromeBottomPadding
 import com.ssilencce.ui.component.compose.menu.MenuItem
 import com.ssilencce.ui.component.compose.menu.OverflowMenu
 import com.ssilencce.ui.component.compose.menu.TopAppBarMenu
+import com.ssilencce.ui.component.feedback.AuroraFeedback
 import com.ssilencce.ui.screen.library.LibraryViewModel
+import com.ssilencce.ui.screen.lyrics.ai.AiMeteredConfirmationModal
 import com.ssilencce.ui.screen.player.PlayerViewModel
 import com.ssilencce.util.Preferences
 import kotlinx.coroutines.Dispatchers
@@ -183,14 +191,15 @@ sealed class LyricsEditorUiState(
 @Composable
 fun LyricsEditorScreen(
     song: Song,
+    startInSync: Boolean = false,
     viewModel: LyricsViewModel = koinActivityViewModel(),
     playerViewModel: PlayerViewModel = koinActivityViewModel(),
     onBackClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val libraryViewModel: LibraryViewModel = koinActivityViewModel()
-    val miniPlayerMargin by libraryViewModel.getMiniPlayerMargin().observeAsState(LibraryMargin(0))
-    val navigationPadding = with(LocalDensity.current) { miniPlayerMargin.navigationMargin.toDp() }
+    val chromePadding = floatingChromeBottomPadding()
+    val imePadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val bottomPadding = maxOf(chromePadding, imePadding)
     val clipboard = LocalClipboard.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -254,6 +263,10 @@ fun LyricsEditorScreen(
         context.showToast(toastMessage)
     }
 
+    ObserveAsEvent(viewModel.aiLyricsMessage) { messageRes ->
+        context.showToast(messageRes)
+    }
+
     ObserveAsEvent(viewModel.downloadEvent) { downloadedLyrics ->
         if (downloadedLyrics.hasBoth) {
             downloadedLyricsForSelector = downloadedLyrics
@@ -275,18 +288,57 @@ fun LyricsEditorScreen(
     }
 
     val isLyricsDownloadEnabled by viewModel.lyricsDownloadEnabled.collectAsStateWithLifecycle()
+    val aiConfigured by viewModel.aiLyricsConfigured.collectAsStateWithLifecycle()
+    val alignmentStates by viewModel.aiLyricsAlignmentStates.collectAsStateWithLifecycle()
+    val pendingAiMetered by viewModel.aiLyricsPendingMetered.collectAsStateWithLifecycle()
 
     val uiState by viewModel.lyricsEditorUiState.collectAsStateWithLifecycle()
     val editedContent = rememberSaveable(saver = SnapshotMapSaver) { mutableStateMapOf() }
     var selectedSource by rememberSaveable { mutableStateOf(LyricsSource.Embedded) }
     val isFileSource by remember { derivedStateOf { selectedSource == LyricsSource.File } }
-    var editorMode by rememberSaveable { mutableStateOf(LyricsEditorMode.Edit) }
+    var editorMode by rememberSaveable {
+        mutableStateOf(if (startInSync) LyricsEditorMode.Sync else LyricsEditorMode.Edit)
+    }
     var pendingLrcExport by rememberSaveable { mutableStateOf<String?>(null) }
 
     val playerPosition by playerViewModel.progressFlow.collectAsStateWithLifecycle()
     val playerIsPlaying by playerViewModel.isPlayingFlow.collectAsStateWithLifecycle()
     val currentSong by playerViewModel.currentSongFlow.collectAsStateWithLifecycle()
+    val playbackSpeed by playerViewModel.playbackSpeed.collectAsStateWithLifecycle()
     val isCurrentSong = currentSong.id == song.id
+    val tapReactionMs = remember { Preferences.lyricsTapReactionMs }
+    var syncSpeed by rememberSaveable { mutableStateOf(1f) }
+    var speedBeforeSync by rememberSaveable { mutableStateOf(-1f) }
+
+    fun selectMode(mode: LyricsEditorMode) {
+        if (mode == editorMode) {
+            return
+        }
+        if (mode == LyricsEditorMode.Sync) {
+            lyricsSyncState.setContent(textFieldState.text.toString())
+        }
+        editorMode = mode
+    }
+
+    LaunchedEffect(editorMode, syncSpeed, isCurrentSong) {
+        if (editorMode == LyricsEditorMode.Sync && isCurrentSong) {
+            if (speedBeforeSync <= 0f) {
+                speedBeforeSync = playerViewModel.playbackSpeed.value
+            }
+            playerViewModel.setTransientPlaybackSpeed(syncSpeed)
+        } else if (editorMode == LyricsEditorMode.Edit && speedBeforeSync > 0f) {
+            speedBeforeSync = -1f
+        }
+    }
+
+    DisposableEffect(speedBeforeSync) {
+        val speedToRestore = speedBeforeSync
+        onDispose {
+            if (speedToRestore > 0f) {
+                playerViewModel.setTransientPlaybackSpeed(speedToRestore)
+            }
+        }
+    }
 
     val createLrcLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -341,6 +393,53 @@ fun LyricsEditorScreen(
         }
     }
 
+    val alignmentState = alignmentStates[song.id]
+    var appliedAlignmentRevision by rememberSaveable(song.id) { mutableStateOf(-1L) }
+
+    LaunchedEffect(alignmentState, editorMode) {
+        val source: LyricsSource
+        val lyricsText: String
+        when (val state = alignmentState) {
+            is AiSongAlignmentState.Running -> {
+                source = state.source
+                lyricsText = state.lyricsText
+            }
+
+            is AiSongAlignmentState.Error -> {
+                if (editorMode != LyricsEditorMode.Sync) return@LaunchedEffect
+                source = state.source
+                lyricsText = state.lyricsText
+            }
+
+            else -> {
+                return@LaunchedEffect
+            }
+        }
+        if (source != selectedSource) {
+            lastSource = source
+            selectedSource = source
+            editedContent[source] = lyricsText
+            textFieldState.setContent(lyricsText)
+        }
+        if (lyricsSyncState.sourceContent != lyricsText) {
+            lyricsSyncState.setContent(lyricsText)
+        }
+    }
+
+    LaunchedEffect(alignmentState) {
+        val review = alignmentState as? AiSongAlignmentState.Review ?: return@LaunchedEffect
+        if (review.songId != song.id || review.revision == appliedAlignmentRevision) return@LaunchedEffect
+        lastSource = review.source
+        selectedSource = review.source
+        editedContent[review.source] = review.lyricsText
+        textFieldState.setContent(review.lyricsText)
+        lyricsSyncState.applyAligned(review.lyricsText, review.lines)
+        editorMode = LyricsEditorMode.Sync
+        appliedAlignmentRevision = review.revision
+        viewModel.consumeAiAlignmentReview(song.id, review.revision)
+        AuroraFeedback.show(R.string.ai_align_done, long = true)
+    }
+
     LaunchedEffect(uiState, selectedSource) {
         uiState.let {
             if (it is LyricsEditorUiState.Visible && it.lyrics.isNotEmpty()) {
@@ -356,6 +455,14 @@ fun LyricsEditorScreen(
     LaunchedEffect(textFieldState.text) {
         if (editedContent.containsKey(selectedSource)) {
             editedContent[selectedSource] = textFieldState.text.toString()
+        }
+    }
+
+    // Entering the editor from the lyrics selection sheet opens Sync mode directly; keep the
+    // stamping state in step with the loaded lyrics until the user starts stamping.
+    LaunchedEffect(startInSync, textFieldState.text) {
+        if (startInSync) {
+            lyricsSyncState.setContent(textFieldState.text.toString())
         }
     }
 
@@ -380,36 +487,26 @@ fun LyricsEditorScreen(
     }
 
     if (showManualSearchDialog) {
-        AlertDialog(
+        ConfirmModal(
+            title = stringResource(R.string.download_lyrics),
+            message = stringResource(R.string.cannot_download_lyrics),
+            confirmLabel = stringResource(R.string.yes),
+            dismissLabel = stringResource(R.string.close_action),
+            onConfirm = {
+                context.openUrl(viewModel.getSearchUrl(song))
+                showManualSearchDialog = false
+            },
             onDismissRequest = { showManualSearchDialog = false },
-            text = { Text(stringResource(R.string.cannot_download_lyrics)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        context.openUrl(viewModel.getSearchUrl(song))
-                        showManualSearchDialog = false
-                    },
-                ) {
-                    Text(stringResource(R.string.yes))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showManualSearchDialog = false }) {
-                    Text(stringResource(R.string.close_action))
-                }
-            },
         )
     }
 
     if (showNoConnectionDialog) {
-        AlertDialog(
+        ConfirmModal(
+            title = stringResource(R.string.connection_unavailable),
+            confirmLabel = stringResource(R.string.close_action),
+            dismissLabel = null,
+            onConfirm = { showNoConnectionDialog = false },
             onDismissRequest = { showNoConnectionDialog = false },
-            text = { Text(stringResource(R.string.connection_unavailable)) },
-            confirmButton = {
-                Button(onClick = { showNoConnectionDialog = false }) {
-                    Text(stringResource(R.string.close_action))
-                }
-            },
         )
     }
 
@@ -483,19 +580,6 @@ fun LyricsEditorScreen(
         }
     }
 
-    fun saveSyncedLyricsEmbedded(lrc: String) {
-        editedContent[LyricsSource.Embedded] = lrc
-        textFieldState.setContent(lrc)
-        viewModel.saveLyrics(song, mapOf(LyricsSource.Embedded to lrc))
-    }
-
-    fun selectMode(mode: LyricsEditorMode) {
-        if (mode == LyricsEditorMode.Sync) {
-            lyricsSyncState.setContent(textFieldState.text.toString())
-        }
-        editorMode = mode
-    }
-
     fun exportSyncedLyricsFile(lrc: String) {
         coroutineScope.launch {
             val savedDirectly =
@@ -517,6 +601,26 @@ fun LyricsEditorScreen(
             }
         }
     }
+
+    fun saveSyncedLyricsInSource(
+        lrc: String,
+        source: LyricsSource,
+    ) {
+        if (source == LyricsSource.File) {
+            exportSyncedLyricsFile(lrc)
+            return
+        }
+        editedContent[source] = lrc
+        if (selectedSource == source) {
+            textFieldState.setContent(lrc)
+        }
+        viewModel.saveLyrics(song, mapOf(source to lrc))
+    }
+
+    fun alignmentLyricsText(): String =
+        lyricsSyncState.sourceContent.ifBlank {
+            lyricsSyncState.lines.joinToString("\n") { it.text }
+        }
 
     val editorModeSelector: @Composable () -> Unit = {
         if (!isFileSource) {
@@ -553,9 +657,26 @@ fun LyricsEditorScreen(
 
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val visibleAlignmentState =
+        when (val state = alignmentState) {
+            is AiSongAlignmentState.Error -> state.takeIf { it.source == selectedSource }
+            else -> state
+        }
+    val alignmentMetered =
+        pendingAiMetered?.takeIf {
+            it.songId == song.id && it.kind == AiRequestKind.Alignment
+        }
+    if (alignmentMetered != null) {
+        AiMeteredConfirmationModal(
+            metered = alignmentMetered,
+            onConfirm = { viewModel.confirmAiMeteredStart() },
+            onCancel = { viewModel.cancelAiMeteredStart() },
+        )
+    }
 
     Scaffold(
-        modifier = Modifier.padding(bottom = navigationPadding),
+        modifier = Modifier.padding(bottom = bottomPadding),
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         containerColor = if (Preferences.isAuroraAppearance) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -702,9 +823,42 @@ fun LyricsEditorScreen(
                         currentPosition = if (isCurrentSong) playerPosition.coerceAtLeast(0L) else 0L,
                         isPlaying = playerIsPlaying,
                         isCurrentSong = isCurrentSong,
+                        playbackSpeed = playbackSpeed,
+                        tapReactionMs = tapReactionMs,
                         onTogglePlayPause = { playerViewModel.togglePlayPause() },
-                        onSaveEmbedded = { saveSyncedLyricsEmbedded(it) },
+                        onSeekTo = { playerViewModel.seekTo(it) },
+                        onPlaybackSpeedChange = { speed ->
+                            syncSpeed = speed
+                            playerViewModel.setTransientPlaybackSpeed(speed)
+                        },
+                        onCancel = {
+                            lyricsSyncState.reload()
+                            viewModel.dismissAiAlignmentError(song.id)
+                            selectMode(LyricsEditorMode.Edit)
+                        },
+                        onSaveEmbedded = { saveSyncedLyricsInSource(it, LyricsSource.Embedded) },
+                        onSaveDownloaded = { saveSyncedLyricsInSource(it, LyricsSource.Downloaded) },
                         onExportFile = { exportSyncedLyricsFile(it) },
+                        aiConfigured = aiConfigured,
+                        aiAlignmentState = visibleAlignmentState,
+                        preferredSource = selectedSource,
+                        onAiSyncClick = {
+                            viewModel.requestAiAlignment(
+                                song = song,
+                                lyrics = alignmentLyricsText(),
+                                source = selectedSource,
+                                origin = AiAlignmentOrigin.SyncEditor,
+                            )
+                        },
+                        onAiCancelClick = { viewModel.cancelAiAlignment(song.id) },
+                        onAiRetryClick = {
+                            viewModel.requestAiAlignment(
+                                song = song,
+                                lyrics = alignmentLyricsText(),
+                                source = selectedSource,
+                                origin = AiAlignmentOrigin.SyncEditor,
+                            )
+                        },
                         modifier =
                             Modifier
                                 .weight(1f)
@@ -721,28 +875,102 @@ fun LyricsEditorScreen(
                         .padding(paddingValues)
                         .padding(top = 8.dp, bottom = 16.dp),
             ) {
-                LyricsEditorHeader(
-                    song = song,
-                    isLoading = uiState.isLoading,
-                    modifier =
-                        Modifier
-                            .padding(horizontal = 16.dp),
-                )
+                if (editorMode == LyricsEditorMode.Sync) {
+                    LyricsSyncEditor(
+                        state = lyricsSyncState,
+                        currentPosition = if (isCurrentSong) playerPosition.coerceAtLeast(0L) else 0L,
+                        isPlaying = playerIsPlaying,
+                        isCurrentSong = isCurrentSong,
+                        playbackSpeed = playbackSpeed,
+                        tapReactionMs = tapReactionMs,
+                        onTogglePlayPause = { playerViewModel.togglePlayPause() },
+                        onSeekTo = { playerViewModel.seekTo(it) },
+                        onPlaybackSpeedChange = { speed ->
+                            syncSpeed = speed
+                            playerViewModel.setTransientPlaybackSpeed(speed)
+                        },
+                        onCancel = {
+                            lyricsSyncState.reload()
+                            viewModel.dismissAiAlignmentError(song.id)
+                            selectMode(LyricsEditorMode.Edit)
+                        },
+                        onSaveEmbedded = { saveSyncedLyricsInSource(it, LyricsSource.Embedded) },
+                        onSaveDownloaded = { saveSyncedLyricsInSource(it, LyricsSource.Downloaded) },
+                        onExportFile = { exportSyncedLyricsFile(it) },
+                        aiConfigured = aiConfigured,
+                        aiAlignmentState = visibleAlignmentState,
+                        preferredSource = selectedSource,
+                        onAiSyncClick = {
+                            viewModel.requestAiAlignment(
+                                song = song,
+                                lyrics = alignmentLyricsText(),
+                                source = selectedSource,
+                                origin = AiAlignmentOrigin.SyncEditor,
+                            )
+                        },
+                        onAiCancelClick = { viewModel.cancelAiAlignment(song.id) },
+                        onAiRetryClick = {
+                            viewModel.requestAiAlignment(
+                                song = song,
+                                lyrics = alignmentLyricsText(),
+                                source = selectedSource,
+                                origin = AiAlignmentOrigin.SyncEditor,
+                            )
+                        },
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        leadingContent = {
+                            // In portrait Sync mode the song header and selectors scroll with the
+                            // sync editor so compact viewports, large fonts and the IME never
+                            // squeeze the lyric rows and Save button out of the window.
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                LyricsEditorHeader(
+                                    song = song,
+                                    isLoading = uiState.isLoading,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
 
-                LyricsSourceSelector(
-                    enabled = !uiState.isLoading,
-                    selectedSource = selectedSource,
-                    onSourceSelected = { selectedSource = it },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
+                                LyricsSourceSelector(
+                                    enabled = !uiState.isLoading,
+                                    selectedSource = selectedSource,
+                                    onSourceSelected = { selectedSource = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
 
-                if (!isFileSource) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        editorModeSelector()
+                                if (!isFileSource) {
+                                    editorModeSelector()
+                                }
+                            }
+                        },
+                    )
+                } else {
+                    LyricsEditorHeader(
+                        song = song,
+                        isLoading = uiState.isLoading,
+                        modifier =
+                            Modifier
+                                .padding(horizontal = 16.dp),
+                    )
+
+                    LyricsSourceSelector(
+                        enabled = !uiState.isLoading,
+                        selectedSource = selectedSource,
+                        onSourceSelected = { selectedSource = it },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+
+                    if (!isFileSource) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            editorModeSelector()
+                        }
                     }
-                }
 
-                if (editorMode == LyricsEditorMode.Edit) {
                     OutlinedTextField(
                         state = textFieldState,
                         readOnly = isFileSource,
@@ -756,30 +984,15 @@ fun LyricsEditorScreen(
                                 .padding(horizontal = 16.dp)
                                 .focusRequester(focusRequester),
                     )
-                } else {
-                    LyricsSyncEditor(
-                        state = lyricsSyncState,
-                        currentPosition = if (isCurrentSong) playerPosition.coerceAtLeast(0L) else 0L,
-                        isPlaying = playerIsPlaying,
-                        isCurrentSong = isCurrentSong,
-                        onTogglePlayPause = { playerViewModel.togglePlayPause() },
-                        onSaveEmbedded = { saveSyncedLyricsEmbedded(it) },
-                        onExportFile = { exportSyncedLyricsFile(it) },
+
+                    LyricsFileNotice(
+                        isFileSource = isFileSource,
                         modifier =
                             Modifier
-                                .weight(1f)
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
                     )
                 }
-
-                LyricsFileNotice(
-                    isFileSource = isFileSource,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                )
             }
         }
     }
@@ -791,47 +1004,22 @@ fun LyricsSelectorDialog(
     onModeSelected: (LyricsMode) -> Unit,
 ) {
     var selectedMode by remember { mutableStateOf(LyricsMode.Plain) }
-
-    AlertDialog(
+    ChoiceModal(
+        title = stringResource(R.string.choose_lyrics),
+        options =
+            LyricsMode.entries.map { mode ->
+                AuroraChoiceOption(
+                    key = mode.name,
+                    label = stringResource(mode.titleRes),
+                )
+            },
+        selectedKeys = setOf(selectedMode.name),
+        onSelect = { option ->
+            selectedMode = LyricsMode.entries.first { it.name == option.key }
+        },
         onDismissRequest = onDismissRequest,
-        title = { Text(stringResource(R.string.choose_lyrics)) },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                DialogListItemWithRadio(
-                    title = stringResource(R.string.plain_lyrics),
-                    onClick = {
-                        selectedMode = LyricsMode.Plain
-                    },
-                    isSelected = selectedMode == LyricsMode.Plain,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                DialogListItemWithRadio(
-                    title = stringResource(R.string.synced_lyrics),
-                    onClick = {
-                        selectedMode = LyricsMode.Synced
-                    },
-                    isSelected = selectedMode == LyricsMode.Synced,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onModeSelected(selectedMode)
-                },
-            ) {
-                Text(stringResource(android.R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
+        confirmLabel = stringResource(android.R.string.ok),
+        onConfirm = { onModeSelected(selectedMode) },
     )
 }
 
@@ -846,55 +1034,45 @@ private fun LyricsSearchDialog(
     var searchTitle by remember { mutableStateOf(song.title) }
     var searchArtist by remember { mutableStateOf(song.artistName) }
 
-    AlertDialog(
+    AuroraModal(
+        title = title,
         onDismissRequest = onDismissRequest,
-        title = { Text(title) },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+        dismissLabel = stringResource(android.R.string.cancel),
+        confirmLabel = stringResource(R.string.continue_action),
+        onConfirm = {
+            onSearchClick(
+                searchTitle.ifEmpty { song.title },
+                searchArtist.ifEmpty { song.artistName },
+            )
+        },
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+        ) {
+            OutlinedTextField(
+                value = searchTitle,
+                onValueChange = { searchTitle = it },
+                label = { Text(stringResource(R.string.title)) },
+                placeholder = { Text(song.title) },
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                OutlinedTextField(
-                    value = searchTitle,
-                    onValueChange = { searchTitle = it },
-                    label = { Text(stringResource(R.string.title)) },
-                    placeholder = { Text(song.title) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            )
 
-                OutlinedTextField(
-                    value = searchArtist,
-                    onValueChange = { searchArtist = it },
-                    label = { Text(stringResource(R.string.artist)) },
-                    placeholder = { Text(song.artistName) },
-                    keyboardOptions =
-                        KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Words,
-                        ),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSearchClick(
-                        searchTitle.ifEmpty { song.title },
-                        searchArtist.ifEmpty { song.artistName },
-                    )
-                },
-            ) {
-                Text(stringResource(R.string.continue_action))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
-    )
+            OutlinedTextField(
+                value = searchArtist,
+                onValueChange = { searchArtist = it },
+                label = { Text(stringResource(R.string.artist)) },
+                placeholder = { Text(song.artistName) },
+                keyboardOptions =
+                    KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                    ),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1007,7 +1185,7 @@ private fun LyricsEditorHeader(
             }
 
             if (isLoading) {
-                CircularProgressIndicator(Modifier.size(24.dp))
+                AuroraLoadingIndicator(size = 24.dp)
             }
         }
     }

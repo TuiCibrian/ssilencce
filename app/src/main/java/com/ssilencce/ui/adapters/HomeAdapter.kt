@@ -22,6 +22,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.constraintlayout.widget.Guideline
 import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -92,6 +93,17 @@ class HomeAdapter(
                     letterSpacing = .06f
                     ViewCompat.setAccessibilityHeading(this, true)
                 }
+                // The section "More" circle follows the shared floating-circle token; the row
+                // guideline grows with it so the 56 dp button stays inside the header row.
+                val circleSize = itemView.resources.getDimensionPixelSize(R.dimen.aurora_floating_circle_size)
+                openSuggestion?.let { button ->
+                    button.layoutParams?.let { params ->
+                        params.width = circleSize
+                        params.height = circleSize
+                        button.layoutParams = params
+                    }
+                }
+                itemView.findViewById<Guideline>(R.id.guideline)?.setGuidelineBegin(circleSize)
             }
             if (Preferences.isAuroraAppearance) {
                 recyclerView?.addOnChildAttachStateChangeListener(

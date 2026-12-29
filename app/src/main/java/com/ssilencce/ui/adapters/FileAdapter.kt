@@ -28,6 +28,7 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
+import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import com.ssilencce.R
 import com.ssilencce.coil.DEFAULT_SONG_IMAGE
@@ -42,7 +43,6 @@ import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.isActivated
 import com.ssilencce.extensions.media.asReadableTrackNumber
 import com.ssilencce.extensions.media.songInfo
-import com.ssilencce.extensions.plurals
 import com.ssilencce.extensions.resources.useAsIcon
 import com.ssilencce.extensions.utilities.buildInfoString
 import com.ssilencce.ui.IFileCallback
@@ -50,6 +50,7 @@ import com.ssilencce.ui.adapters.song.SongListInfoBinder
 import com.ssilencce.ui.component.base.AbsMultiSelectAdapter
 import com.ssilencce.ui.component.base.MediaEntryViewHolder
 import com.ssilencce.ui.component.menu.OnClickMenu
+import com.ssilencce.ui.screen.player.video.SongVideoActions
 
 class FileAdapter(
     activity: FragmentActivity,
@@ -59,9 +60,29 @@ class FileAdapter(
     var songClickBehavior: SongClickBehavior,
     var playOptionAlwaysVisible: Boolean,
     private val callback: IFileCallback?,
-) : AbsMultiSelectAdapter<FileAdapter.ViewHolder, FileSystemItem>(activity, R.menu.menu_media_selection) {
+    headerView: View? = null,
+) : AbsMultiSelectAdapter<RecyclerView.ViewHolder, FileSystemItem>(activity, R.menu.menu_media_selection) {
     var files: List<FileSystemItem> = files
         private set
+
+    /**
+     * Optional full-width row shown above [files] (for example the folder "Play all" header).
+     * The owner keeps its content in sync; the adapter only reserves the position.
+     */
+    var headerView: View? = headerView
+        @SuppressLint("NotifyDataSetChanged")
+        set(value) {
+            if (field === value) return
+            field = value
+            notifyDataSetChanged()
+        }
+
+    private val headerOffset: Int
+        get() = if (headerView != null) 1 else 0
+
+    fun isHeaderPosition(position: Int): Boolean = headerView != null && position == 0
+
+    private fun fileAt(position: Int): FileSystemItem? = files.getOrNull(position - headerOffset)
 
     init {
         setHasStableIds(true)
@@ -70,7 +91,10 @@ class FileAdapter(
     override fun onCreateViewHolder(
         parent: ViewGroup,
         viewType: Int,
-    ): ViewHolder {
+    ): RecyclerView.ViewHolder {
+        if (viewType == VIEW_TYPE_HEADER) {
+            return HeaderViewHolder(headerView!!)
+        }
         val itemView =
             if (viewType == VIEW_TYPE_FOLDER || viewType == VIEW_TYPE_SONG) {
                 LayoutInflater.from(parent.context).inflate(itemLayoutRes, parent, false)
@@ -81,15 +105,16 @@ class FileAdapter(
     }
 
     override fun onBindViewHolder(
-        holder: ViewHolder,
+        holder: RecyclerView.ViewHolder,
         position: Int,
     ) {
-        val file = files[position]
+        if (holder !is ViewHolder) return
+        val file = fileAt(position) ?: return
         val isChecked = isChecked(file)
         holder.isActivated = isChecked
         holder.menu?.isGone = isChecked || getItemViewType(position) == VIEW_TYPE_OTHER
         holder.title?.text = getFileTitle(file)
-        holder.text?.text = getFileText(holder, file)
+        holder.text?.text = getFileText(file)
         SongListInfoBinder.bind(holder.textExtra, holder.itemView.context, file as? Song)
         if (getItemViewType(position) == VIEW_TYPE_SONG) {
             holder.image?.load(file) {
@@ -111,10 +136,7 @@ class FileAdapter(
             file.fileName
         }
 
-    private fun getFileText(
-        holder: ViewHolder,
-        file: FileSystemItem,
-    ): CharSequence? =
+    private fun getFileText(file: FileSystemItem): CharSequence? =
         when (file) {
             is Song -> {
                 when (sortMode.selectedKey) {
@@ -134,10 +156,7 @@ class FileAdapter(
                 }
             }
 
-            is Folder -> {
-                holder.itemView.context.plurals(R.plurals.x_items, file.musicFiles.size)
-            }
-
+            // Folder levels are a pure navigation tree: the row shows only the folder name.
             else -> {
                 null
             }
@@ -150,6 +169,7 @@ class FileAdapter(
         val iconRes =
             when (file) {
                 is StorageDevice -> file.iconRes
+                is Folder -> file.iconRes.takeIf { it != 0 } ?: R.drawable.ic_folder_24dp
                 else -> R.drawable.ic_folder_24dp
             }
         if (iconRes != 0) {
@@ -158,23 +178,29 @@ class FileAdapter(
         return null
     }
 
-    override fun getItemCount(): Int = files.size
+    override fun getItemCount(): Int = headerOffset + files.size
 
-    override fun getItemId(position: Int): Long = files[position].fileId
+    override fun getItemId(position: Int): Long =
+        if (isHeaderPosition(position)) {
+            HEADER_ITEM_ID
+        } else {
+            fileAt(position)?.fileId ?: RecyclerView.NO_ID
+        }
 
-    override fun getItemViewType(position: Int): Int =
-        when (files[position]) {
+    override fun getItemViewType(position: Int): Int {
+        if (isHeaderPosition(position)) return VIEW_TYPE_HEADER
+        return when (fileAt(position)) {
             is Song -> VIEW_TYPE_SONG
             is Folder -> VIEW_TYPE_FOLDER
             else -> VIEW_TYPE_OTHER
         }
-
-    override fun getIdentifier(position: Int): FileSystemItem? {
-        if (getItemViewType(position) == VIEW_TYPE_OTHER) {
-            return null
-        }
-        return files[position]
     }
+
+    override fun getIdentifier(position: Int): FileSystemItem? =
+        when (getItemViewType(position)) {
+            VIEW_TYPE_SONG, VIEW_TYPE_FOLDER -> fileAt(position)
+            else -> null
+        }
 
     override fun getName(item: FileSystemItem): String = item.fileName
 
@@ -195,12 +221,16 @@ class FileAdapter(
         notifyDataSetChanged()
     }
 
+    private class HeaderViewHolder(
+        itemView: View,
+    ) : RecyclerView.ViewHolder(itemView)
+
     inner class ViewHolder(
         itemView: View,
         itemViewType: Int,
     ) : MediaEntryViewHolder(itemView) {
-        private val currentFile: FileSystemItem
-            get() = files[bindingAdapterPosition]
+        private val currentFile: FileSystemItem?
+            get() = fileAt(bindingAdapterPosition)
 
         private val filePopupMenuResource: Int
             get() =
@@ -214,7 +244,7 @@ class FileAdapter(
             if (isInQuickSelectMode) {
                 toggleChecked(bindingAdapterPosition)
             } else {
-                callback?.fileClick(currentFile)
+                currentFile?.let { callback?.fileClick(it) }
             }
         }
 
@@ -224,7 +254,7 @@ class FileAdapter(
         }
 
         init {
-            text?.isVisible = (itemViewType == VIEW_TYPE_SONG || itemViewType == VIEW_TYPE_FOLDER)
+            text?.isVisible = itemViewType == VIEW_TYPE_SONG
             if (itemViewType != VIEW_TYPE_SONG) {
                 image?.useAsIcon()
             }
@@ -238,9 +268,14 @@ class FileAdapter(
                             menu
                                 .findItem(R.id.action_play)
                                 ?.isVisible = !songClickBehavior.isAbleToPlay || playOptionAlwaysVisible
+                            val songId = (currentFile as? Song)?.id ?: return
+                            SongVideoActions.prepareSongMenu(menu, itemView.context, songId)
                         }
 
-                        override fun onMenuItemClick(item: MenuItem): Boolean = callback?.fileMenuItemClick(currentFile, item) == true
+                        override fun onMenuItemClick(item: MenuItem): Boolean {
+                            val file = currentFile ?: return false
+                            return callback?.fileMenuItemClick(file, item) == true
+                        }
                     },
                 )
             }
@@ -251,5 +286,8 @@ class FileAdapter(
         const val VIEW_TYPE_OTHER = 0
         const val VIEW_TYPE_FOLDER = 1
         const val VIEW_TYPE_SONG = 2
+        const val VIEW_TYPE_HEADER = 3
+
+        private const val HEADER_ITEM_ID = Long.MIN_VALUE
     }
 }

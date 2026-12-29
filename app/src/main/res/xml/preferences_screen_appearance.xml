@@ -22,6 +22,14 @@
         app:widgetLayout="@layout/preference_switch"
         app:key="aurora_ribbon_motion"/>
 
+    <Preference
+        app:icon="@drawable/ic_tune_24dp"
+        app:title="@string/ui_customizer_title"
+        app:summary="@string/ui_customizer_summary"
+        app:persistent="false"
+        app:layout="@layout/list_item_view"
+        app:key="ui_customizer"/>
+
     <com.ssilencce.ui.component.preferences.ThemePreference
         app:icon="@drawable/ic_contrast_24dp"
         app:title="@string/general_theme_title"
@@ -286,6 +294,41 @@
             app:persistent="false"
             app:layout="@layout/list_item_view"
             app:key="navigation_customization_legacy_tabs"/>
+
+    </PreferenceCategory>
+    <PreferenceCategory
+        app:title="@string/song_videos_header"
+        app:layout="@layout/preference_category_title">
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_song_video_24dp"
+            app:title="@string/song_videos_enabled_title"
+            app:summary="@string/song_videos_enabled_summary"
+            app:defaultValue="true"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="song_videos_enabled"/>
+
+        <ListPreference
+            app:iconSpaceReserved="true"
+            app:title="@string/song_video_display_mode_title"
+            app:entries="@array/pref_song_video_display_mode_entries"
+            app:entryValues="@array/pref_song_video_display_mode_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="InCover"
+            app:dependency="song_videos_enabled"
+            app:layout="@layout/list_item_view"
+            app:key="song_video_display_mode"/>
+
+        <SwitchPreferenceCompat
+            app:iconSpaceReserved="true"
+            app:title="@string/song_videos_pause_with_music_title"
+            app:summary="@string/song_videos_pause_with_music_summary"
+            app:defaultValue="true"
+            app:dependency="song_videos_enabled"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="song_videos_pause_with_music"/>
 
     </PreferenceCategory>
 

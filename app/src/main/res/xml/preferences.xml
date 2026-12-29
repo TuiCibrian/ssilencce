@@ -2,6 +2,11 @@
 <androidx.preference.PreferenceScreen
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <com.ssilencce.ui.component.preferences.ProfileCardPreference
+        app:key="profile_card"
+        app:layout="@layout/preference_profile_card"
+        app:selectable="false" />
+
     <Preference
         app:layout="@layout/list_item_view"
         app:title="@string/appearance_title"
@@ -50,6 +55,13 @@
         app:summary="@string/network_summary"
         app:icon="@drawable/ic_cloud_24dp"
         app:key="network"/>
+
+    <Preference
+        app:layout="@layout/list_item_view"
+        app:title="@string/downloads_label"
+        app:summary="@string/downloads_settings_summary"
+        app:icon="@drawable/ic_download_24dp"
+        app:key="downloads"/>
 
     <Preference
         app:layout="@layout/list_item_view"

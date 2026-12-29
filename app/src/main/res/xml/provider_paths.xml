@@ -20,6 +20,14 @@
         name="now_playing_share"
         path="now_playing_share/"/>
 
+    <cache-path
+        name="instagram_story"
+        path="instagram_story/"/>
+
+    <cache-path
+        name="share"
+        path="share/"/>
+
     <root-path
         name="root"
         path="/storage/"/>

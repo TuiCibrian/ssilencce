@@ -8,62 +8,31 @@
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
 package com.ssilencce.ui.screen.sound
 
-import android.app.Dialog
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
-import com.ssilencce.extensions.isLandscape
+import androidx.compose.runtime.Composable
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
 import com.ssilencce.ui.screen.equalizer.EqualizerViewModel
 import com.ssilencce.ui.screen.player.PlayerViewModel
-import com.ssilencce.ui.theme.SsilencceTheme
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 /**
  * @author Christians M. A. (mardous)
  */
-class SoundSettingsFragment : BottomSheetDialogFragment() {
+class SoundSettingsFragment : AuroraSheetDialogFragment() {
     private val viewModel: EqualizerViewModel by viewModel()
     private val playerViewModel: PlayerViewModel by activityViewModel()
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val dialog = super.onCreateDialog(savedInstanceState)
-        if (isLandscape()) {
-            (dialog as? BottomSheetDialog)?.let {
-                it.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            }
-        }
-        return dialog
+    @Composable
+    override fun SheetContent() {
+        SoundSettingsSheet(viewModel, playerViewModel)
     }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(
-                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
-            )
-            setContent {
-                SsilencceTheme {
-                    SoundSettingsSheet(viewModel, playerViewModel)
-                }
-            }
-        }
 }

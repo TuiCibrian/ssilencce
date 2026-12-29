@@ -200,5 +200,8 @@ class MetadataReader(
         const val COMMENT = "COMMENT"
         const val ENCODER = "ENCODER"
         const val COPYRIGHT = "COPYRIGHT"
+
+        /** `TXXX` description holding the lyrics-status marker (run-12 fw2). */
+        const val LYRICS_STATUS = "LYRICS_STATUS"
     }
 }

@@ -1,140 +1,62 @@
 package com.ssilencce.ui.component.preferences.dialog
 
-import android.content.Context
-import android.content.DialogInterface
-import android.os.Bundle
-import android.view.View
-import androidx.appcompat.app.AlertDialog
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.preference.ListPreference
-import androidx.preference.PreferenceDialogFragmentCompat
+import androidx.preference.PreferenceFragmentCompat
+import com.ssilencce.R
 import com.ssilencce.extensions.withArgs
-import com.ssilencce.ui.component.compose.DialogListItemWithRadio
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraChoiceOption
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
+import com.ssilencce.ui.component.compose.container.ChoiceModal
 
-class SingleSelectionDialog : PreferenceDialogFragmentCompat() {
+/**
+ * Centred choice modal for any preference declared as a [ListPreference]. The selected entry is
+ * applied immediately through the preference change listener, exactly like the previous
+ * PreferenceDialogFragmentCompat implementation, and the dialog closes.
+ */
+class SingleSelectionDialog : AuroraModalDialogFragment() {
     private val listPreference: ListPreference
-        get() = getPreference() as ListPreference
+        get() {
+            val key = requireArguments().getString(ARG_KEY)
 
-    private var entries: Array<CharSequence>? = null
-    private var entryValues: Array<CharSequence>? = null
-
-    private var clickedDialogEntryIndex: Int = 0
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) {
-            val preference: ListPreference = this.listPreference
-
-            check(!(preference.entries == null || preference.entryValues == null)) {
-                "ListPreference requires an entries array and an entryValues array."
-            }
-
-            clickedDialogEntryIndex = preference.findIndexOfValue(preference.value)
-            entries = preference.entries
-            entryValues = preference.entryValues
-        } else {
-            clickedDialogEntryIndex = savedInstanceState.getInt(SAVE_STATE_INDEX, 0)
-            entries = savedInstanceState.getCharSequenceArray(SAVE_STATE_ENTRIES)
-            entryValues = savedInstanceState.getCharSequenceArray(SAVE_STATE_ENTRY_VALUES)
-        }
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putInt(SAVE_STATE_INDEX, clickedDialogEntryIndex)
-        outState.putCharSequenceArray(SAVE_STATE_ENTRIES, entries)
-        outState.putCharSequenceArray(SAVE_STATE_ENTRY_VALUES, entryValues)
-    }
-
-    override fun onCreateDialogView(context: Context): View =
-        ComposeView(context).apply {
-            setViewCompositionStrategy(
-                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
-            )
-            setContent {
-                SsilencceTheme {
-                    DialogView(
-                        titles = entries?.map { it.toString() }.orEmpty(),
-                        selectedIndex = clickedDialogEntryIndex,
-                        onSelection = {
-                            clickedDialogEntryIndex = it
-                            dialog?.let { dialog ->
-                                onClick(dialog, DialogInterface.BUTTON_POSITIVE)
-                                dialog.dismiss()
-                            }
-                        },
-                    )
-                }
+            @Suppress("DEPRECATION")
+            val target = targetFragment as? PreferenceFragmentCompat
+            return requireNotNull(key?.let { target?.findPreference<ListPreference>(it) }) {
+                "ListPreference requires a target PreferenceFragmentCompat and a valid key"
             }
         }
-
-    override fun onBindDialogView(view: View) {}
-
-    override fun onPrepareDialogBuilder(builder: AlertDialog.Builder) {
-        super.onPrepareDialogBuilder(builder)
-        builder.setTitle(null)
-        builder.setPositiveButton(null, null)
-        builder.setNegativeButton(null, null)
-    }
-
-    override fun onDialogClosed(positiveResult: Boolean) {
-        if (positiveResult && clickedDialogEntryIndex >= 0) {
-            val value = entryValues!![clickedDialogEntryIndex].toString()
-            val preference: ListPreference = this.listPreference
-            if (preference.callChangeListener(value)) {
-                preference.setValue(value)
-            }
-        }
-    }
 
     @Composable
-    private fun DialogView(
-        titles: List<String>,
-        selectedIndex: Int,
-        onSelection: (Int) -> Unit,
-    ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.wrapContentHeight(),
-        ) {
-            LazyColumn(
-                state = rememberLazyListState(selectedIndex.coerceAtLeast(0)),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight()
-                        .padding(vertical = 24.dp),
-            ) {
-                itemsIndexed(titles) { index, action ->
-                    DialogListItemWithRadio(
-                        title = action,
-                        isSelected = selectedIndex == index,
-                        onClick = {
-                            onSelection(index)
-                        },
-                    )
+    override fun ModalContent() {
+        val preference = listPreference
+        val entries = preference.entries?.map { it.toString() }.orEmpty()
+        val entryValues = preference.entryValues?.map { it.toString() }.orEmpty()
+        val selectedValue = preference.value
+        ChoiceModal(
+            title =
+                preference.title
+                    ?.toString()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.settings_title),
+            options =
+                entries.mapIndexed { index, label ->
+                    AuroraChoiceOption(key = entryValues.getOrNull(index).orEmpty(), label = label)
+                },
+            selectedKeys = setOfNotNull(selectedValue),
+            onDismissRequest = { dismissAllowingStateLoss() },
+            dismissLabel = stringResource(R.string.close_action),
+            onSelect = { option ->
+                if (option.key.isNotEmpty() && preference.callChangeListener(option.key)) {
+                    preference.value = option.key
                 }
-            }
-        }
+                dismissAllowingStateLoss()
+            },
+        )
     }
 
     companion object {
-        private const val SAVE_STATE_INDEX = "ListPreferenceDialogFragment.index"
-        private const val SAVE_STATE_ENTRIES = "ListPreferenceDialogFragment.entries"
-        private const val SAVE_STATE_ENTRY_VALUES = "ListPreferenceDialogFragment.entryValues"
+        private const val ARG_KEY = "key"
 
         fun newInstance(key: String?): SingleSelectionDialog =
             SingleSelectionDialog().withArgs {

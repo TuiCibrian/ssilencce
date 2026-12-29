@@ -9,39 +9,39 @@ import androidx.palette.graphics.Palette
 import com.kyant.m3color.quantize.QuantizerCelebi
 import com.kyant.m3color.score.Score
 import com.ssilencce.core.model.PaletteColor
-import com.ssilencce.extensions.resources.isColorLight
-import com.ssilencce.util.color.NotificationColorUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
+import kotlin.math.max
 
 object PaletteProcessor {
-    private const val POPULATION_FRACTION_FOR_MORE_VIBRANT = 1.0f
-    private const val MIN_SATURATION_WHEN_DECIDING = 0.19f
-    private const val MINIMUM_IMAGE_FRACTION = 0.002
-    private const val POPULATION_FRACTION_FOR_DOMINANT = 0.01f
-    private const val POPULATION_FRACTION_FOR_WHITE_OR_BLACK = 2.5f
-
+    private const val RESIZE_BITMAP_AREA = 150 * 150
+    private const val MINIMUM_IMAGE_FRACTION = 0.002f
+    private const val MIN_CHROMATIC_SATURATION = 0.12f
     private const val BLACK_MAX_LIGHTNESS = 0.08f
     private const val WHITE_MIN_LIGHTNESS = 0.90f
-    private const val RESIZE_BITMAP_AREA = 150 * 150
+    private const val MAX_SUGGESTED_COLORS = 6
 
-    private const val LIGHTNESS_TEXT_DIFFERENCE_LIGHT = 20
-    private const val LIGHTNESS_TEXT_DIFFERENCE_DARK = -10
-
-    private val mBlackWhiteFilter =
-        Palette.Filter { _: Int, hsl: FloatArray ->
-            !isWhiteOrBlack(hsl)
-        }
-
+    /**
+     * Accent color used by Material You / widget theming. The background is not used here; callers
+     * that need the player backdrop use [getPaletteColor].
+     */
     fun getVibrantColor(bitmap: Bitmap): Int {
         val width = bitmap.width
         val height = bitmap.height
+        if (width <= 0 || height <= 0) return Color.DKGRAY
         val bitmapPixels = IntArray(width * height)
         bitmap.getPixels(bitmapPixels, 0, width, 0, 0, width, height)
-        return Score.score(QuantizerCelebi.quantize(bitmapPixels, 128))[0]
+        return Score.score(QuantizerCelebi.quantize(bitmapPixels, 128)).firstOrNull()
+            ?: averageColor(bitmap)
     }
 
+    /**
+     * Extracts the effective player palette.
+     *
+     * The background is the most representative cover color (population-weighted, with a preference
+     * for chromatic swatches) darkened until white text meets WCAG AA. The same color is used by the
+     * Now Playing backdrop, the legacy player styles that tint their surface and the notification.
+     */
     suspend fun getPaletteColor(
         context: Context,
         bitmap: Bitmap,
@@ -54,80 +54,35 @@ object PaletteProcessor {
                 }
 
                 val requestedSize = if (colorAccuracy) 64 else 16
-                val workingBitmap =
-                    if (bitmap.width > requestedSize || bitmap.height > requestedSize) {
-                        bitmap.scale(requestedSize, requestedSize)
-                    } else {
-                        bitmap
-                    }
-
-                val bitmapWidth = workingBitmap.width
-                val bitmapHeight = workingBitmap.height
-                if (bitmapWidth <= 0 || bitmapHeight <= 0) {
+                val workingBitmap = scaledBitmap(bitmap, requestedSize)
+                if (workingBitmap.width <= 0 || workingBitmap.height <= 0) {
                     if (workingBitmap !== bitmap) workingBitmap.recycle()
                     return@withContext PaletteColor.errorColor(context)
                 }
 
-                // extract vibrant color using Celebi
-                val vibrantColor = getVibrantColor(workingBitmap)
-
-                // extraction for background
-                val paletteBuilder =
+                val palette =
                     Palette
                         .from(workingBitmap)
-                        .setRegion(0, 0, bitmapWidth / 2, bitmapHeight)
                         .clearFilters()
                         .resizeBitmapArea(RESIZE_BITMAP_AREA)
-
-                var palette = paletteBuilder.generate()
-                val backgroundColorAndFilter = findBackgroundColorAndFilter(palette)
-
-                // extraction for foreground
-                paletteBuilder.setRegion((bitmapWidth * 0.4f).toInt(), 0, bitmapWidth, bitmapHeight)
-
-                backgroundColorAndFilter.second?.let { backgroundHsl ->
-                    paletteBuilder.addFilter { _: Int, hsl: FloatArray ->
-                        val diff = abs(hsl[0] - backgroundHsl[0])
-                        diff > 10 && diff < 350
-                    }
-                }
-
-                paletteBuilder.addFilter(mBlackWhiteFilter)
-                palette = paletteBuilder.generate()
-
-                val backgroundColor = backgroundColorAndFilter.first
-                val foregroundColor =
-                    if (backgroundColor.isColorLight) {
-                        selectForegroundColorForSwatches(
-                            palette.darkVibrantSwatch,
-                            palette.vibrantSwatch,
-                            palette.darkMutedSwatch,
-                            palette.mutedSwatch,
-                            palette.dominantSwatch,
-                            Color.BLACK,
-                        )
-                    } else {
-                        selectForegroundColorForSwatches(
-                            palette.lightVibrantSwatch,
-                            palette.vibrantSwatch,
-                            palette.lightMutedSwatch,
-                            palette.mutedSwatch,
-                            palette.dominantSwatch,
-                            Color.WHITE,
-                        )
-                    }
-
-                val foregroundColors = ensureColors(backgroundColor, foregroundColor)
+                        .generate()
+                val representative =
+                    representativeColor(palette)
+                        ?: averageColor(workingBitmap)
+                val effective = PlayerBackgroundColor.effectivePalette(representative)
+                val accent =
+                    palette.vibrantSwatch?.rgb
+                        ?: getVibrantColor(workingBitmap)
 
                 if (workingBitmap !== bitmap) {
                     workingBitmap.recycle()
                 }
 
                 PaletteColor(
-                    backgroundColor = backgroundColor,
-                    primaryColor = vibrantColor,
-                    primaryTextColor = foregroundColors.first,
-                    secondaryTextColor = foregroundColors.second,
+                    backgroundColor = effective.backgroundColor,
+                    primaryColor = accent,
+                    primaryTextColor = effective.primaryTextColor,
+                    secondaryTextColor = effective.secondaryTextColor,
                 )
             } catch (t: Throwable) {
                 Log.e("PaletteProcessor", "Failed to extract palette colors from bitmap", t)
@@ -135,152 +90,104 @@ object PaletteProcessor {
             }
         }
 
-    private fun findBackgroundColorAndFilter(palette: Palette): Pair<Int, FloatArray?> {
-        val dominantSwatch = palette.dominantSwatch ?: return Color.WHITE to null
-
-        if (!isWhiteOrBlack(dominantSwatch.hsl)) {
-            return dominantSwatch.rgb to dominantSwatch.hsl
-        }
-
-        val swatches = palette.swatches
-        var highestNonWhitePopulation = -1f
-        var second: Palette.Swatch? = null
-        for (swatch in swatches) {
-            if (swatch !== dominantSwatch && swatch.population > highestNonWhitePopulation && !isWhiteOrBlack(swatch.hsl)) {
-                second = swatch
-                highestNonWhitePopulation = swatch.population.toFloat()
-            }
-        }
-
-        if (second == null) {
-            return dominantSwatch.rgb to null
-        }
-
-        return if (dominantSwatch.population / highestNonWhitePopulation > POPULATION_FRACTION_FOR_WHITE_OR_BLACK) {
-            dominantSwatch.rgb to null
-        } else {
-            second.rgb to second.hsl
-        }
-    }
-
-    private fun selectForegroundColorForSwatches(
-        moreVibrant: Palette.Swatch?,
-        vibrant: Palette.Swatch?,
-        moreMutedSwatch: Palette.Swatch?,
-        mutedSwatch: Palette.Swatch?,
-        dominantSwatch: Palette.Swatch?,
-        fallbackColor: Int,
-    ): Int {
-        var coloredCandidate = selectVibrantCandidate(moreVibrant, vibrant)
-        if (coloredCandidate == null) {
-            coloredCandidate = selectMutedCandidate(mutedSwatch, moreMutedSwatch)
-        }
-        return if (dominantSwatch != null && coloredCandidate != null) {
-            if (dominantSwatch === coloredCandidate) {
-                coloredCandidate.rgb
-            } else if ((coloredCandidate.population.toFloat() / dominantSwatch.population < POPULATION_FRACTION_FOR_DOMINANT) &&
-                dominantSwatch.hsl[1] > MIN_SATURATION_WHEN_DECIDING
-            ) {
-                dominantSwatch.rgb
-            } else {
-                coloredCandidate.rgb
-            }
-        } else if (dominantSwatch != null && hasEnoughPopulation(dominantSwatch)) {
-            dominantSwatch.rgb
-        } else {
-            fallbackColor
-        }
-    }
-
-    private fun selectMutedCandidate(
-        first: Palette.Swatch?,
-        second: Palette.Swatch?,
-    ): Palette.Swatch? {
-        val firstValid = first != null && hasEnoughPopulation(first)
-        val secondValid = second != null && hasEnoughPopulation(second)
-        if (firstValid && secondValid) {
-            val firstSaturation = first.hsl[1]
-            val secondSaturation = second.hsl[1]
-            val populationFraction = (first.population / second.population).toFloat()
-            return if (firstSaturation * populationFraction > secondSaturation) first else second
-        } else if (firstValid) {
-            return first
-        } else if (secondValid) {
-            return second
-        }
-        return null
-    }
-
-    private fun selectVibrantCandidate(
-        first: Palette.Swatch?,
-        second: Palette.Swatch?,
-    ): Palette.Swatch? {
-        val firstValid = first != null && hasEnoughPopulation(first)
-        val secondValid = second != null && hasEnoughPopulation(second)
-        return if (firstValid && secondValid) {
-            val firstPopulation = first.population
-            val secondPopulation = second.population
-            if (firstPopulation / secondPopulation.toFloat() < POPULATION_FRACTION_FOR_MORE_VIBRANT) second else first
-        } else if (firstValid) {
-            first
-        } else if (secondValid) {
-            second
-        } else {
-            null
-        }
-    }
-
-    private fun hasEnoughPopulation(swatch: Palette.Swatch): Boolean = swatch.population / RESIZE_BITMAP_AREA.toFloat() > MINIMUM_IMAGE_FRACTION
-
-    private fun isWhiteOrBlack(hsl: FloatArray): Boolean = isBlack(hsl) || isWhite(hsl)
-
-    private fun isBlack(hslColor: FloatArray): Boolean = hslColor[2] <= BLACK_MAX_LIGHTNESS
-
-    private fun isWhite(hslColor: FloatArray): Boolean = hslColor[2] >= WHITE_MIN_LIGHTNESS
-
-    private fun ensureColors(
-        backgroundColor: Int,
-        mForegroundColor: Int,
-    ): Pair<Int, Int> {
-        var primaryTextColor: Int
-        var secondaryTextColor: Int
-        val backLum = NotificationColorUtil.calculateLuminance(backgroundColor)
-        val textLum = NotificationColorUtil.calculateLuminance(mForegroundColor)
-        val contrast = NotificationColorUtil.calculateContrast(mForegroundColor, backgroundColor)
-
-        val backgroundLight =
-            (backLum > textLum && NotificationColorUtil.satisfiesTextContrast(backgroundColor, Color.BLACK)) ||
-                (backLum <= textLum && !NotificationColorUtil.satisfiesTextContrast(backgroundColor, Color.WHITE))
-
-        if (contrast < 4.5f) {
-            if (backgroundLight) {
-                secondaryTextColor = NotificationColorUtil.findContrastColor(mForegroundColor, backgroundColor, true, 4.5)
-                primaryTextColor = NotificationColorUtil.changeColorLightness(secondaryTextColor, -LIGHTNESS_TEXT_DIFFERENCE_LIGHT)
-            } else {
-                secondaryTextColor = NotificationColorUtil.findContrastColorAgainstDark(mForegroundColor, backgroundColor, true, 4.5)
-                primaryTextColor = NotificationColorUtil.changeColorLightness(secondaryTextColor, -LIGHTNESS_TEXT_DIFFERENCE_DARK)
-            }
-        } else {
-            primaryTextColor = mForegroundColor
-            secondaryTextColor =
-                NotificationColorUtil.changeColorLightness(
-                    primaryTextColor,
-                    if (backgroundLight) LIGHTNESS_TEXT_DIFFERENCE_LIGHT else LIGHTNESS_TEXT_DIFFERENCE_DARK,
-                )
-            if (NotificationColorUtil.calculateContrast(secondaryTextColor, backgroundColor) < 4.5f) {
-                secondaryTextColor =
-                    if (backgroundLight) {
-                        NotificationColorUtil.findContrastColor(secondaryTextColor, backgroundColor, true, 4.5)
-                    } else {
-                        NotificationColorUtil.findContrastColorAgainstDark(secondaryTextColor, backgroundColor, true, 4.5)
+    /**
+     * Up to [MAX_SUGGESTED_COLORS] cover colors for the background picker, ordered by how well they
+     * represent the artwork (population weighted by saturation).
+     */
+    suspend fun getSuggestedColors(
+        bitmap: Bitmap,
+        count: Int = MAX_SUGGESTED_COLORS,
+    ): List<Int> =
+        withContext(Dispatchers.Default) {
+            if (bitmap.isRecycled || count <= 0) return@withContext emptyList()
+            val workingBitmap = scaledBitmap(bitmap, 64)
+            try {
+                val palette =
+                    Palette
+                        .from(workingBitmap)
+                        .clearFilters()
+                        .resizeBitmapArea(RESIZE_BITMAP_AREA)
+                        .generate()
+                val sorted =
+                    palette.swatches.sortedByDescending { swatch ->
+                        swatch.population * (0.35f + 0.65f * swatch.hsl[1])
                     }
-                primaryTextColor =
-                    NotificationColorUtil.changeColorLightness(
-                        secondaryTextColor,
-                        if (backgroundLight) -LIGHTNESS_TEXT_DIFFERENCE_LIGHT else -LIGHTNESS_TEXT_DIFFERENCE_DARK,
-                    )
+                val colors = LinkedHashSet<Int>()
+                sorted.forEach { colors += it.rgb }
+                palette.dominantSwatch?.let { colors += it.rgb }
+                palette.vibrantSwatch?.let { colors += it.rgb }
+                colors.take(count)
+            } catch (t: Throwable) {
+                Log.e("PaletteProcessor", "Failed to extract suggested colors", t)
+                emptyList()
+            } finally {
+                if (workingBitmap !== bitmap) workingBitmap.recycle()
             }
         }
-        return primaryTextColor to secondaryTextColor
+
+    private fun representativeColor(palette: Palette): Int? {
+        val swatches = palette.swatches
+        if (swatches.isEmpty()) return palette.dominantSwatch?.rgb
+
+        val totalPopulation = swatches.sumOf { it.population }.coerceAtLeast(1)
+        val meaningful =
+            swatches.filter {
+                it.population / totalPopulation.toFloat() >= MINIMUM_IMAGE_FRACTION
+            }
+        val pool = meaningful.ifEmpty { swatches }
+        val chromatic =
+            pool.filter {
+                !isWhiteOrBlack(it.hsl) && it.hsl[1] >= MIN_CHROMATIC_SATURATION
+            }
+        val ranked =
+            (chromatic.ifEmpty { pool }).maxByOrNull { swatch ->
+                swatch.population * (0.35f + 0.65f * swatch.hsl[1])
+            }
+        return ranked?.rgb ?: palette.dominantSwatch?.rgb
     }
+
+    private fun scaledBitmap(
+        bitmap: Bitmap,
+        requestedSize: Int,
+    ): Bitmap =
+        if (bitmap.width > requestedSize || bitmap.height > requestedSize) {
+            bitmap.scale(requestedSize, requestedSize)
+        } else {
+            bitmap
+        }
+
+    private fun averageColor(bitmap: Bitmap): Int {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= 0 || height <= 0) return Color.DKGRAY
+        val stepX = max(1, width / 16)
+        val stepY = max(1, height / 16)
+        var red = 0L
+        var green = 0L
+        var blue = 0L
+        var samples = 0
+        var y = 0
+        while (y < height) {
+            var x = 0
+            while (x < width) {
+                val color = bitmap.getPixel(x, y)
+                if (Color.alpha(color) >= 32) {
+                    red += Color.red(color)
+                    green += Color.green(color)
+                    blue += Color.blue(color)
+                    samples++
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        if (samples == 0) return Color.DKGRAY
+        return Color.rgb(
+            (red / samples).toInt(),
+            (green / samples).toInt(),
+            (blue / samples).toInt(),
+        )
+    }
+
+    private fun isWhiteOrBlack(hsl: FloatArray): Boolean = hsl[2] <= BLACK_MAX_LIGHTNESS || hsl[2] >= WHITE_MIN_LIGHTNESS
 }

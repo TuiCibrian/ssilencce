@@ -95,6 +95,8 @@ abstract class AbsMultiSelectAdapter<VH : RecyclerView.ViewHolder, I>(
 
     protected open fun getName(item: I): String? = item.toString()
 
+    protected fun selectedItems(): List<I> = ArrayList(checked)
+
     protected fun isChecked(identifier: I): Boolean = checked.contains(identifier)
 
     protected abstract fun onMultipleItemAction(
@@ -118,7 +120,8 @@ abstract class AbsMultiSelectAdapter<VH : RecyclerView.ViewHolder, I>(
     }
 
     private fun updateCab() {
-        if (actionMode == null) {
+        val startedActionMode = actionMode == null
+        if (startedActionMode) {
             actionMode = activity.startActionMode(this)
             activity.onBackPressedDispatcher.addCallback(onBackPressedCallback)
         }
@@ -127,6 +130,9 @@ abstract class AbsMultiSelectAdapter<VH : RecyclerView.ViewHolder, I>(
             size <= 0 -> actionMode?.finish()
             size == 1 -> actionMode?.title = getName(checked.single())
             else -> actionMode?.title = activity.getString(R.string.x_selected, size)
+        }
+        if (!startedActionMode) {
+            actionMode?.invalidate()
         }
     }
 

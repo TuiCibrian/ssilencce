@@ -18,31 +18,21 @@
 package com.ssilencce.ui.screen.library.folders
 
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import com.ssilencce.R
 import com.ssilencce.core.model.filesystem.FolderInfo
@@ -51,7 +41,9 @@ import com.ssilencce.extensions.files.asReadableFileSize
 import com.ssilencce.extensions.files.getPrettyAbsolutePath
 import com.ssilencce.extensions.media.asReadableDuration
 import com.ssilencce.extensions.utilities.dateStr
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
 import com.ssilencce.util.FolderInfoProvider
 import org.koin.android.ext.android.inject
 import java.io.File
@@ -60,37 +52,23 @@ import java.io.File
  * Read-only summary of a folder: path, direct songs, sub-folders, total duration, size and the
  * most recent modification time.
  */
-class FolderInfoDialog : DialogFragment() {
+class FolderInfoDialog : AuroraModalDialogFragment() {
     private val repository: Repository by inject()
 
     private val folderPath: String
         get() = requireArguments().getString(ARG_PATH).orEmpty()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, 0)
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    val info by
-                        produceState<FolderInfo?>(initialValue = null, folderPath) {
-                            value =
-                                runCatching {
-                                    FolderInfoProvider.load(repository, folderPath)
-                                }.getOrNull()
-                        }
-                    FolderInfoContent(info = info, onDismiss = { dismissAllowingStateLoss() })
-                }
+    @Composable
+    override fun ModalContent() {
+        val info by
+            produceState<FolderInfo?>(initialValue = null, folderPath) {
+                value =
+                    runCatching {
+                        FolderInfoProvider.load(repository, folderPath)
+                    }.getOrNull()
             }
-        }
+        FolderInfoContent(info = info, onDismiss = { dismissAllowingStateLoss() })
+    }
 
     companion object {
         private const val ARG_PATH = "folder_path"
@@ -113,71 +91,69 @@ private fun FolderInfoContent(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    AlertDialog(
+    AuroraModal(
+        title = stringResource(R.string.folder_info_title),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.folder_info_title)) },
-        text = {
-            if (info == null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InfoRow(
-                        label = stringResource(R.string.folder_info_path),
-                        value = File(info.path).getPrettyAbsolutePath(),
-                    )
-                    InfoRow(
-                        label = stringResource(R.string.folder_info_songs),
-                        value = info.songCount.toString(),
-                    )
-                    InfoRow(
-                        label = stringResource(R.string.folder_info_total_songs),
-                        value = info.totalSongCount.toString(),
-                    )
-                    InfoRow(
-                        label = stringResource(R.string.folder_info_subfolders),
-                        value = info.subFolderCount.toString(),
-                    )
-                    InfoRow(
-                        label = stringResource(R.string.folder_info_total_duration),
-                        value = info.totalDurationMs.asReadableDuration(),
-                    )
-                    InfoRow(
-                        label = stringResource(R.string.folder_info_total_size),
-                        value = info.totalSizeBytes.asReadableFileSize(),
-                    )
-                    InfoRow(
-                        label = stringResource(R.string.folder_info_last_modified),
-                        value =
-                            if (info.lastModifiedSeconds > 0) {
-                                context.dateStr(info.lastModifiedSeconds * MILLIS_PER_SECOND)
-                            } else {
-                                stringResource(R.string.folder_info_unknown)
-                            },
-                    )
-                    InfoRow(
-                        label = stringResource(R.string.folder_info_created),
-                        value =
-                            if (info.createdSeconds > 0) {
-                                context.dateStr(info.createdSeconds * MILLIS_PER_SECOND)
-                            } else {
-                                stringResource(R.string.folder_info_unknown)
-                            },
-                    )
-                }
+        dismissLabel = stringResource(R.string.close_action),
+        onDismiss = onDismiss,
+    ) {
+        if (info == null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                AuroraLoadingIndicator()
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close_action))
+        } else {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                InfoRow(
+                    label = stringResource(R.string.folder_info_path),
+                    value = File(info.path).getPrettyAbsolutePath(),
+                )
+                InfoRow(
+                    label = stringResource(R.string.folder_info_songs),
+                    value = info.songCount.toString(),
+                )
+                InfoRow(
+                    label = stringResource(R.string.folder_info_total_songs),
+                    value = info.totalSongCount.toString(),
+                )
+                InfoRow(
+                    label = stringResource(R.string.folder_info_subfolders),
+                    value = info.subFolderCount.toString(),
+                )
+                InfoRow(
+                    label = stringResource(R.string.folder_info_total_duration),
+                    value = info.totalDurationMs.asReadableDuration(),
+                )
+                InfoRow(
+                    label = stringResource(R.string.folder_info_total_size),
+                    value = info.totalSizeBytes.asReadableFileSize(),
+                )
+                InfoRow(
+                    label = stringResource(R.string.folder_info_last_modified),
+                    value =
+                        if (info.lastModifiedSeconds > 0) {
+                            context.dateStr(info.lastModifiedSeconds * MILLIS_PER_SECOND)
+                        } else {
+                            stringResource(R.string.folder_info_unknown)
+                        },
+                )
+                InfoRow(
+                    label = stringResource(R.string.folder_info_created),
+                    value =
+                        if (info.createdSeconds > 0) {
+                            context.dateStr(info.createdSeconds * MILLIS_PER_SECOND)
+                        } else {
+                            stringResource(R.string.folder_info_unknown)
+                        },
+                )
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable

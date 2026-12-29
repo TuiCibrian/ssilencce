@@ -51,7 +51,7 @@
         android:layout_height="64dp"
         android:layout_marginTop="16dp"
         app:icon="@drawable/ic_play_24dp"
-        app:iconSize="56dp"
+        app:iconSize="48dp"
         app:layout_constraintHorizontal_bias="0.5"
         app:layout_constraintEnd_toStartOf="@+id/nextButton"
         app:layout_constraintStart_toEndOf="@+id/previousButton"
@@ -66,7 +66,7 @@
         app:icon="@drawable/ic_previous_24dp"
         app:layout_constraintBottom_toBottomOf="@+id/playPauseButton"
         app:layout_constraintEnd_toStartOf="@+id/playPauseButton"
-        app:layout_constraintStart_toEndOf="@+id/repeatButton"
+        app:layout_constraintStart_toEndOf="@+id/queueRepeatButton"
         app:layout_constraintTop_toTopOf="@+id/playPauseButton" />
 
     <com.google.android.material.button.MaterialButton
@@ -85,20 +85,32 @@
         style="@style/PlayerIconButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="8dp"
         app:icon="@drawable/ic_repeat_24dp"
         app:layout_constraintBottom_toBottomOf="@+id/previousButton"
-        app:layout_constraintEnd_toStartOf="@+id/previousButton"
+        app:layout_constraintEnd_toStartOf="@+id/queueRepeatButton"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="@+id/previousButton" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/queueRepeatButton"
+        style="@style/PlayerIconButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:icon="@drawable/ic_queue_stop_24dp"
+        app:layout_constraintBottom_toBottomOf="@+id/repeatButton"
+        app:layout_constraintEnd_toStartOf="@+id/previousButton"
+        app:layout_constraintStart_toEndOf="@+id/repeatButton"
+        app:layout_constraintTop_toTopOf="@+id/repeatButton" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/shuffleButton"
         style="@style/PlayerIconButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="16dp"
-        app:icon="@drawable/ic_shuffle_24dp"
+        android:layout_marginEnd="8dp"
+        app:icon="@drawable/ic_play_in_order_24dp"
         app:layout_constraintBottom_toBottomOf="@+id/nextButton"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@+id/nextButton"

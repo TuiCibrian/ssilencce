@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <application>
+        <!-- WorkManager foreground host: dataSync type must be declared here or
+             API 34+ rejects startForeground with the dataSync type (run-12 wiring). -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".data.download.DownloadActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.ssilencce.action.DOWNLOADS_PAUSE" />
+                <action android:name="com.ssilencce.action.DOWNLOADS_CANCEL_ALL" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Run 12: shared Spotify/Deezer links open the Downloads flow (github/fdroid only).
+             The playstore flavor never merges this manifest, so it has no entry point. -->
+        <activity-alias
+            android:name=".activities.DownloadsActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:label="@string/downloads_label"
+            android:targetActivity=".ui.screen.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="open.spotify.com" />
+                <data android:scheme="https" android:host="deezer.com" />
+                <data android:scheme="https" android:host="www.deezer.com" />
+                <data android:scheme="https" android:host="deezer.page.link" />
+                <data android:scheme="https" android:host="youtu.be" />
+                <data android:scheme="https" android:host="youtube.com" />
+                <data android:scheme="https" android:host="www.youtube.com" />
+                <data android:scheme="https" android:host="m.youtube.com" />
+                <data android:scheme="https" android:host="music.youtube.com" />
+                <data android:scheme="https" android:host="youtube-nocookie.com" />
+                <data android:scheme="https" android:host="www.youtube-nocookie.com" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

@@ -18,22 +18,17 @@
 package com.ssilencce.ui.screen.library.folders
 
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.BundleCompat
-import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.ssilencce.R
@@ -42,9 +37,10 @@ import com.ssilencce.data.local.room.InclExclEntity
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.files.getCanonicalPathSafe
 import com.ssilencce.extensions.showToast
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.ui.screen.library.ReloadType
-import com.ssilencce.ui.theme.SsilencceTheme
 import com.ssilencce.util.Preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,7 +53,7 @@ import java.io.File
  * Adds the selected files to the existing path blacklist. Hidden files stay on the device and
  * remain reversible from Settings > Library > Blacklist.
  */
-class HideSongsDialog : DialogFragment() {
+class HideSongsDialog : AuroraModalDialogFragment() {
     private val inclExclDao: InclExclDao by inject()
     private val libraryViewModel: LibraryViewModel by activityViewModel()
 
@@ -67,62 +63,76 @@ class HideSongsDialog : DialogFragment() {
                 .getParcelableArrayList(requireArguments(), ARG_SONGS, Song::class.java)
                 .orEmpty()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, 0)
+    private var working by mutableStateOf(false)
+
+    @Composable
+    override fun ModalContent() {
+        AuroraModal(
+            title = stringResource(R.string.hide_songs_title),
+            onDismissRequest = { if (!working) dismissAllowingStateLoss() },
+            dismissLabel = stringResource(R.string.action_cancel),
+            confirmLabel = stringResource(R.string.hide_songs_positive),
+            confirmEnabled = !working,
+            onDismiss = { if (!working) dismissAllowingStateLoss() },
+            onConfirm = { hideSongs() },
+        ) {
+            Text(
+                text =
+                    if (songs.size == 1) {
+                        stringResource(R.string.hide_the_song_x, songs.first().title)
+                    } else {
+                        stringResource(R.string.hide_x_songs, songs.size)
+                    },
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+            Text(
+                text = stringResource(R.string.hide_songs_message),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+        }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    HideSongsContent(
-                        songs = songs,
-                        onConfirm = { hideSongs() },
-                        onDismiss = { dismissAllowingStateLoss() },
-                    )
-                }
-            }
-        }
-
     private fun hideSongs() {
+        if (working) return
         val files = songs.map { it.data }.filter { it.isNotBlank() }.distinct()
         if (files.isEmpty()) {
             dismissAllowingStateLoss()
             return
         }
+        working = true
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                inclExclDao.insertPaths(
-                    files.map {
-                        InclExclEntity(
-                            File(it).getCanonicalPathSafe(),
-                            InclExclDao.BLACKLIST,
-                        )
-                    },
-                )
-            }
-            val context = context?.applicationContext ?: return@launch
-            val message =
-                if (Preferences.blacklistEnabled) {
-                    context.resources.getQuantityString(
-                        R.plurals.x_songs_hidden,
-                        files.size,
-                        files.size,
+            try {
+                withContext(Dispatchers.IO) {
+                    inclExclDao.insertPaths(
+                        files.map {
+                            InclExclEntity(
+                                File(it).getCanonicalPathSafe(),
+                                InclExclDao.BLACKLIST,
+                            )
+                        },
                     )
-                } else {
-                    context.getString(R.string.songs_hidden_blacklist_disabled)
                 }
-            context.showToast(message)
-            libraryViewModel.forceReload(ReloadType.Folders)
-            libraryViewModel.forceReload(ReloadType.Songs)
-            notifyMediaStoreChanged(context)
-            dismissAllowingStateLoss()
+                val context = context?.applicationContext ?: return@launch
+                val message =
+                    if (Preferences.blacklistEnabled) {
+                        context.resources.getQuantityString(
+                            R.plurals.x_songs_hidden,
+                            files.size,
+                            files.size,
+                        )
+                    } else {
+                        context.getString(R.string.songs_hidden_blacklist_disabled)
+                    }
+                context.showToast(message)
+                libraryViewModel.forceReload(ReloadType.Folders)
+                libraryViewModel.forceReload(ReloadType.Songs)
+                notifyMediaStoreChanged(context)
+            } finally {
+                dismissAllowingStateLoss()
+            }
         }
     }
 
@@ -144,44 +154,4 @@ class HideSongsDialog : DialogFragment() {
                 }.show(fragment.childFragmentManager, TAG)
         }
     }
-}
-
-@Composable
-private fun HideSongsContent(
-    songs: List<Song>,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.hide_songs_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text =
-                        if (songs.size == 1) {
-                            stringResource(R.string.hide_the_song_x, songs.first().title)
-                        } else {
-                            stringResource(R.string.hide_x_songs, songs.size)
-                        },
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Text(
-                    text = stringResource(R.string.hide_songs_message),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.hide_songs_positive))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
 }

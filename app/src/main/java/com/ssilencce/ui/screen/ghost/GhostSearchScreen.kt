@@ -17,12 +17,16 @@
 
 package com.ssilencce.ui.screen.ghost
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,7 +34,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +49,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ssilencce.R
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.media.displayTitle
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
 import com.ssilencce.ui.component.compose.CollapsibleAppBarScaffold
 import com.ssilencce.ui.component.compose.QuickSearchBar
 
@@ -90,6 +97,18 @@ private fun GhostSearchScreen(
     onQueryChange: (String) -> Unit,
     onPlay: (List<Song>, Int) -> Unit,
 ) {
+    val density = LocalDensity.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    BackHandler(enabled = imeVisible || (!locked && state.query.isNotEmpty())) {
+        if (imeVisible) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        } else {
+            onQueryChange("")
+        }
+    }
     CollapsibleAppBarScaffold(
         title = stringResource(R.string.ghost_search_title),
         onBackClick = onBackClick,
@@ -116,13 +135,14 @@ private fun GhostSearchScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(contentPadding),
+                    .padding(contentPadding)
+                    .imePadding(),
         ) {
             if (state.hasFolders && state.enabled) {
                 QuickSearchBar(
                     query = state.query,
                     onQueryChange = onQueryChange,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
             when {
@@ -131,7 +151,7 @@ private fun GhostSearchScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator()
+                        AuroraLoadingIndicator()
                     }
                 }
 
@@ -177,7 +197,7 @@ private fun GhostSearchScreen(
                     )
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 96.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp),
                     ) {
                         items(items = visibleSongs, key = { it.id }) { song ->
                             GhostSongRow(
@@ -292,6 +312,7 @@ private fun GhostPinGate(
             Modifier
                 .fillMaxSize()
                 .padding(contentPadding)
+                .imePadding()
                 .padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

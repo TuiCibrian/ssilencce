@@ -50,7 +50,7 @@ data class DeezerAlbum(
         val bestMatch = best.first
         val tentativeImage =
             when (requestedImageSize) {
-                ImageSize.LARGE -> bestMatch.largeImage
+                ImageSize.LARGE -> bestMatch.xlImage ?: bestMatch.largeImage
                 ImageSize.SMALL -> bestMatch.smallImage
                 else -> bestMatch.mediumImage
             } ?: bestMatch.image
@@ -69,5 +69,7 @@ data class DeezerAlbum(
         val mediumImage: String?,
         @SerialName("cover_big")
         val largeImage: String?,
+        @SerialName("cover_xl")
+        val xlImage: String? = null,
     )
 }

@@ -16,12 +16,7 @@
  */
 package com.ssilencce.ui.screen.info
 
-import android.app.Dialog
 import android.content.Intent
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,35 +49,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.fragment.navArgs
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.ssilencce.R
 import com.ssilencce.data.local.EditTarget
 import com.ssilencce.data.model.Song
-import com.ssilencce.extensions.isLandscape
 import com.ssilencce.ui.component.base.AbsTagEditorActivity
 import com.ssilencce.ui.component.base.goToDestination
-import com.ssilencce.ui.component.compose.BottomSheetDialogSurface
 import com.ssilencce.ui.component.compose.ErrorView
 import com.ssilencce.ui.component.compose.ShapedText
 import com.ssilencce.ui.component.compose.SmallHeader
 import com.ssilencce.ui.component.compose.TitledCard
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
 import com.ssilencce.ui.screen.lyrics.LyricsEditorFragmentArgs
 import com.ssilencce.ui.screen.tageditor.SongTagEditorActivity
-import com.ssilencce.ui.theme.SsilencceTheme
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 data class SongInfoUiState(
@@ -95,60 +82,39 @@ data class SongInfoUiState(
     }
 }
 
-class SongDetailFragment : BottomSheetDialogFragment() {
+class SongDetailFragment : AuroraSheetDialogFragment() {
     private val navArgs: SongDetailFragmentArgs by navArgs()
     private val viewModel: InfoViewModel by viewModel()
 
     private val song: Song
         get() = navArgs.extraSong
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val dialog = super.onCreateDialog(savedInstanceState)
-        if (isLandscape()) {
-            (dialog as? BottomSheetDialog)?.let {
-                it.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            }
-        }
-        return dialog
+    @Composable
+    override fun SheetContent() {
+        SongInfoScreen(
+            viewModel = viewModel,
+            song = song,
+            onLyricsEditorClick = {
+                goToDestination(
+                    requireActivity(),
+                    R.id.nav_lyrics_editor,
+                    LyricsEditorFragmentArgs
+                        .Builder(song)
+                        .build()
+                        .toBundle(),
+                )
+            },
+            onTagEditorClick = {
+                val tagEditor =
+                    Intent(requireContext(), SongTagEditorActivity::class.java)
+                tagEditor.putExtra(
+                    AbsTagEditorActivity.EXTRA_TARGET,
+                    EditTarget.song(song),
+                )
+                startActivity(tagEditor)
+            },
+        )
     }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(
-                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
-            )
-            setContent {
-                SsilencceTheme {
-                    SongInfoScreen(
-                        viewModel = viewModel,
-                        song = song,
-                        onLyricsEditorClick = {
-                            goToDestination(
-                                requireActivity(),
-                                R.id.nav_lyrics_editor,
-                                LyricsEditorFragmentArgs
-                                    .Builder(song)
-                                    .build()
-                                    .toBundle(),
-                            )
-                        },
-                        onTagEditorClick = {
-                            val tagEditor =
-                                Intent(requireContext(), SongTagEditorActivity::class.java)
-                            tagEditor.putExtra(
-                                AbsTagEditorActivity.EXTRA_TARGET,
-                                EditTarget.song(song),
-                            )
-                            startActivity(tagEditor)
-                        },
-                    )
-                }
-            }
-        }
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -165,13 +131,12 @@ class SongDetailFragment : BottomSheetDialogFragment() {
             viewModel.refreshSongInfo(context, song)
         }
 
-        BottomSheetDialogSurface {
+        AuroraSheetSurface {
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .wrapContentHeight()
-                        .nestedScroll(rememberNestedScrollInteropConnection()),
+                        .wrapContentHeight(),
             ) {
                 BottomSheetDefaults.DragHandle(
                     modifier = Modifier.align(Alignment.CenterHorizontally),

@@ -21,7 +21,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.XmlResourceParser
 import com.ssilencce.R
+import com.ssilencce.data.download.DownloadsFeature
 import com.ssilencce.util.CAST_DECODE_ON_DEVICE
+import org.koin.core.context.GlobalContext
 import org.xmlpull.v1.XmlPullParser
 
 data class SettingsSearchResult(
@@ -36,14 +38,18 @@ object SettingsSearchIndex {
 
     @SuppressLint("ResourceType")
     fun build(context: Context): List<SettingsSearchResult> =
-        SettingsScreen.entries.flatMap { screen ->
-            val parser = context.resources.getXml(screen.layoutRes)
-            try {
-                parseScreen(context, screen, parser)
-            } finally {
-                parser.close()
+        SettingsScreen.entries
+            .filter { screen ->
+                screen != SettingsScreen.Downloads ||
+                    runCatching { GlobalContext.getOrNull()?.get<DownloadsFeature>()?.isAvailable }.getOrDefault(false) == true
+            }.flatMap { screen ->
+                val parser = context.resources.getXml(screen.layoutRes)
+                try {
+                    parseScreen(context, screen, parser)
+                } finally {
+                    parser.close()
+                }
             }
-        }
 
     fun filter(
         index: List<SettingsSearchResult>,

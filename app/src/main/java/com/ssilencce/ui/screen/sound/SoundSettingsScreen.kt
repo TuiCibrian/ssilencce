@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,11 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,10 +67,12 @@ import com.ssilencce.core.model.audiodevice.BitPerfectState
 import com.ssilencce.core.model.equalizer.TempoFormat
 import com.ssilencce.extensions.hasR
 import com.ssilencce.ui.component.compose.BalanceWarningCard
-import com.ssilencce.ui.component.compose.BottomSheetDialogSurface
 import com.ssilencce.ui.component.compose.IconifiedSliderTrack
 import com.ssilencce.ui.component.compose.ShapedText
 import com.ssilencce.ui.component.compose.TitledCard
+import com.ssilencce.ui.component.compose.container.AuroraSheetHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
+import com.ssilencce.ui.component.compose.modalBottomPadding
 import com.ssilencce.ui.screen.equalizer.EqualizerViewModel
 import com.ssilencce.ui.screen.player.PlayerViewModel
 import com.ssilencce.ui.theme.SliderTokens
@@ -118,29 +119,25 @@ fun SoundSettingsSheet(
         if (balance.isCentered) balanceWarningDismissed = false
     }
 
-    BottomSheetDialogSurface {
+    AuroraSheetSurface {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .wrapContentHeight()
-                    .nestedScroll(rememberNestedScrollInteropConnection()),
+                    .wrapContentHeight(),
         ) {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
+            AuroraSheetHeader(
+                title = stringResource(R.string.sound_settings),
+                onBack = null,
+            )
             LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().imePadding(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = modalBottomPadding()),
             ) {
-                item {
-                    Text(
-                        text = stringResource(R.string.sound_settings),
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
-                    )
-                }
-
                 item {
                     AudioDeviceInfo(
                         outputDevice = outputDevice,

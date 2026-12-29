@@ -3,8 +3,11 @@
 ## Status
 
 Accepted on 2026-10-20. Supersedes the "keep one active queue" availability decision in
-ADR-036 and amends ADR-012. The outgoing-save ordering is superseded by ADR-046; the remaining
-named-queue and queue-search decisions remain in force.
+ADR-036 and amends ADR-012. The outgoing-save ordering is superseded by ADR-046. The separate
+"playing queue plus saved named-queue snapshots" model is superseded by ADR-076 (the active
+timeline is always one of the named queues); the named-queue storage, switch, queue-local
+search and persistence decisions remain in force. Queue-name and 20-queue limit rules remain
+unchanged.
 
 ## Context
 

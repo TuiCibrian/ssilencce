@@ -61,6 +61,32 @@
 -keep class org.jaudiotagger.** { *; }
 -keep class org.jcodec.** { *; }
 
+# NewPipeExtractor + Rhino (github/fdroid downloads only; no-op on playstore,
+# which ships neither dependency). NewPipe runs YouTube player deciphering
+# through Rhino's JavaScript engine, which uses its classes reflectively, so
+# they must survive shrinking and obfuscation (rules documented in the
+# NewPipeExtractor README). The dontwarn entries cover desktop-JDK classes
+# Rhino references but Android does not provide (java.beans introspection used
+# by JavaToJSONConverters, javax.script from rhino-engine).
+-dontwarn java.beans.**
+-dontwarn javax.script.**
+-dontwarn org.mozilla.javascript.tools.**
+# Rhino's optimizer links against JDK-internal invokedynamic support
+# (jdk.dynalink) that Android does not provide; NewPipe's Android
+# deciphering path never loads those classes. Without this, R8 fails
+# the build on the missing dynalink classes.
+-dontwarn jdk.dynalink.**
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+# Loaded reflectively by locale name (PatternsManager); stripping or renaming
+# them silently empties the time-ago patterns for that locale.
+-keep class org.schabi.newpipe.extractor.timeago.patterns.** { *; }
+# Keep the extractor itself unobfuscated/unshrunk: its YouTube parsing,
+# player-JS extraction and throttling paths rely on internal class/member
+# names and generated protobuf types that vary per URL shape; release R8
+# must behave exactly like the debug build for every YouTube link.
+-keep class org.schabi.newpipe.extractor.** { *; }
+
 -keepclassmembers enum * { *; }
 -keepattributes *Annotation*, Signature, Exception
 -keepnames class androidx.navigation.fragment.NavHostFragment

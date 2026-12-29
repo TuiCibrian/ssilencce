@@ -17,6 +17,7 @@
 
 package com.ssilencce.data.model
 
+import androidx.annotation.DrawableRes
 import com.ssilencce.core.model.filesystem.FileSystemItem
 import com.ssilencce.data.SongProvider
 import java.io.File
@@ -27,16 +28,18 @@ import java.io.File
 class Folder(
     override val filePath: String,
     val musicFiles: List<FileSystemItem>,
+    /** Songs inside this folder and all folders below it. */
+    val totalSongCount: Int = musicFiles.count { it is Song },
+    /** Folders with music below this folder. */
+    val subfolderCount: Int = musicFiles.count { it is Folder },
+    private val displayName: String? = null,
+    @DrawableRes val iconRes: Int = 0,
+    override val fileDateAdded: Long = musicFiles.minOfOrNull { it.fileDateAdded } ?: -1,
+    override val fileDateModified: Long = musicFiles.maxOfOrNull { it.fileDateModified } ?: -1,
 ) : FileSystemItem,
     SongProvider {
     override val fileName: String
-        get() = filePath.substringAfterLast("/")
-
-    override val fileDateAdded: Long
-        get() = musicFiles.minOfOrNull { it.fileDateAdded } ?: -1
-
-    override val fileDateModified: Long
-        get() = musicFiles.maxOfOrNull { it.fileDateModified } ?: -1
+        get() = displayName ?: filePath.substringAfterLast("/")
 
     override val songs: List<Song>
         get() = musicFiles.filterIsInstance<Song>()
@@ -45,7 +48,7 @@ class Folder(
         get() = File(filePath)
 
     val songCount: Int
-        get() = musicFiles.count { it is Song }
+        get() = totalSongCount
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

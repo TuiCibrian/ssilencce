@@ -29,42 +29,17 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:paddingHorizontal="16dp"
         android:paddingBottom="8dp"
         android:visibility="gone"/>
 
-    <LinearLayout
+    <com.ssilencce.ui.component.views.AuroraEmptyStateView
         android:id="@android:id/empty"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:gravity="center"
-        android:orientation="vertical"
         android:visibility="gone"
-        tools:visibility="visible">
-
-        <com.google.android.material.textview.MaterialTextView
-            android:id="@+id/emptyText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-            android:text="@string/empty_label"
-            android:textAlignment="center"
-            android:textAppearance="?textAppearanceHeadline5"
-            android:textColor="?android:attr/textColorSecondary"
-            tools:visibility="visible"/>
-
-    </LinearLayout>
-
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/shuffle_button"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_marginHorizontal="16dp"
-        android:contentDescription="@string/shuffle_all_label"
-        app:srcCompat="@drawable/ic_shuffle_24dp"/>
+        app:emptyIcon="@drawable/ic_music_note_24dp"
+        app:emptyTitle="@string/empty_label"
+        tools:visibility="visible"/>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

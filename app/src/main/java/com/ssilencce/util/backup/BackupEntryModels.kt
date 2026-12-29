@@ -17,9 +17,25 @@ package com.ssilencce.util.backup
 
 import com.ssilencce.data.local.room.NamedQueueWithItems
 import com.ssilencce.data.local.room.PlayCountEntity
+import com.ssilencce.data.local.room.SongAppearanceEntity
 import com.ssilencce.data.local.room.SongPlaybackParamEntity
 import com.ssilencce.data.local.room.TrackPositionEntity
+import com.ssilencce.data.local.room.UserProfileEntity
+import com.ssilencce.data.model.FavoriteLyricLine
 import kotlinx.serialization.Serializable
+
+@Serializable
+data class UserProfileBackupEntry(
+    val username: String = "",
+    val bio: String = "",
+    val favoriteLyric: String? = null,
+    val favoriteLyricTitle: String? = null,
+    val favoriteLyricArtist: String? = null,
+    /** Newer backups carry every pinned line; older ones only have the single columns above. */
+    val favoriteLyrics: List<FavoriteLyricLine> = emptyList(),
+    val avatarUpdatedAt: Long = 0L,
+    val updatedAt: Long = 0L,
+)
 
 @Serializable
 data class PlayCountBackupEntry(
@@ -54,6 +70,9 @@ data class NamedQueueBackupEntry(
     val repeatMode: Int,
     val shuffleEnabled: Boolean,
     val mediaIds: List<String>,
+    val playAgain: Map<String, Int> = emptyMap(),
+    /** Manual queue-list position; null in older backups, which restore in archive order. */
+    val orderIndex: Int? = null,
 )
 
 @Serializable
@@ -68,6 +87,12 @@ data class SongPlaybackParamBackupEntry(
     val songId: Long,
     val speed: Float,
     val pitch: Float,
+)
+
+@Serializable
+data class SongAppearanceBackupEntry(
+    val songId: Long,
+    val backgroundColor: Int,
 )
 
 fun PlayCountEntity.toBackupEntry(): PlayCountBackupEntry =
@@ -90,6 +115,17 @@ fun PlayCountEntity.toBackupEntry(): PlayCountBackupEntry =
         timePlayed = timePlayed,
         playCount = playCount,
         skipCount = skipCount,
+    )
+
+fun UserProfileEntity.toBackupEntry(): UserProfileBackupEntry =
+    UserProfileBackupEntry(
+        username = username,
+        bio = bio,
+        favoriteLyric = favoriteLyric,
+        favoriteLyricTitle = favoriteLyricTitle,
+        favoriteLyricArtist = favoriteLyricArtist,
+        avatarUpdatedAt = avatarUpdatedAt,
+        updatedAt = updatedAt,
     )
 
 fun PlayCountBackupEntry.toEntity(): PlayCountEntity =
@@ -153,4 +189,16 @@ fun SongPlaybackParamBackupEntry.toEntity(): SongPlaybackParamEntity =
         songId = songId,
         speed = speed,
         pitch = pitch,
+    )
+
+fun SongAppearanceEntity.toBackupEntry(): SongAppearanceBackupEntry =
+    SongAppearanceBackupEntry(
+        songId = songId,
+        backgroundColor = backgroundColor,
+    )
+
+fun SongAppearanceBackupEntry.toEntity(): SongAppearanceEntity =
+    SongAppearanceEntity(
+        songId = songId,
+        backgroundColor = backgroundColor,
     )

@@ -4,7 +4,8 @@
 
 Accepted. Partially superseded by ADR-066: Classic is now the default notification style and is
 not subject to the Android 13+ custom-layout replacement. The System option, the Small/Big custom
-styles and the rest of this decision remain in effect.
+styles and the rest of this decision remain in effect. ADR-072 supersedes the default part again:
+System is the default, while the custom styles and the System option remain as described here.
 
 ## Context
 

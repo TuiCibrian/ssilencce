@@ -65,7 +65,8 @@
         <activity
             android:name=".ui.screen.MainActivity"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.Ssilencce.SplashScreen"/>
+            android:theme="@style/Theme.Ssilencce.SplashScreen"
+            android:windowSoftInputMode="adjustResize"/>
 
         <activity
             android:name=".ui.screen.miniplayer.MiniPlayerActivity"
@@ -110,7 +111,8 @@
 
         <activity
             android:label="@string/action_tag_editor"
-            android:name=".ui.screen.tageditor.SongTagEditorActivity"/>
+            android:name=".ui.screen.tageditor.SongTagEditorActivity"
+            android:windowSoftInputMode="adjustResize"/>
 
         <activity
             android:label="@string/action_tag_editor"
@@ -133,6 +135,26 @@
             android:exported="false"
             android:label="@string/audio_cutter_title"
             android:name=".ui.screen.audiocutter.AudioCutterActivity"/>
+
+        <activity
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:name=".ui.screen.player.video.SongVideoPickerActivity"
+            android:theme="@style/Theme.Ssilencce.Dialog.Fullscreen"/>
+
+        <activity
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/action_song_video_adjust"
+            android:name=".ui.screen.player.video.SongVideoCropActivity"
+            android:theme="@style/Theme.Ssilencce.Dialog.Fullscreen"/>
+
+        <activity
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/image_crop_title"
+            android:name=".ui.screen.imagecrop.ImageCropActivity"
+            android:theme="@style/Theme.Ssilencce.Dialog.Fullscreen"/>
 
         <activity android:name=".ui.screen.permissions.PermissionsActivity"/>
 
@@ -364,6 +386,16 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.OPEN_DOCUMENT_TREE"/>
+        </intent>
+        <!-- Instagram Stories availability check and direct share intent (Android 11+ visibility). -->
+        <package android:name="com.instagram.android" />
+        <intent>
+            <action android:name="com.instagram.share.ADD_TO_STORY" />
+            <data android:mimeType="image/*" />
+        </intent>
+        <intent>
+            <action android:name="com.instagram.share.ADD_TO_STORY" />
+            <data android:mimeType="video/*" />
         </intent>
     </queries>
 

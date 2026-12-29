@@ -11,7 +11,6 @@ class LyricsViewSettings(
     val enableSyllableLyrics: Boolean,
     val enableKaraokeStyle: Boolean,
     val progressiveColoring: Boolean,
-    val backgroundEffect: BackgroundEffect,
     val blurEffect: Boolean,
     val shadowEffect: Boolean,
     val showTranslation: Boolean,
@@ -24,20 +23,6 @@ class LyricsViewSettings(
     enum class Mode {
         Player,
         Full,
-        ;
-
-        val isFull get() = this == Full
-    }
-
-    enum class BackgroundEffect {
-        Gradient,
-        Blur,
-        None,
-        ;
-
-        val isBlur get() = this == Blur
-        val isGradient get() = this == Gradient
-        val isNone get() = this == None
     }
 
     interface Key {
@@ -50,7 +35,6 @@ class LyricsViewSettings(
             const val CENTER_HORIZONTALLY = "lyrics_center_horizontally"
             const val LINE_SPACING = "lyrics_line_spacing"
             const val PROGRESSIVE_COLORING = "lyrics_progressive_coloring"
-            const val BACKGROUND_EFFECT = "lyrics_background_effect"
             const val SHOW_TRANSLATION = "lyrics_show_translation"
             const val SHOW_TRANSLITERATION = "lyrics_show_transliteration"
             const val RESUME_ON_SEEK = "lyrics_resume_on_seek"

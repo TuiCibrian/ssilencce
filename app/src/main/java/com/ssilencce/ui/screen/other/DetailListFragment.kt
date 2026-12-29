@@ -22,18 +22,17 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.snackbar.Snackbar
 import com.ssilencce.R
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.model.shuffle.OpenShuffleMode
 import com.ssilencce.data.mapper.lastAddedSearchFilter
 import com.ssilencce.data.mapper.searchFilter
@@ -64,12 +63,15 @@ import com.ssilencce.ui.component.base.QuickSearchHost
 import com.ssilencce.ui.component.base.QuickSearchPolicy
 import com.ssilencce.ui.component.base.QuickSearchState
 import com.ssilencce.ui.component.base.matchesDetailQuery
+import com.ssilencce.ui.component.feedback.AuroraFeedback
 import com.ssilencce.ui.component.menu.onAlbumsMenu
+import com.ssilencce.ui.component.menu.onArtistMenu
 import com.ssilencce.ui.component.menu.onArtistsMenu
 import com.ssilencce.ui.component.menu.onSongMenu
 import com.ssilencce.ui.component.menu.onSongsMenu
 import com.ssilencce.ui.dialogs.ComposeChoiceDialogFragment
 import com.ssilencce.ui.dialogs.NotPlayedDaysDialogFragment
+import com.ssilencce.ui.dialogs.SimpleConfirmDialogFragment
 import com.ssilencce.ui.dialogs.showComposeChoice
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.statistics.StatisticsCsvDocument
@@ -106,6 +108,7 @@ class DetailListFragment :
     private var selectedPeriod: ListeningPeriod = ListeningPeriod.AllTime
     private val selectedPeriodFlow = MutableStateFlow(ListeningPeriod.AllTime)
     private var pendingStatisticsCsv: StatisticsCsvDocument? = null
+    private var pendingHistoryRemoval: List<Song>? = null
 
     private val isStatsContent: Boolean
         get() = contentType == ContentType.TopTracks || contentType == ContentType.TopArtists
@@ -120,11 +123,11 @@ class DetailListFragment :
                 lifecycleScope.launch {
                     try {
                         StatisticsCsvExporter.write(appContext.contentResolver, uri, document)
-                        Toast.makeText(appContext, R.string.statistics_exported_successfully, Toast.LENGTH_SHORT).show()
+                        appContext.showToast(R.string.statistics_exported_successfully)
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (_: Exception) {
-                        Toast.makeText(appContext, R.string.statistics_export_failed, Toast.LENGTH_SHORT).show()
+                        appContext.showToast(R.string.statistics_export_failed)
                     } finally {
                         pendingStatisticsCsv = null
                     }
@@ -150,6 +153,13 @@ class DetailListFragment :
             if (days == Preferences.notPlayedDays) return@setFragmentResultListener
             Preferences.notPlayedDays = days
             libraryViewModel.loadNotRecentlyPlayedSongs()
+        }
+        parentFragmentManager.setFragmentResultListener(historyRemoveRequestKey, this) { _, result ->
+            val songs = pendingHistoryRemoval
+            pendingHistoryRemoval = null
+            if (result.getBoolean(SimpleConfirmDialogFragment.RESULT_CONFIRMED) && songs != null) {
+                removeSongsFromHistory(songs)
+            }
         }
     }
 
@@ -200,15 +210,22 @@ class DetailListFragment :
             contentType == ContentType.NotRecentlyPlayed
         ) {
             binding.shuffleAction.setOnClickListener {
-                playerViewModel.openAndShuffleQueue(songList)
+                playerViewModel.openAndShuffleQueue(songList, source = currentQueueSource())
             }
         } else {
             binding.shuffleAction.hide()
         }
         binding.playAction.setOnClickListener {
-            playerViewModel.openQueue(songList, shuffleMode = OpenShuffleMode.Off)
+            playerViewModel.openQueue(songList, shuffleMode = OpenShuffleMode.Off, source = currentQueueSource())
         }
     }
+
+    private fun currentQueueSource(): QueueSource =
+        if (contentType == ContentType.Favorites) {
+            QueueSource.favorites(getString(R.string.favorites_label))
+        } else {
+            QueueSource.smartList(contentType.name, getString(contentType.titleRes))
+        }
 
     private fun songs(
         songs: List<Song>,
@@ -486,7 +503,10 @@ class DetailListFragment :
             R.layout.item_list,
             callback = this,
             historyMode = contentType.isHistoryContent,
-        ).also { currentSongAdapter = it }
+        ).also {
+            it.queueSource = currentQueueSource()
+            currentSongAdapter = it
+        }
 
     private fun artistAdapter(artists: List<Artist> = listOf()): ArtistAdapter =
         ArtistAdapter(requireActivity(), artists, R.layout.item_grid_circle, callback = this)
@@ -505,6 +525,10 @@ class DetailListFragment :
         if (!contentType.isObservableContent && !isStatsContent) {
             loadContent()
         }
+    }
+
+    override fun onArtistImageChanged() {
+        currentArtistAdapter?.notifyDataSetChanged()
     }
 
     override fun onDestroyView() {
@@ -571,16 +595,12 @@ class DetailListFragment :
 
             R.id.action_clear_history -> {
                 libraryViewModel.clearHistory()
-                val translationY = -(libraryViewModel.getMiniPlayerMargin().value?.getWithSpace() ?: 0)
-                val snackBar = Snackbar.make(binding.root, getString(R.string.history_cleared), Snackbar.LENGTH_LONG)
-                val snackBarView = snackBar.view
-                snackBarView.translationY = translationY.toFloat()
-                snackBar.show()
+                AuroraFeedback.show(R.string.history_cleared, long = true)
                 true
             }
 
             else -> {
-                songList.onSongsMenu(this, menuItem)
+                songList.onSongsMenu(this, menuItem, currentQueueSource())
             }
         }
 
@@ -592,7 +612,7 @@ class DetailListFragment :
             try {
                 val document = StatisticsCsvExporter.prepare(contentType, period)
                 if (document == null) {
-                    Toast.makeText(appContext, R.string.no_play_stats_period, Toast.LENGTH_SHORT).show()
+                    appContext.showToast(R.string.no_play_stats_period)
                     return@launch
                 }
                 pendingStatisticsCsv = document
@@ -601,7 +621,7 @@ class DetailListFragment :
                 throw cancellation
             } catch (_: Exception) {
                 pendingStatisticsCsv = null
-                Toast.makeText(appContext, R.string.statistics_export_failed, Toast.LENGTH_SHORT).show()
+                appContext.showToast(R.string.statistics_export_failed)
             }
         }
     }
@@ -680,7 +700,12 @@ class DetailListFragment :
         artist: Artist,
         menuItem: MenuItem,
         sharedElements: Array<Pair<View, String>>?,
-    ): Boolean = false
+    ): Boolean =
+        if (isAdded && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            artist.onArtistMenu(this, menuItem)
+        } else {
+            false
+        }
 
     override fun artistsMenuItemClick(
         artists: List<Artist>,
@@ -719,26 +744,26 @@ class DetailListFragment :
             }
             return
         }
-        songs.onSongsMenu(this, menuItem)
+        songs.onSongsMenu(this, menuItem, currentQueueSource())
     }
 
     private fun confirmRemoveSongsFromHistory(songs: List<Song>) {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.remove_x_songs_from_history_title)
-            .setMessage(getString(R.string.remove_x_songs_from_history_message, songs.size))
-            .setPositiveButton(android.R.string.ok) { _, _ -> removeSongsFromHistory(songs) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        pendingHistoryRemoval = songs
+        SimpleConfirmDialogFragment.show(
+            manager = parentFragmentManager,
+            tag = "REMOVE_HISTORY_CONFIRM",
+            requestKey = historyRemoveRequestKey,
+            title = getString(R.string.remove_x_songs_from_history_title),
+            message = getString(R.string.remove_x_songs_from_history_message, songs.size),
+            confirmLabel = getString(android.R.string.ok),
+            destructive = true,
+        )
     }
 
     private fun removeSongsFromHistory(songs: List<Song>) {
         if (songs.isEmpty()) return
         libraryViewModel.deleteSongsFromHistory(songs.map { it.id })
-        val translationY = -(libraryViewModel.getMiniPlayerMargin().value?.getWithSpace() ?: 0)
-        val message = getString(R.string.removed_x_songs_from_history, songs.size)
-        val snackBar = Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG)
-        snackBar.view.translationY = translationY.toFloat()
-        snackBar.show()
+        AuroraFeedback.show(R.string.removed_x_songs_from_history, songs.size, long = true)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -753,6 +778,9 @@ class DetailListFragment :
 
     private val periodRequestKey: String
         get() = "compose-period-${args.type.name}"
+
+    private val historyRemoveRequestKey: String
+        get() = "remove-history-${args.type.name}"
 
     companion object {
         private const val STATE_SELECTED_PERIOD = "selected_listening_period"

@@ -17,15 +17,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,7 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -60,9 +56,10 @@ import com.ssilencce.data.local.audio.clip.AudioClipRange
 import com.ssilencce.data.local.audio.clip.AudioClipUnsupportedReason
 import com.ssilencce.data.local.audio.clip.ClipToneKind
 import com.ssilencce.extensions.media.asReadableDuration
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
 import com.ssilencce.ui.component.compose.CollapsibleAppBarScaffold
+import com.ssilencce.ui.component.feedback.AuroraFeedback
 import com.ssilencce.util.oem.WriteSettingsGuide
-import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
 
 private const val MIN_UI_CLIP_DURATION_MS = 1000L
@@ -76,8 +73,6 @@ fun AudioCutterRoute(
     val context = LocalContext.current
     val resources = LocalResources.current
     val currentResources by rememberUpdatedState(resources)
-    val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
 
     val song = state.song
     val inspection = state.inspection
@@ -178,9 +173,7 @@ fun AudioCutterRoute(
             pendingExportRange = longArrayOf(startMs, endMs)
             runCatching { createDocumentLauncher.launch(exportFileName) }
                 .onFailure {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(resources.getString(R.string.audio_cutter_export_failed))
-                    }
+                    AuroraFeedback.show(R.string.audio_cutter_export_failed)
                 }
         }
     }
@@ -197,11 +190,7 @@ fun AudioCutterRoute(
                 if (WriteSettingsGuide.canWriteSettings(context)) {
                     viewModel.setAsTone(kind, range[0], range[1])
                 } else {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            resources.getString(R.string.audio_cutter_write_settings_required),
-                        )
-                    }
+                    AuroraFeedback.show(R.string.audio_cutter_write_settings_required)
                 }
             }
         }
@@ -214,11 +203,7 @@ fun AudioCutterRoute(
             val intent = WriteSettingsGuide.writeSettingsIntent(context)
             runCatching { writeSettingsLauncher.launch(intent) }
                 .onFailure {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            resources.getString(R.string.audio_cutter_write_settings_unavailable),
-                        )
-                    }
+                    AuroraFeedback.show(R.string.audio_cutter_write_settings_unavailable)
                 }
         }
     }
@@ -261,7 +246,7 @@ fun AudioCutterRoute(
                         currentResources.getString(R.string.audio_cutter_storage_required)
                     }
                 }
-            snackbarHostState.showSnackbar(message)
+            AuroraFeedback.show(message)
         }
     }
 
@@ -293,7 +278,6 @@ fun AudioCutterRoute(
         endMs = endMs,
         durationMs = durationMs,
         previewing = previewing,
-        snackbarHostState = snackbarHostState,
         onRangeChange = onRangeChange,
         onPreviewToggle = onPreviewToggle,
         onExport = onExport,
@@ -310,7 +294,6 @@ private fun AudioCutterContent(
     endMs: Long,
     durationMs: Long,
     previewing: Boolean,
-    snackbarHostState: SnackbarHostState,
     onRangeChange: (Long, Long) -> Unit,
     onPreviewToggle: () -> Unit,
     onExport: () -> Unit,
@@ -319,7 +302,6 @@ private fun AudioCutterContent(
 ) {
     CollapsibleAppBarScaffold(
         title = stringResource(R.string.audio_cutter_title),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         onBackClick = onBackClick,
     ) { contentPadding ->
         val song = state.song
@@ -329,7 +311,7 @@ private fun AudioCutterContent(
                     modifier = Modifier.fillMaxSize().padding(contentPadding),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
+                    AuroraLoadingIndicator()
                 }
             }
 

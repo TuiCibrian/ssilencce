@@ -20,8 +20,12 @@ import com.ssilencce.data.local.room.*
         NamedQueueEntity::class,
         NamedQueueItemEntity::class,
         SongPlaybackParamEntity::class,
+        SongAppearanceEntity::class,
+        UserProfileEntity::class,
+        DownloadJobEntity::class,
+        DownloadLyricsStatusEntity::class,
     ],
-    version = 9,
+    version = 12,
     exportSchema = false,
 )
 abstract class SsilencceDatabase : RoomDatabase() {
@@ -44,6 +48,14 @@ abstract class SsilencceDatabase : RoomDatabase() {
     abstract fun namedQueueDao(): NamedQueueDao
 
     abstract fun songPlaybackParamDao(): SongPlaybackParamDao
+
+    abstract fun songAppearanceDao(): SongAppearanceDao
+
+    abstract fun userProfileDao(): UserProfileDao
+
+    abstract fun downloadJobDao(): DownloadJobDao
+
+    abstract fun downloadLyricsStatusDao(): DownloadLyricsStatusDao
 
     companion object {
         val MIGRATION_1_2 =
@@ -177,6 +189,89 @@ abstract class SsilencceDatabase : RoomDatabase() {
                             `speed` REAL NOT NULL,
                             `pitch` REAL NOT NULL,
                             PRIMARY KEY(`song_id`)
+                        )
+                        """.trimIndent(),
+                    )
+                }
+            }
+
+        val MIGRATION_9_10 =
+            object : Migration(9, 10) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    // Per-song Now Playing background colors are optional; songs without a row
+                    // keep following their cover palette.
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `song_appearance` (
+                            `song_id` INTEGER NOT NULL,
+                            `background_color` INTEGER NOT NULL,
+                            PRIMARY KEY(`song_id`)
+                        )
+                        """.trimIndent(),
+                    )
+                }
+            }
+
+        val MIGRATION_10_11 =
+            object : Migration(10, 11) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    // One optional local profile row. The avatar image is an internal file; only
+                    // its revision timestamp is persisted here.
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `user_profile` (
+                            `id` INTEGER NOT NULL,
+                            `username` TEXT NOT NULL,
+                            `bio` TEXT NOT NULL,
+                            `favorite_lyric` TEXT,
+                            `favorite_lyric_title` TEXT,
+                            `favorite_lyric_artist` TEXT,
+                            `avatar_updated_at` INTEGER NOT NULL,
+                            `updated_at` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent(),
+                    )
+                }
+            }
+
+        val MIGRATION_11_12 =
+            object : Migration(11, 12) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    // Run-12 download queue: one row per song job (metadata as JSON) plus the
+                    // per-song lyrics outcome. Both tables are new, so existing data is kept.
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `download_job` (
+                            `id` TEXT NOT NULL,
+                            `metadata_json` TEXT NOT NULL,
+                            `source` TEXT NOT NULL,
+                            `yt_url` TEXT,
+                            `stage` TEXT NOT NULL,
+                            `progress` REAL NOT NULL,
+                            `error` TEXT,
+                            `output_path` TEXT,
+                            `lyrics_status` TEXT,
+                            `collection_id` TEXT,
+                            `collection_name` TEXT,
+                            `create_playlist` INTEGER NOT NULL,
+                            `created_at` INTEGER NOT NULL,
+                            `candidates_json` TEXT,
+                            `attempts` INTEGER NOT NULL,
+                            `next_attempt_at` INTEGER NOT NULL,
+                            `updated_at` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `lyrics_status` (
+                            `song_path` TEXT NOT NULL,
+                            `song_id` INTEGER,
+                            `status` TEXT NOT NULL,
+                            `updated_at` INTEGER NOT NULL,
+                            PRIMARY KEY(`song_path`)
                         )
                         """.trimIndent(),
                     )

@@ -2,76 +2,31 @@ package com.ssilencce.ui.dialogs
 
 import android.content.DialogInterface
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import androidx.core.os.bundleOf
-import androidx.fragment.app.DialogFragment
 import com.ssilencce.R
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
+import com.ssilencce.ui.component.compose.container.ConfirmModal
 
-class AudioFocusAskDialog : DialogFragment() {
+/**
+ * Audio-focus permission prompt. It is a shared Aurora confirmation modal; the result keeps the
+ * same FragmentResult contract so the playback service does not need to know the container.
+ */
+class AudioFocusAskDialog : AuroraModalDialogFragment() {
     val requestId: String? get() = arguments?.getString(ARG_REQUEST_ID)
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, 0)
-    }
+    private var submitted = false
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    Surface(shape = MaterialTheme.shapes.extraLarge) {
-                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(
-                                stringResource(R.string.audio_focus_ask_title),
-                                modifier = Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            Text(stringResource(R.string.audio_focus_ask_message))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { submit(false) }) {
-                                    Text(stringResource(R.string.action_cancel))
-                                }
-                                TextButton(onClick = { submit(true) }) {
-                                    Text(stringResource(R.string.audio_focus_ask_positive))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent)
-            val margin = (48 * resources.displayMetrics.density).toInt()
-            setLayout(resources.displayMetrics.widthPixels - margin, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
+    @Composable
+    override fun ModalContent() {
+        ConfirmModal(
+            title = stringResource(R.string.audio_focus_ask_title),
+            message = stringResource(R.string.audio_focus_ask_message),
+            confirmLabel = stringResource(R.string.audio_focus_ask_positive),
+            dismissLabel = stringResource(R.string.action_cancel),
+            onConfirm = { submit(true) },
+            onDismissRequest = { submit(false) },
+        )
     }
 
     override fun onCancel(dialog: DialogInterface) {
@@ -81,13 +36,18 @@ class AudioFocusAskDialog : DialogFragment() {
 
     private fun submit(confirm: Boolean) {
         submitResult(confirm)
-        dismiss()
+        dismissAllowingStateLoss()
     }
 
     private fun submitResult(confirm: Boolean) {
+        if (submitted) return
+        submitted = true
         parentFragmentManager.setFragmentResult(
             RESULT_KEY,
-            bundleOf(ARG_REQUEST_ID to requestId, ARG_CONFIRM to confirm),
+            Bundle().apply {
+                putString(ARG_REQUEST_ID, requestId)
+                putBoolean(ARG_CONFIRM, confirm)
+            },
         )
     }
 
@@ -97,6 +57,9 @@ class AudioFocusAskDialog : DialogFragment() {
         const val ARG_REQUEST_ID = "request_id"
         const val ARG_CONFIRM = "confirm"
 
-        fun newInstance(requestId: String) = AudioFocusAskDialog().apply { arguments = bundleOf(ARG_REQUEST_ID to requestId) }
+        fun newInstance(requestId: String) =
+            AudioFocusAskDialog().apply {
+                arguments = Bundle().apply { putString(ARG_REQUEST_ID, requestId) }
+            }
     }
 }

@@ -28,144 +28,173 @@ class ShuffleManager : KoinComponent {
         mode: SpecialShuffleMode,
     ): List<Song> {
         if (songs.isEmpty()) return emptyList()
+        return smartShuffleOrder(songs, mode).map { songs[it] }
+    }
+
+    /**
+     * New order for the current queue: [currentIndex] first, then every other index following
+     * [mode]. The result is a permutation of [songs] indices; no song is added or dropped.
+     */
+    suspend fun orderActiveQueue(
+        songs: List<Song>,
+        currentIndex: Int,
+        mode: SpecialShuffleMode,
+    ): List<Int> {
+        if (songs.isEmpty()) return emptyList()
+        val current = currentIndex.coerceIn(songs.indices)
+        val order = smartShuffleOrder(songs, mode)
+        return ArrayList<Int>(order.size).apply {
+            add(current)
+            order.forEach { index ->
+                if (index != current) add(index)
+            }
+        }
+    }
+
+    private suspend fun smartShuffleOrder(
+        songs: List<Song>,
+        mode: SpecialShuffleMode,
+    ): List<Int> {
+        if (songs.isEmpty()) return emptyList()
 
         // A stale persisted composer mode must not silently degrade to uniform weights below API 30.
         if (!ShuffleModeAvailabilityPolicy.isAvailable(mode.composerDependent, Build.VERSION.SDK_INT)) {
-            return songs.shuffled()
+            return songs.indices.shuffled()
         }
 
         val expandedSongs = songs.expandSongsBatch()
         val now = System.currentTimeMillis()
 
         return try {
-            val shuffledExpanded =
-                when (mode) {
-                    SpecialShuffleMode.PureRandom -> {
-                        expandedSongs.shuffled()
-                    }
+            when (mode) {
+                SpecialShuffleMode.PureRandom -> {
+                    expandedSongs.indices.shuffled()
+                }
 
-                    SpecialShuffleMode.MostPlayed -> {
-                        weightedShuffle(expandedSongs) {
-                            ln(it.playCount.toDouble() + 1.0) + 1.0
-                        }
-                    }
-
-                    SpecialShuffleMode.MostPlayedArtists -> {
-                        val artistWeights =
-                            expandedSongs
-                                .groupBy { it.albumArtistName ?: it.artistId }
-                                .mapValues { entry ->
-                                    ln(entry.value.sumOf { s -> s.playCount }.toDouble() + 1.0)
-                                }
-
-                        weightedShuffle(expandedSongs) { song ->
-                            val key = song.albumArtistName ?: song.artistId
-                            1.0 + (artistWeights[key] ?: 0.0)
-                        }
-                    }
-
-                    SpecialShuffleMode.MostPlayedAlbums -> {
-                        val strategy = AlbumGroupingStrategy.current()
-                        val albumWeights =
-                            expandedSongs
-                                .groupBy { AlbumGroupingPolicy.groupKey(it, strategy) }
-                                .mapValues { entry ->
-                                    ln(entry.value.sumOf { s -> s.playCount }.toDouble() + 1.0)
-                                }
-
-                        weightedShuffle(expandedSongs) { song ->
-                            1.0 + (albumWeights[AlbumGroupingPolicy.groupKey(song, strategy)] ?: 0.0)
-                        }
-                    }
-
-                    SpecialShuffleMode.MostPlayedAlbumArtists -> {
-                        val albumArtistWeights =
-                            expandedSongs
-                                .groupBy { ShuffleGroupKeyPolicy.albumArtist(it) }
-                                .mapValues { entry ->
-                                    ln(entry.value.sumOf { s -> s.playCount }.toDouble() + 1.0)
-                                }
-
-                        weightedShuffle(expandedSongs) { song ->
-                            val key = ShuffleGroupKeyPolicy.albumArtist(song)
-                            1.0 + (albumArtistWeights[key] ?: 0.0)
-                        }
-                    }
-
-                    SpecialShuffleMode.MostPlayedComposers -> {
-                        val composerWeights =
-                            expandedSongs
-                                .groupBy { ShuffleGroupKeyPolicy.composer(it) }
-                                .mapValues { entry ->
-                                    ln(entry.value.sumOf { s -> s.playCount }.toDouble() + 1.0)
-                                }
-
-                        weightedShuffle(expandedSongs) { song ->
-                            val key = ShuffleGroupKeyPolicy.composer(song)
-                            1.0 + (composerWeights[key] ?: 0.0)
-                        }
-                    }
-
-                    SpecialShuffleMode.FavoriteSongs -> {
-                        weightedShuffle(expandedSongs) { song ->
-                            if (song.isFavorite) 6.0 else 1.0
-                        }
-                    }
-
-                    SpecialShuffleMode.ForgottenSongs -> {
-                        weightedShuffle(expandedSongs) { song ->
-                            val days = ((now - song.lastPlayedAt).coerceAtLeast(0L)) / MILLIS_IN_DAY
-                            ln(days + 1.0).coerceAtLeast(0.1)
-                        }
-                    }
-
-                    SpecialShuffleMode.RecentlyAdded -> {
-                        weightedShuffle(expandedSongs) { song ->
-                            val daysOld = ((now - song.dateAdded).coerceAtLeast(0L)) / MILLIS_IN_DAY
-                            val weight = 10.0 / (daysOld + 1.0)
-                            weight.coerceAtLeast(0.1)
-                        }
-                    }
-
-                    SpecialShuffleMode.Combined -> {
-                        calculateCombinedShuffle(expandedSongs, now)
+                SpecialShuffleMode.MostPlayed -> {
+                    weightedShuffleIndices(expandedSongs) {
+                        ln(it.playCount.toDouble() + 1.0) + 1.0
                     }
                 }
 
-            shuffledExpanded.map { it }
+                SpecialShuffleMode.MostPlayedArtists -> {
+                    val artistWeights =
+                        expandedSongs
+                            .groupBy { it.albumArtistName ?: it.artistId }
+                            .mapValues { entry ->
+                                ln(entry.value.sumOf { s -> s.playCount }.toDouble() + 1.0)
+                            }
+
+                    weightedShuffleIndices(expandedSongs) { song ->
+                        val key = song.albumArtistName ?: song.artistId
+                        1.0 + (artistWeights[key] ?: 0.0)
+                    }
+                }
+
+                SpecialShuffleMode.MostPlayedAlbums -> {
+                    val strategy = AlbumGroupingStrategy.current()
+                    val albumWeights =
+                        expandedSongs
+                            .groupBy { AlbumGroupingPolicy.groupKey(it, strategy) }
+                            .mapValues { entry ->
+                                ln(entry.value.sumOf { s -> s.playCount }.toDouble() + 1.0)
+                            }
+
+                    weightedShuffleIndices(expandedSongs) { song ->
+                        1.0 + (albumWeights[AlbumGroupingPolicy.groupKey(song, strategy)] ?: 0.0)
+                    }
+                }
+
+                SpecialShuffleMode.MostPlayedAlbumArtists -> {
+                    val albumArtistWeights =
+                        expandedSongs
+                            .groupBy { ShuffleGroupKeyPolicy.albumArtist(it) }
+                            .mapValues { entry ->
+                                ln(entry.value.sumOf { s -> s.playCount }.toDouble() + 1.0)
+                            }
+
+                    weightedShuffleIndices(expandedSongs) { song ->
+                        val key = ShuffleGroupKeyPolicy.albumArtist(song)
+                        1.0 + (albumArtistWeights[key] ?: 0.0)
+                    }
+                }
+
+                SpecialShuffleMode.MostPlayedComposers -> {
+                    val composerWeights =
+                        expandedSongs
+                            .groupBy { ShuffleGroupKeyPolicy.composer(it) }
+                            .mapValues { entry ->
+                                ln(entry.value.sumOf { s -> s.playCount }.toDouble() + 1.0)
+                            }
+
+                    weightedShuffleIndices(expandedSongs) { song ->
+                        val key = ShuffleGroupKeyPolicy.composer(song)
+                        1.0 + (composerWeights[key] ?: 0.0)
+                    }
+                }
+
+                SpecialShuffleMode.FavoriteSongs -> {
+                    weightedShuffleIndices(expandedSongs) { song ->
+                        if (song.isFavorite) 6.0 else 1.0
+                    }
+                }
+
+                SpecialShuffleMode.ForgottenSongs -> {
+                    weightedShuffleIndices(expandedSongs) { song ->
+                        val days = ((now - song.lastPlayedAt).coerceAtLeast(0L)) / MILLIS_IN_DAY
+                        ln(days + 1.0).coerceAtLeast(0.1)
+                    }
+                }
+
+                SpecialShuffleMode.RecentlyAdded -> {
+                    weightedShuffleIndices(expandedSongs) { song ->
+                        val daysOld = ((now - song.dateAdded).coerceAtLeast(0L)) / MILLIS_IN_DAY
+                        val weight = 10.0 / (daysOld + 1.0)
+                        weight.coerceAtLeast(0.1)
+                    }
+                }
+
+                SpecialShuffleMode.Combined -> {
+                    val maxPlayCount = expandedSongs.maxOfOrNull { it.playCount }?.coerceAtLeast(1) ?: 1
+                    val maxDaysSincePlayed =
+                        expandedSongs.maxOfOrNull { now - it.lastPlayedAt }?.coerceAtLeast(1L) ?: 1L
+                    val maxAge = expandedSongs.maxOfOrNull { now - it.dateAdded }?.coerceAtLeast(1L) ?: 1L
+
+                    weightedShuffleIndices(expandedSongs) { song ->
+                        combinedWeight(song, now, maxPlayCount, maxDaysSincePlayed, maxAge)
+                    }
+                }
+            }
         } catch (e: Exception) {
-            Log.e("ShuffleManager", "applySmartShuffle() failed in mode: $mode", e)
-            songs.shuffled()
+            Log.e("ShuffleManager", "smartShuffleOrder() failed in mode: $mode", e)
+            expandedSongs.indices.shuffled()
         }
     }
 
-    private fun calculateCombinedShuffle(
-        items: List<ExpandedSong>,
+    private fun combinedWeight(
+        song: ExpandedSong,
         now: Long,
-    ): List<ExpandedSong> {
-        val maxPlayCount = items.maxOfOrNull { it.playCount }?.coerceAtLeast(1) ?: 1
-        val maxDaysSincePlayed = items.maxOfOrNull { now - it.lastPlayedAt }?.coerceAtLeast(1L) ?: 1L
-        val maxAge = items.maxOfOrNull { now - it.dateAdded }?.coerceAtLeast(1L) ?: 1L
+        maxPlayCount: Int,
+        maxDaysSincePlayed: Long,
+        maxAge: Long,
+    ): Double {
+        val playCountScore = song.playCount.toDouble() / maxPlayCount.toDouble()
 
-        return weightedShuffle(items) { song ->
-            val playCountScore = song.playCount.toDouble() / maxPlayCount.toDouble()
+        val daysSincePlayed = (now - song.lastPlayedAt).coerceAtLeast(0L)
+        val forgottenScore = daysSincePlayed.toDouble() / maxDaysSincePlayed.toDouble()
 
-            val daysSincePlayed = (now - song.lastPlayedAt).coerceAtLeast(0L)
-            val forgottenScore = daysSincePlayed.toDouble() / maxDaysSincePlayed.toDouble()
+        val age = (now - song.dateAdded).coerceAtLeast(0L)
+        val recencyScore = 1.0 - (age.toDouble() / maxAge.toDouble())
 
-            val age = (now - song.dateAdded).coerceAtLeast(0L)
-            val recencyScore = 1.0 - (age.toDouble() / maxAge.toDouble())
+        val favMultiplier = if (song.isFavorite) FAVORITE_MULTIPLIER else 1.0
+        val finalWeight =
+            (
+                (WEIGHT_PLAY_COUNT * playCountScore) +
+                    (WEIGHT_FORGOTTENNESS * forgottenScore) +
+                    (WEIGHT_RECENCY * recencyScore)
+            ) * favMultiplier
 
-            val favMultiplier = if (song.isFavorite) FAVORITE_MULTIPLIER else 1.0
-            val finalWeight =
-                (
-                    (WEIGHT_PLAY_COUNT * playCountScore) +
-                        (WEIGHT_FORGOTTENNESS * forgottenScore) +
-                        (WEIGHT_RECENCY * recencyScore)
-                ) * favMultiplier
-
-            finalWeight.coerceAtLeast(0.01)
-        }
+        return finalWeight.coerceAtLeast(0.01)
     }
 
     private suspend fun List<Song>.expandSongsBatch(): List<ExpandedSong> {
@@ -183,23 +212,23 @@ class ShuffleManager : KoinComponent {
         }
     }
 
-    private fun <T> weightedShuffle(
+    private fun <T> weightedShuffleIndices(
         items: List<T>,
         weightFunc: (T) -> Double,
-    ): List<T> {
+    ): List<Int> {
         if (items.isEmpty()) return emptyList()
 
         val rng = java.util.Random(System.nanoTime())
 
-        return items
-            .map { item ->
-                val weight = weightFunc(item)
+        return items.indices
+            .map { index ->
+                val weight = weightFunc(items[index])
                 val safeWeight = if (weight.isFinite() && weight > 0) weight else 1.0
 
                 val r = rng.nextDouble()
                 val score = ln(r) / safeWeight
 
-                Pair(item, score)
+                index to score
             }.sortedByDescending { it.second }
             .map { it.first }
     }

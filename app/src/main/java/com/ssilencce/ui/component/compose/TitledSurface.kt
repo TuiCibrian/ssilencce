@@ -1,9 +1,8 @@
 package com.ssilencce.ui.component.compose
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -28,10 +28,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
 import com.ssilencce.ui.theme.AuroraDesign
 import com.ssilencce.util.Preferences
 
@@ -110,7 +110,7 @@ private fun TitledCard(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Card(
-        shape = if (Preferences.isAuroraAppearance) RoundedCornerShape(12.dp) else MaterialTheme.shapes.large,
+        shape = if (Preferences.isAuroraAppearance) RoundedCornerShape(AuroraDesign.cornerRadius) else MaterialTheme.shapes.large,
         border = if (Preferences.isAuroraAppearance) BorderStroke(1.dp, AuroraDesign.border) else null,
         colors =
             CardDefaults.cardColors(

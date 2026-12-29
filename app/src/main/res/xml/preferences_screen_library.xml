@@ -115,16 +115,16 @@
             app:icon="@drawable/ic_artist_24dp"
             app:title="@string/tag_split_artist_title"
             app:summary="@string/tag_split_artist_summary"
-            app:defaultValue="false"
+            app:defaultValue="true"
             app:layout="@layout/list_item_view"
             app:widgetLayout="@layout/preference_switch"
             app:key="tag_split_artist"/>
 
         <SwitchPreferenceCompat
-            app:icon="@drawable/ic_album_24dp"
+            app:icon="@drawable/ic_album_artist_24dp"
             app:title="@string/tag_split_album_artist_title"
             app:summary="@string/tag_split_album_artist_summary"
-            app:defaultValue="false"
+            app:defaultValue="true"
             app:layout="@layout/list_item_view"
             app:widgetLayout="@layout/preference_switch"
             app:key="tag_split_album_artist"/>
@@ -133,7 +133,7 @@
             app:icon="@drawable/ic_person_24dp"
             app:title="@string/tag_split_composer_title"
             app:summary="@string/tag_split_composer_summary"
-            app:defaultValue="false"
+            app:defaultValue="true"
             app:layout="@layout/list_item_view"
             app:widgetLayout="@layout/preference_switch"
             app:key="tag_split_composer"/>
@@ -142,7 +142,7 @@
             app:icon="@drawable/ic_music_note_24dp"
             app:title="@string/tag_split_genre_title"
             app:summary="@string/tag_split_genre_summary"
-            app:defaultValue="false"
+            app:defaultValue="true"
             app:layout="@layout/list_item_view"
             app:widgetLayout="@layout/preference_switch"
             app:key="tag_split_genre"/>
@@ -175,7 +175,7 @@
             app:icon="@drawable/ic_folder_24dp"
             app:title="@string/action_hierarchy_view"
             app:summary="@string/hierarchy_folder_view_summary"
-            app:defaultValue="false"
+            app:defaultValue="true"
             app:layout="@layout/list_item_view"
             app:widgetLayout="@layout/preference_switch"
             app:key="hierarchy_folder_view"/>

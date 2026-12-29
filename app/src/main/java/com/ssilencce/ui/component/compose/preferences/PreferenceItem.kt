@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ssilencce.R
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
 
 @Composable
 fun PreferenceScreenItem(
@@ -65,11 +66,9 @@ fun ProgressIndicatorPreferenceItem(
         },
         trailingContent = {
             if (showIndicator) {
-                CircularProgressIndicator(
-                    modifier =
-                        Modifier
-                            .align(Alignment.Center)
-                            .size(24.dp),
+                AuroraLoadingIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    size = 24.dp,
                 )
             }
         },

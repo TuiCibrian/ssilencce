@@ -26,6 +26,13 @@ import kotlinx.coroutines.launch
 class SearchViewModel(
     private val repository: Repository,
 ) : ViewModel() {
+    data class SearchQueueRequest(
+        val songs: List<Song>,
+        val position: Int,
+        val behavior: SongClickBehavior,
+        val query: String?,
+    )
+
     private val searchQuery = MutableStateFlow(SearchQuery())
 
     private val _searchFilter = MutableStateFlow<SearchFilter?>(null)
@@ -34,7 +41,7 @@ class SearchViewModel(
     private val _searchResult = MutableStateFlow<List<Any>>(emptyList())
     val searchResult = _searchResult.asStateFlow()
 
-    private val _queueFlow = MutableSharedFlow<Triple<List<Song>, Int, SongClickBehavior>>()
+    private val _queueFlow = MutableSharedFlow<SearchQueueRequest>()
     val queueFlow = _queueFlow.asSharedFlow()
 
     init {
@@ -77,7 +84,14 @@ class SearchViewModel(
                 songs.indexOfSong(song.id).coerceAtLeast(0)
             }
         if (startPos != -1) {
-            _queueFlow.emit(Triple(songs, startPos, Preferences.songClickAction))
+            _queueFlow.emit(
+                SearchQueueRequest(
+                    songs = songs,
+                    position = startPos,
+                    behavior = Preferences.songClickAction,
+                    query = searchQuery.value.searched?.takeUnless { Preferences.playAllSongsWhenSearching },
+                ),
+            )
         }
     }
 

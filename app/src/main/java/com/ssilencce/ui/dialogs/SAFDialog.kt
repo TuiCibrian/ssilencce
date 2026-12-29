@@ -17,21 +17,24 @@
 
 package com.ssilencce.ui.dialogs
 
-import android.app.Dialog
-import android.content.DialogInterface
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.fragment.app.DialogFragment
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.Fragment
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
-import com.ssilencce.extensions.create
 import com.ssilencce.extensions.files.saveTreeUri
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
+import com.ssilencce.ui.component.compose.container.ConfirmModal
 
-class SAFDialog : DialogFragment() {
+/**
+ * Storage-access prompt. It uses the shared confirm modal and launches the platform tree picker
+ * from the primary button, keeping the dialog alive until the picker returns.
+ */
+class SAFDialog : AuroraModalDialogFragment() {
     private lateinit var documentTreeLauncher: ActivityResultLauncher<Uri?>
 
     interface SAFResultListener {
@@ -45,22 +48,24 @@ class SAFDialog : DialogFragment() {
                 val listener = listener
                 if (result != null) {
                     listener?.onSAFResult(context?.saveTreeUri(result))
+                    dismissAllowingStateLoss()
                 } else {
                     listener?.onSAFResult(null)
                 }
             }
     }
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
-        MaterialAlertDialogBuilder(requireActivity())
-            .setTitle(R.string.saf_access_required_title)
-            .setMessage(R.string.saf_access_required_message)
-            .setPositiveButton(R.string.saf_show_files_button, null)
-            .create { dialog ->
-                dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener {
-                    documentTreeLauncher.launch(null)
-                }
-            }
+    @Composable
+    override fun ModalContent() {
+        ConfirmModal(
+            title = stringResource(R.string.saf_access_required_title),
+            message = stringResource(R.string.saf_access_required_message),
+            confirmLabel = stringResource(R.string.saf_show_files_button),
+            dismissLabel = stringResource(R.string.action_cancel),
+            onConfirm = { documentTreeLauncher.launch(null) },
+            onDismissRequest = { dismissAllowingStateLoss() },
+        )
+    }
 
     private val listener: SAFResultListener?
         get() = (parentFragment as? SAFResultListener) ?: (activity as? SAFResultListener)

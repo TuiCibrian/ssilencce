@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -21,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -50,7 +54,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ssilencce.R
 import com.ssilencce.core.model.tag.CoverWriteStatus
 import com.ssilencce.core.model.tag.FieldOperation
@@ -59,6 +62,11 @@ import com.ssilencce.core.model.tag.FieldWriteStatus
 import com.ssilencce.core.model.tag.FileWriteReport
 import com.ssilencce.core.model.tag.FileWriteStatus
 import com.ssilencce.core.model.tag.TagEditField
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
+import com.ssilencce.ui.component.compose.container.AuroraModalButtonRow
+import com.ssilencce.ui.component.compose.container.AuroraSheet
+import com.ssilencce.ui.component.compose.floatingChromeBottomPadding
+import com.ssilencce.ui.component.feedback.feedbackBottomChromeAnchor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,13 +79,23 @@ fun BatchTagEditorScreen(
     onPickCover: () -> Unit,
     onDeleteCover: () -> Unit,
     onKeepCover: () -> Unit,
+    onAddCustomTag: () -> Unit,
+    onCustomTagNameChange: (Long, String) -> Unit,
+    onCustomTagValueChange: (Long, String) -> Unit,
+    onRemoveCustomTag: (Long) -> Unit,
+    onRestoreCustomTag: (Long) -> Unit,
     onSave: () -> Unit,
     onStop: () -> Unit,
     onUndo: () -> Unit,
     onClose: () -> Unit,
 ) {
     val busy = state is BatchTagEditorUiState.Writing || state is BatchTagEditorUiState.Undoing
+    val chromeBottom = floatingChromeBottomPadding()
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val barBottom = maxOf(chromeBottom, imeBottom)
     Scaffold(
+        modifier = Modifier,
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.batch_tag_editor_title)) },
@@ -93,7 +111,9 @@ fun BatchTagEditorScreen(
         },
         bottomBar = {
             if (state is BatchTagEditorUiState.Ready) {
-                BatchSaveBar(state, onSave)
+                Box(Modifier.feedbackBottomChromeAnchor().padding(bottom = barBottom)) {
+                    BatchSaveBar(state, onSave)
+                }
             }
         },
     ) { contentPadding ->
@@ -107,7 +127,20 @@ fun BatchTagEditorScreen(
             }
 
             is BatchTagEditorUiState.Ready -> {
-                ReadyContent(state, contentPadding, onOperationChange, onOpenPerFile, onPickCover, onDeleteCover, onKeepCover)
+                ReadyContent(
+                    state = state,
+                    contentPadding = contentPadding,
+                    onOperationChange = onOperationChange,
+                    onOpenPerFile = onOpenPerFile,
+                    onPickCover = onPickCover,
+                    onDeleteCover = onDeleteCover,
+                    onKeepCover = onKeepCover,
+                    onAddCustomTag = onAddCustomTag,
+                    onCustomTagNameChange = onCustomTagNameChange,
+                    onCustomTagValueChange = onCustomTagValueChange,
+                    onRemoveCustomTag = onRemoveCustomTag,
+                    onRestoreCustomTag = onRestoreCustomTag,
+                )
                 state.perFileField?.let { field ->
                     PerFileFieldDialog(
                         field = field,
@@ -151,7 +184,7 @@ private fun LoadingContent(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator()
+            AuroraLoadingIndicator()
             Spacer(Modifier.height(16.dp))
             Text(
                 text =
@@ -185,7 +218,13 @@ private fun ReadyContent(
     onPickCover: () -> Unit,
     onDeleteCover: () -> Unit,
     onKeepCover: () -> Unit,
+    onAddCustomTag: () -> Unit,
+    onCustomTagNameChange: (Long, String) -> Unit,
+    onCustomTagValueChange: (Long, String) -> Unit,
+    onRemoveCustomTag: (Long) -> Unit,
+    onRestoreCustomTag: (Long) -> Unit,
 ) {
+    val customTagErrors = state.customTagErrors
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(contentPadding),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -209,6 +248,50 @@ private fun ReadyContent(
                 readableCount = state.readableCount,
                 onOperationChange = onOperationChange,
                 onOpenPerFile = onOpenPerFile,
+            )
+        }
+        item(key = "custom-tags-header") {
+            CustomTagsHeader(
+                emptyText =
+                    if (state.customTags.isEmpty()) {
+                        stringResource(R.string.custom_tags_empty_batch)
+                    } else {
+                        null
+                    },
+                onAdd = onAddCustomTag,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        items(state.customTags, key = { "custom-tag-${it.id}" }) { row ->
+            val error = customTagErrors[row.id]
+            val nameError =
+                if (error != null && error.isNameError()) {
+                    stringResource(error.messageRes)
+                } else {
+                    null
+                }
+            val valueError =
+                if (error != null && !error.isNameError()) {
+                    stringResource(error.messageRes)
+                } else {
+                    null
+                }
+            CustomTagEditorCard(
+                name = row.name,
+                value = row.value,
+                onNameChange = { onCustomTagNameChange(row.id, it) },
+                onValueChange = { onCustomTagValueChange(row.id, it) },
+                nameError = nameError,
+                valueError = valueError,
+                supportingValueText =
+                    if (!row.removed && !row.isNew && row.hasVariedValue) {
+                        stringResource(R.string.custom_tags_varies_hint)
+                    } else {
+                        null
+                    },
+                removed = row.removed,
+                onRemove = { onRemoveCustomTag(row.id) },
+                onRestore = { onRestoreCustomTag(row.id) },
             )
         }
     }
@@ -413,131 +496,124 @@ private fun PerFileFieldDialog(
                 ?: selectedFile?.values?.get(field).orEmpty(),
         )
     }
-    Dialog(onDismissRequest = onClose) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            shape = MaterialTheme.shapes.large,
-            tonalElevation = 6.dp,
+    AuroraSheet(
+        onDismissRequest = onClose,
+        title =
+            stringResource(
+                R.string.batch_tag_editor_per_file_title,
+                stringResource(field.labelRes),
+            ),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.batch_tag_editor_per_file_title,
-                            stringResource(field.labelRes),
-                        ),
-                    style = MaterialTheme.typography.titleMedium,
+            OutlinedTextField(
+                value = value,
+                onValueChange = { newValue ->
+                    value = newValue
+                    selectedSongId?.let {
+                        onOperationChange(it, field, FieldOperation.Set(newValue))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.batch_tag_editor_per_file_hint)) },
+                singleLine = field.inputKind != TagEditField.InputKind.MULTILINE,
+                minLines = if (field.inputKind == TagEditField.InputKind.MULTILINE) 2 else 1,
+                maxLines = if (field.inputKind == TagEditField.InputKind.MULTILINE) 5 else 1,
+                keyboardOptions =
+                    if (field.inputKind == TagEditField.InputKind.NUMBER) {
+                        KeyboardOptions(keyboardType = KeyboardType.Number)
+                    } else {
+                        KeyboardOptions.Default
+                    },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = selectedOperation is FieldOperation.Keep,
+                    onClick = {
+                        selectedSongId?.let { onOperationChange(it, field, FieldOperation.Keep) }
+                    },
+                    label = { Text(stringResource(R.string.batch_tag_editor_keep)) },
                 )
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = { newValue ->
-                        value = newValue
+                FilterChip(
+                    selected = selectedOperation is FieldOperation.Set,
+                    onClick = {
                         selectedSongId?.let {
-                            onOperationChange(it, field, FieldOperation.Set(newValue))
+                            onOperationChange(it, field, FieldOperation.Set(value))
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.batch_tag_editor_per_file_hint)) },
-                    singleLine = field.inputKind != TagEditField.InputKind.MULTILINE,
-                    minLines = if (field.inputKind == TagEditField.InputKind.MULTILINE) 2 else 1,
-                    maxLines = if (field.inputKind == TagEditField.InputKind.MULTILINE) 5 else 1,
-                    keyboardOptions =
-                        if (field.inputKind == TagEditField.InputKind.NUMBER) {
-                            KeyboardOptions(keyboardType = KeyboardType.Number)
-                        } else {
-                            KeyboardOptions.Default
-                        },
+                    enabled = value.isNotBlank(),
+                    label = { Text(stringResource(R.string.batch_tag_editor_set)) },
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = selectedOperation is FieldOperation.Keep,
-                        onClick = {
-                            selectedSongId?.let { onOperationChange(it, field, FieldOperation.Keep) }
-                        },
-                        label = { Text(stringResource(R.string.batch_tag_editor_keep)) },
-                    )
-                    FilterChip(
-                        selected = selectedOperation is FieldOperation.Set,
-                        onClick = {
-                            selectedSongId?.let {
-                                onOperationChange(it, field, FieldOperation.Set(value))
-                            }
-                        },
-                        enabled = value.isNotBlank(),
-                        label = { Text(stringResource(R.string.batch_tag_editor_set)) },
-                    )
-                    FilterChip(
-                        selected = selectedOperation is FieldOperation.Clear,
-                        onClick = {
-                            selectedSongId?.let { onOperationChange(it, field, FieldOperation.Clear) }
-                        },
-                        label = { Text(stringResource(R.string.batch_tag_editor_clear)) },
-                    )
-                }
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(state.files, key = { it.songId }) { file ->
-                        val operation = state.perSong[file.songId]?.get(field) ?: commonOperation
-                        val selected = selectedSongId == file.songId
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .background(
-                                        if (selected) {
-                                            MaterialTheme.colorScheme.secondaryContainer
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                    ).selectable(
-                                        selected = selected,
-                                        role = Role.RadioButton,
-                                        onClick = { selectedSongId = file.songId },
-                                    ).padding(horizontal = 4.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = file.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = file.values[field] ?: stringResource(R.string.batch_tag_editor_absent),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Text(
-                                text = fieldOperationLabel(operation),
-                                style = MaterialTheme.typography.labelSmall,
-                                color =
-                                    if (operation is FieldOperation.Keep) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                FilterChip(
+                    selected = selectedOperation is FieldOperation.Clear,
+                    onClick = {
+                        selectedSongId?.let { onOperationChange(it, field, FieldOperation.Clear) }
+                    },
+                    label = { Text(stringResource(R.string.batch_tag_editor_clear)) },
+                )
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(state.files, key = { it.songId }) { file ->
+                    val operation = state.perSong[file.songId]?.get(field) ?: commonOperation
+                    val selected = selectedSongId == file.songId
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .background(
+                                    if (selected) {
+                                        MaterialTheme.colorScheme.secondaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.primary
+                                        Color.Transparent
                                     },
+                                ).selectable(
+                                    selected = selected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedSongId = file.songId },
+                                ).padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = file.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = file.values[field] ?: stringResource(R.string.batch_tag_editor_absent),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        Text(
+                            text = fieldOperationLabel(operation),
+                            style = MaterialTheme.typography.labelSmall,
+                            color =
+                                if (operation is FieldOperation.Keep) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                        )
                     }
-                }
-                TextButton(
-                    onClick = onClose,
-                    modifier = Modifier.align(Alignment.End),
-                ) {
-                    Text(stringResource(R.string.batch_tag_editor_per_file_close))
                 }
             }
         }
+        AuroraModalButtonRow(
+            dismissLabel = stringResource(R.string.batch_tag_editor_per_file_close),
+            confirmLabel = null,
+            onDismiss = onClose,
+            onConfirm = null,
+        )
     }
 }
 
@@ -556,25 +632,51 @@ private fun BatchSaveBar(
 ) {
     Surface(tonalElevation = 3.dp) {
         Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text =
-                    if (!state.hasChanges) {
-                        stringResource(R.string.batch_tag_editor_no_changes)
-                    } else if (state.changedFieldCount > 0) {
-                        stringResource(
-                            R.string.batch_tag_editor_save_summary,
-                            state.changedFieldCount,
-                            state.readableCount,
-                        )
-                    } else {
-                        stringResource(R.string.batch_tag_editor_cover_summary, state.readableCount)
+                    when {
+                        !state.hasChanges -> {
+                            stringResource(R.string.batch_tag_editor_no_changes)
+                        }
+
+                        state.changedFieldCount > 0 -> {
+                            stringResource(
+                                R.string.batch_tag_editor_save_summary,
+                                state.changedFieldCount,
+                                state.readableCount,
+                            )
+                        }
+
+                        state.changedCustomTagCount > 0 -> {
+                            stringResource(
+                                R.string.batch_tag_editor_custom_changes,
+                                state.changedCustomTagCount,
+                                state.readableCount,
+                            )
+                        }
+
+                        else -> {
+                            stringResource(R.string.batch_tag_editor_cover_summary, state.readableCount)
+                        }
                     },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (state.changedFieldCount > 0 && state.changedCustomTagCount > 0) {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.batch_tag_editor_custom_changes,
+                            state.changedCustomTagCount,
+                            state.readableCount,
+                        ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (state.cover.hasChange && state.changedFieldCount > 0) {
                 Text(
                     text =
@@ -604,6 +706,13 @@ private fun BatchSaveBar(
             if (state.hasBlankSet) {
                 Text(
                     text = stringResource(R.string.batch_tag_editor_set_blank),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (state.customTagErrors.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.custom_tags_fix_errors),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -872,6 +981,25 @@ private fun FileReportCard(file: FileWriteReport) {
                     color =
                         if (result.status == FieldWriteStatus.KEPT_CHANGED) {
                             MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                )
+            }
+            file.customTags.forEach { result ->
+                Text(
+                    text =
+                        stringResource(
+                            R.string.batch_tag_editor_field_status,
+                            result.name,
+                            fieldStatusLabel(result.status),
+                        ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color =
+                        if (result.status == FieldWriteStatus.WRITTEN ||
+                            result.status == FieldWriteStatus.CLEARED
+                        ) {
+                            MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.error
                         },

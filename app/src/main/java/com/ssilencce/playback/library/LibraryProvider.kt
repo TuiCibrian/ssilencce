@@ -1,6 +1,7 @@
 package com.ssilencce.playback.library
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -16,6 +17,7 @@ import com.ssilencce.coil.CoverProvider.Companion.getAutoComposerArtUri
 import com.ssilencce.core.model.CategoryInfo
 import com.ssilencce.core.model.filesystem.FileSystemItem
 import com.ssilencce.core.sort.FileSortMode
+import com.ssilencce.data.local.repository.NamedQueueRepository
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.mapper.toSongs
 import com.ssilencce.data.model.Folder
@@ -26,11 +28,14 @@ import com.ssilencce.extensions.media.asNumberOfSongs
 import com.ssilencce.extensions.media.displayName
 import com.ssilencce.extensions.media.songCountStr
 import com.ssilencce.playback.toMediaItems
+import com.ssilencce.util.ACTIVE_NAMED_QUEUE_ID
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.TagWebsiteFilter
 
 class LibraryProvider(
     private val repository: Repository,
+    private val preferences: SharedPreferences,
+    private val namedQueueRepository: NamedQueueRepository,
 ) {
     private val _searchResult = mutableListOf<MediaItem>()
     val searchResult: List<MediaItem> get() = _searchResult
@@ -406,6 +411,8 @@ class LibraryProvider(
     private suspend fun getRootChildren(context: Context): List<MediaItem> {
         val resources = context.resources
         val mediaItems: MutableList<MediaItem> = ArrayList()
+        val activeQueueId = preferences.getString(ACTIVE_NAMED_QUEUE_ID, null)
+        val activeQueueTitle = activeQueueId?.let { queueId -> namedQueueRepository.queue(queueId)?.queue?.name }
         val libraryCategories = Preferences.libraryCategories
         libraryCategories.forEach { categoryInfo ->
             if (categoryInfo.visible) {
@@ -552,8 +559,9 @@ class LibraryProvider(
                             rootMediaItem(
                                 context = context,
                                 mediaId = MediaIDs.CURRENT_QUEUE,
-                                titleRes = R.string.playing_queue_label,
+                                titleRes = R.string.queue_label,
                                 mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                                title = activeQueueTitle,
                             ),
                         )
                     }
@@ -595,8 +603,9 @@ class LibraryProvider(
             rootMediaItem(
                 context = context,
                 mediaId = MediaIDs.CURRENT_QUEUE,
-                titleRes = R.string.playing_queue_label,
+                titleRes = R.string.queue_label,
                 mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                title = activeQueueTitle,
             ),
         )
 
@@ -621,9 +630,21 @@ class LibraryProvider(
 
     private suspend fun getFolderRootChildren(context: Context): List<MediaItem> {
         if (Preferences.hierarchyFolderView) {
-            val storageRoots = repository.filesInPath("").children
-            if (storageRoots.isNotEmpty()) {
-                return storageRoots.map { item -> item.toFolderMediaItem(context) }
+            val rootQuery = repository.filesInPath("")
+            val rootChildren = rootQuery.children
+            if (rootChildren.isNotEmpty()) {
+                // A single selected library folder is opened directly, so its root level mixes
+                // folders with songs stored right there.
+                val rootFolderId =
+                    rootQuery.path?.let { path ->
+                        MediaIDs.getPathId(MediaIDs.FOLDERS, MediaPathCodec.encode(path))
+                    }
+                return rootChildren.map { item ->
+                    when (item) {
+                        is Song -> item.toAutoMediaItem(rootFolderId)
+                        else -> item.toFolderMediaItem(context)
+                    }
+                }
             }
         }
         return repository
@@ -678,6 +699,7 @@ class LibraryProvider(
         mediaId: String,
         titleRes: Int,
         mediaType: Int,
+        title: String? = null,
     ): MediaItem =
         MediaItem
             .Builder()
@@ -688,7 +710,7 @@ class LibraryProvider(
                     .setMediaType(mediaType)
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
-                    .setTitle(context.getString(titleRes))
+                    .setTitle(title ?: context.getString(titleRes))
                     .build(),
             ).build()
 

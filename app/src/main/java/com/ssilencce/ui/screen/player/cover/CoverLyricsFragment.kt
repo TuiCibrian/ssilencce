@@ -8,11 +8,10 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import com.ssilencce.R
-import com.ssilencce.extensions.currentFragment
 import com.ssilencce.ui.component.base.goToDestination
 import com.ssilencce.ui.screen.MainActivity
 import com.ssilencce.ui.screen.lyrics.CoverLyricsScreen
-import com.ssilencce.ui.screen.lyrics.LyricsFragment
+import com.ssilencce.ui.screen.lyrics.LyricsEditorFragmentArgs
 import com.ssilencce.ui.screen.lyrics.LyricsViewModel
 import com.ssilencce.ui.screen.player.PlayerViewModel
 import com.ssilencce.ui.theme.SsilencceTheme
@@ -36,12 +35,26 @@ class CoverLyricsFragment : Fragment() {
                     CoverLyricsScreen(
                         lyricsViewModel,
                         playerViewModel,
-                        onExpandClick = {
-                            if (currentFragment(R.id.fragment_container) is LyricsFragment) {
-                                (activity as? MainActivity)?.collapsePanel()
-                            } else {
-                                goToDestination(requireActivity(), R.id.nav_lyrics)
-                            }
+                        onEditClick = { currentSong ->
+                            goToDestination(
+                                requireActivity(),
+                                R.id.nav_lyrics_editor,
+                                LyricsEditorFragmentArgs
+                                    .Builder(currentSong)
+                                    .build()
+                                    .toBundle(),
+                            )
+                        },
+                        onSyncClick = { currentSong ->
+                            goToDestination(
+                                requireActivity(),
+                                R.id.nav_lyrics_editor,
+                                LyricsEditorFragmentArgs
+                                    .Builder(currentSong)
+                                    .setStartInSync(true)
+                                    .build()
+                                    .toBundle(),
+                            )
                         },
                         contentVisible = (activity as? MainActivity)?.isAuroraPlayerVisible != false,
                     )

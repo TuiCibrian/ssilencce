@@ -1,100 +1,65 @@
 /*
  * Copyright (c) 2026 Christians Martínez Alvarado
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU General Public License as published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ * You should have received a copy of the GNU General Public License along with this program.
+ * If not, see <http://www.gnu.org/licenses/>.
  */
 
 package com.ssilencce.ui.dialogs
 
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.DialogFragment
 import com.ssilencce.R
 import com.ssilencce.core.model.NotPlayedDaysPolicy
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.base.applyImeSafeWindow
+import com.ssilencce.ui.component.compose.container.AuroraChoiceRow
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
 
 /**
  * Compose dialog for the arbitrary Not Recently Played window.
  *
  * Returns [RESULT_DAYS] with 0 for "use the existing history interval" or a custom day count.
  */
-class NotPlayedDaysDialogFragment : DialogFragment() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, 0)
+class NotPlayedDaysDialogFragment : AuroraModalDialogFragment() {
+    @Composable
+    override fun ModalContent() {
+        NotPlayedDaysContent(
+            currentDays = arguments?.getInt(ARG_CURRENT_DAYS, 0) ?: 0,
+            historyDescription = arguments?.getString(ARG_HISTORY_DESCRIPTION).orEmpty(),
+            onDismiss = { dismissAllowingStateLoss() },
+            onConfirm = { days -> submit(days) },
+        )
     }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    Surface(shape = MaterialTheme.shapes.extraLarge) {
-                        NotPlayedDaysContent(
-                            currentDays = arguments?.getInt(ARG_CURRENT_DAYS, 0) ?: 0,
-                            historyDescription = arguments?.getString(ARG_HISTORY_DESCRIPTION).orEmpty(),
-                            onDismiss = { dismissAllowingStateLoss() },
-                            onConfirm = { days -> submit(days) },
-                        )
-                    }
-                }
-            }
-        }
 
     override fun onStart() {
         super.onStart()
-        dialog?.window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent)
-            setLayout(
-                (resources.displayMetrics.widthPixels * 0.88f).toInt(),
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
+        applyImeSafeWindow()
     }
 
     private fun submit(days: Int) {
@@ -144,88 +109,58 @@ private fun NotPlayedDaysContent(
     val parsedDays = NotPlayedDaysPolicy.parseDays(daysText)
     val showError = !useHistory && parsedDays == null
 
-    Column(
-        modifier = Modifier.padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    AuroraModal(
+        title = stringResource(R.string.not_played_days_title),
+        onDismissRequest = onDismiss,
+        supportingText = stringResource(R.string.not_played_days_message),
+        dismissLabel = stringResource(R.string.action_cancel),
+        confirmLabel = stringResource(R.string.action_save),
+        confirmEnabled = useHistory || parsedDays != null,
+        onDismiss = onDismiss,
+        onConfirm = {
+            onConfirm(if (useHistory) NotPlayedDaysPolicy.USE_HISTORY_INTERVAL else requireNotNull(parsedDays))
+        },
     ) {
-        Text(
-            text = stringResource(R.string.not_played_days_title),
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Text(
-            text = stringResource(R.string.not_played_days_message),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        OptionRow(
-            selected = useHistory,
-            onClick = { useHistory = true },
-            label = stringResource(R.string.not_played_use_history_interval, historyDescription),
-        )
-        OptionRow(
-            selected = !useHistory,
-            onClick = { useHistory = false },
-            label = stringResource(R.string.not_played_custom_days),
-        )
-        OutlinedTextField(
-            value = daysText,
-            onValueChange = { value -> daysText = value },
-            enabled = !useHistory,
-            singleLine = true,
-            label = { Text(stringResource(R.string.not_played_days_label)) },
-            isError = showError,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (showError) {
-            Text(
-                text = stringResource(R.string.not_played_days_error),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 4.dp),
+        ) {
+            AuroraChoiceRow(
+                label = stringResource(R.string.not_played_use_history_interval, historyDescription),
+                selected = useHistory,
+                onClick = { useHistory = true },
+            )
+            AuroraChoiceRow(
+                label = stringResource(R.string.not_played_custom_days),
+                selected = !useHistory,
+                onClick = { useHistory = false },
+            )
+            OutlinedTextField(
+                value = daysText,
+                onValueChange = { value -> daysText = value },
+                enabled = !useHistory,
+                singleLine = true,
+                label = { Text(stringResource(R.string.not_played_days_label)) },
+                isError = showError,
+                supportingText =
+                    if (showError) {
+                        { Text(stringResource(R.string.not_played_days_error)) }
+                    } else {
+                        null
+                    },
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-            TextButton(
-                onClick = { onConfirm(if (useHistory) NotPlayedDaysPolicy.USE_HISTORY_INTERVAL else parsedDays!!) },
-                enabled = useHistory || parsedDays != null,
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
-        }
-    }
-}
-
-@Composable
-private fun OptionRow(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: String,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .selectable(
-                    selected = selected,
-                    onClick = onClick,
-                    role = Role.RadioButton,
-                ).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-        )
     }
 }

@@ -28,4 +28,10 @@
     <item name="id_inset_consumed" type="id"/>
     <item name="id_wave_amplitude_animator" type="id" />
     <item name="aurora_header_scroll_styled" type="id" />
+    <item name="aurora_keep_title_visible" type="id" />
+    <item name="play_all_header_view" type="id" />
+
+    <!-- Inline lyrics action (there is no separate fullscreen lyrics destination). -->
+    <item name="nav_lyrics" type="id" />
+    <item name="action_profile" type="id" />
 </resources>

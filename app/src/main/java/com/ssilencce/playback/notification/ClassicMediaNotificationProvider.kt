@@ -48,6 +48,8 @@ import com.ssilencce.R
 import com.ssilencce.core.model.PaletteColor
 import com.ssilencce.core.model.player.NotificationBackgroundMode
 import com.ssilencce.core.palette.PaletteProcessor
+import com.ssilencce.core.palette.PlayerBackgroundColor
+import com.ssilencce.data.local.room.SongAppearanceDao
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.resolveColor
 import com.ssilencce.playback.Playback
@@ -82,6 +84,7 @@ class ClassicMediaNotificationProvider(
     @StringRes private val channelNameResourceId: Int,
     private val favoriteStateProvider: () -> Boolean,
     private val seekControlsAvailableProvider: () -> Boolean,
+    private val songAppearanceDao: SongAppearanceDao,
 ) : MediaNotification.Provider {
     private val appContext: Context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -97,6 +100,11 @@ class ClassicMediaNotificationProvider(
     private var artworkLoadingKey: String? = null
     private var paletteLoadingKey: String? = null
     private var rebuildsSuspended = false
+
+    private var appearanceRevision: Long = Long.MIN_VALUE
+    private var appearanceSongId: Long? = null
+    private var appearanceColor: Int? = null
+    private var appearanceLoadingId: Long? = null
 
     private var lastSession: MediaSession? = null
     private var lastActionFactory: MediaNotification.ActionFactory? = null
@@ -172,7 +180,7 @@ class ClassicMediaNotificationProvider(
                             ?: metadata?.albumTitle?.toString().orEmpty()
                     },
                 artwork = if (ghostPlayback) null else artwork,
-                colors = resolveColors(artworkKey),
+                colors = resolveColors(artworkKey, player),
                 previous = buildAction(PlaybackCommand.Previous, session, actionFactory, showPauseButton),
                 playPause = buildAction(PlaybackCommand.PlayPause, session, actionFactory, showPauseButton),
                 next = buildAction(PlaybackCommand.Next, session, actionFactory, showPauseButton),
@@ -222,6 +230,10 @@ class ClassicMediaNotificationProvider(
         upNextDirty = true
         artworkLoadingKey = null
         paletteLoadingKey = null
+        appearanceRevision = Long.MIN_VALUE
+        appearanceSongId = null
+        appearanceColor = null
+        appearanceLoadingId = null
         lastSession = null
         lastActionFactory = null
         lastCallback = null
@@ -561,19 +573,40 @@ class ClassicMediaNotificationProvider(
 
     private fun isGhostPlayback(player: Player): Boolean = (player.currentMediaItem?.localConfiguration?.tag as? Song)?.let(GhostMode::isGhostSong) == true
 
-    private fun resolveColors(artworkKey: String?): ClassicColors {
-        val mode = Preferences.notificationBackgroundMode
+    private fun resolveColors(
+        artworkKey: String?,
+        player: Player,
+    ): ClassicColors {
         val palette = cachedPalette
-        if (mode == NotificationBackgroundMode.Cover &&
-            artworkKey != null &&
-            cachedPaletteKey == artworkKey &&
-            palette != null
-        ) {
+        val coverPalette =
+            if (artworkKey != null && cachedPaletteKey == artworkKey) palette else null
+        if (Preferences.notificationUseNowPlayingColor) {
+            nowPlayingManualColor(player)?.let { manualColor ->
+                val effective = PlayerBackgroundColor.effectivePalette(manualColor)
+                return ClassicColors(
+                    background = effective.backgroundColor,
+                    title = effective.primaryTextColor,
+                    subtitle = effective.secondaryTextColor,
+                    icon = effective.primaryTextColor,
+                )
+            }
+            if (coverPalette != null) {
+                return ClassicColors(
+                    background = coverPalette.backgroundColor,
+                    title = coverPalette.primaryTextColor,
+                    subtitle = coverPalette.secondaryTextColor,
+                    icon = coverPalette.primaryTextColor,
+                )
+            }
+            return themeColors()
+        }
+        val mode = Preferences.notificationBackgroundMode
+        if (mode == NotificationBackgroundMode.Cover && coverPalette != null) {
             return ClassicColors(
-                background = palette.backgroundColor,
-                title = palette.primaryTextColor,
-                subtitle = palette.secondaryTextColor,
-                icon = palette.primaryTextColor,
+                background = coverPalette.backgroundColor,
+                title = coverPalette.primaryTextColor,
+                subtitle = coverPalette.secondaryTextColor,
+                icon = coverPalette.primaryTextColor,
             )
         }
         val customColor = Preferences.notificationCustomBackgroundColor
@@ -586,19 +619,68 @@ class ClassicMediaNotificationProvider(
                 Color.DKGRAY,
             )
         if (mode == NotificationBackgroundMode.Theme) {
-            return ClassicColors(
-                background = background,
-                title = appContext.resolveColor(com.google.android.material.R.attr.colorOnSurface, Color.WHITE),
-                subtitle =
-                    appContext.resolveColor(
-                        com.google.android.material.R.attr.colorOnSurfaceVariant,
-                        Color.LTGRAY,
-                    ),
-                icon = appContext.resolveColor(com.google.android.material.R.attr.colorOnSurface, Color.WHITE),
-            )
+            return themeColors()
         }
         return ClassicColors.fromBackground(background)
     }
+
+    private fun themeColors(): ClassicColors =
+        ClassicColors(
+            background =
+                appContext.resolveColor(
+                    com.google.android.material.R.attr.colorSurfaceContainerHigh,
+                    Color.DKGRAY,
+                ),
+            title = appContext.resolveColor(com.google.android.material.R.attr.colorOnSurface, Color.WHITE),
+            subtitle =
+                appContext.resolveColor(
+                    com.google.android.material.R.attr.colorOnSurfaceVariant,
+                    Color.LTGRAY,
+                ),
+            icon = appContext.resolveColor(com.google.android.material.R.attr.colorOnSurface, Color.WHITE),
+        )
+
+    /**
+     * Per-song manual color for the notification background. The value is cached per song and
+     * invalidated by [Preferences.songAppearanceRevision] so the seek-bar refresh loop never queries
+     * the database.
+     */
+    private fun nowPlayingManualColor(player: Player): Int? {
+        val revision = Preferences.songAppearanceRevision
+        if (revision != appearanceRevision) {
+            appearanceRevision = revision
+            appearanceSongId = null
+            appearanceColor = null
+            appearanceLoadingId = null
+        }
+        val songId =
+            (player.currentMediaItem?.localConfiguration?.tag as? Song)
+                ?.id
+                ?.takeIf { it > 0L }
+                ?: return null
+        if (appearanceSongId == songId) return appearanceColor
+        if (appearanceLoadingId != songId) {
+            appearanceLoadingId = songId
+            scope.launch {
+                val color =
+                    runCatching { songAppearanceDao.appearance(songId)?.backgroundColor }
+                        .getOrNull()
+                if (appearanceLoadingId == songId) appearanceLoadingId = null
+                val stillCurrent =
+                    (observedPlayer?.currentMediaItem?.localConfiguration?.tag as? Song)?.id == songId
+                if (stillCurrent) {
+                    appearanceSongId = songId
+                    appearanceColor = color
+                    rebuild()
+                }
+            }
+        }
+        return null
+    }
+
+    private fun shouldUseCoverPalette(): Boolean =
+        Preferences.notificationUseNowPlayingColor ||
+            Preferences.notificationBackgroundMode == NotificationBackgroundMode.Cover
 
     private fun requestArtwork(
         session: MediaSession,
@@ -620,7 +702,7 @@ class ClassicMediaNotificationProvider(
                     }
                     val scaled = scaleArtwork(result)
                     artworkCache.put(key, scaled)
-                    if (Preferences.notificationBackgroundMode == NotificationBackgroundMode.Cover) {
+                    if (shouldUseCoverPalette()) {
                         computePalette(key, scaled)
                     }
                     rebuild()
@@ -640,7 +722,7 @@ class ClassicMediaNotificationProvider(
         key: String?,
     ) {
         if (artwork == null || key == null) return
-        if (Preferences.notificationBackgroundMode != NotificationBackgroundMode.Cover) return
+        if (!shouldUseCoverPalette()) return
         if (cachedPaletteKey == key || paletteLoadingKey == key) return
         computePalette(key, artwork)
     }

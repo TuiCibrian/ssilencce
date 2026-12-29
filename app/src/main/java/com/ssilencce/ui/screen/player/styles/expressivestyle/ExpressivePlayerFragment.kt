@@ -13,7 +13,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
-import androidx.media3.common.Player
 import com.ssilencce.R
 import com.ssilencce.core.model.action.NowPlayingAction
 import com.ssilencce.core.model.player.PlayerColorScheme
@@ -30,9 +29,16 @@ import com.ssilencce.extensions.launchAndRepeatWithViewLifecycle
 import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.resources.applyColor
 import com.ssilencce.extensions.whichFragment
+import com.ssilencce.playback.RepeatPolicy
+import com.ssilencce.playback.RepeatUiTab
+import com.ssilencce.playback.basicPreset
 import com.ssilencce.ui.component.base.AbsPlayerControlsFragment
 import com.ssilencce.ui.component.base.AbsPlayerFragment
 import com.ssilencce.ui.component.preferences.dialog.ExtraInfoPreferenceDialog
+import com.ssilencce.ui.screen.player.RepeatOptionsDialog
+import com.ssilencce.ui.screen.player.ShuffleModeDialogFragment
+import com.ssilencce.ui.screen.player.repeatIconRes
+import com.ssilencce.ui.screen.player.repeatLabelRes
 import com.ssilencce.util.Preferences
 import kotlinx.coroutines.flow.combine
 
@@ -69,13 +75,11 @@ class ExpressivePlayerFragment :
         setupToolbar()
         setupActions()
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
-            playerViewModel.repeatModeFlow.collect { repeatMode ->
-                updateRepeatButton(repeatMode)
-            }
-        }
-        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
-            playerViewModel.repeatLoadNextPauseFlow.collect {
-                updateRepeatButton(playerViewModel.repeatMode)
+            combine(
+                playerViewModel.repeatSettingsFlow,
+                playerViewModel.repeatUiTabFlow,
+            ) { _, _ -> Unit }.collect {
+                updateRepeatButton()
             }
         }
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
@@ -86,10 +90,10 @@ class ExpressivePlayerFragment :
                 .collect { (shuffleModeEnabled, shuffleState) ->
                     binding.shuffleButton.apply {
                         setIconResource(
-                            if (shuffleState == ShuffleModeState.Randomize) {
-                                R.drawable.ic_randomize_24dp
-                            } else {
-                                R.drawable.ic_shuffle_24dp
+                            when (shuffleState) {
+                                ShuffleModeState.Randomize -> R.drawable.ic_randomize_24dp
+                                ShuffleModeState.Shuffle -> R.drawable.ic_shuffle_on_24dp
+                                ShuffleModeState.Off -> R.drawable.ic_play_in_order_24dp
                             },
                         )
                         applyColor(
@@ -100,6 +104,14 @@ class ExpressivePlayerFragment :
                                     playerViewModel.colorScheme.secondaryContainerColor
                                 },
                         )
+                        contentDescription =
+                            context.getString(
+                                when {
+                                    shuffleState == ShuffleModeState.Randomize -> R.string.randomize_on
+                                    shuffleModeEnabled -> R.string.shuffle_on
+                                    else -> R.string.shuffle_off
+                                },
+                            )
                     }
                 }
         }
@@ -133,32 +145,71 @@ class ExpressivePlayerFragment :
         }
     }
 
-    private fun updateRepeatButton(repeatMode: Int) {
+    private fun updateRepeatButton() {
         if (_binding == null) return
+        val state = playerViewModel.repeatSettings
+        val advanced = playerViewModel.repeatUiTab == RepeatUiTab.Advanced
+        binding.queueRepeatButton.isVisible = advanced
         binding.repeatButton.apply {
-            val loadNextPause = playerViewModel.isRepeatLoadNextPauseActive
-            val iconResource =
-                when {
-                    loadNextPause -> R.drawable.ic_repeat_pause_24dp
-                    repeatMode == Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_one_24dp
-                    else -> R.drawable.ic_repeat_24dp
-                }
-            setIconResource(iconResource)
+            setIconResource(if (advanced) state.songEnd.repeatIconRes() else state.repeatIconRes())
             applyColor(
                 color =
-                    if (repeatMode != Player.REPEAT_MODE_OFF || loadNextPause) {
+                    if (
+                        if (advanced) {
+                            state.songEnd != RepeatPolicy.SongEnd.PlayNext
+                        } else {
+                            RepeatPolicy.isRepeatActive(state)
+                        }
+                    ) {
                         playerViewModel.colorScheme.primaryColor
                     } else {
                         playerViewModel.colorScheme.secondaryContainerColor
                     },
             )
+            contentDescription =
+                if (advanced) {
+                    context.getString(
+                        R.string.repeat_song_end_state,
+                        context.getString(state.songEnd.repeatLabelRes()),
+                    )
+                } else {
+                    context.getString(
+                        R.string.repeat_options_summary,
+                        context.getString(state.songEnd.repeatLabelRes()),
+                        context.getString(state.queueEnd.repeatLabelRes()),
+                    )
+                }
+            tooltipText = context.getString(R.string.repeat_options_title)
         }
+        binding.queueRepeatButton.apply {
+            setIconResource(state.queueEnd.repeatIconRes())
+            applyColor(
+                color =
+                    if (state.queueEnd == RepeatPolicy.QueueEnd.RepeatQueue) {
+                        playerViewModel.colorScheme.primaryColor
+                    } else {
+                        playerViewModel.colorScheme.secondaryContainerColor
+                    },
+            )
+            contentDescription =
+                context.getString(
+                    R.string.repeat_queue_end_state,
+                    context.getString(state.queueEnd.repeatLabelRes()),
+                )
+            tooltipText = context.getString(R.string.repeat_queue_end_title)
+        }
+    }
+
+    private fun showRepeatOptions() {
+        RepeatOptionsDialog.show(requireActivity().supportFragmentManager)
     }
 
     private fun setupActions() {
         popupMenu = inflateMenuInView(binding.moreButton)
         binding.songInfo.setOnLongClickListener(this)
         binding.repeatButton.setOnClickListener(this)
+        binding.repeatButton.setOnLongClickListener(this)
+        binding.queueRepeatButton.setOnClickListener(this)
         binding.shuffleButton.setOnClickListener(this)
         setViewAction(binding.favoriteButton, NowPlayingAction.ToggleFavoriteState)
         setViewAction(binding.openQueueButton, NowPlayingAction.OpenPlayQueue)
@@ -174,8 +225,9 @@ class ExpressivePlayerFragment :
 
     override fun onClick(view: View) {
         when (view) {
-            binding.repeatButton -> playerViewModel.cycleRepeatMode()
-            binding.shuffleButton -> playerViewModel.toggleShuffleMode()
+            binding.repeatButton -> showRepeatOptions()
+            binding.queueRepeatButton -> showRepeatOptions()
+            binding.shuffleButton -> ShuffleModeDialogFragment.show(requireActivity().supportFragmentManager)
         }
     }
 
@@ -184,6 +236,10 @@ class ExpressivePlayerFragment :
             ExtraInfoPreferenceDialog
                 .nowPlaying(requireContext())
                 .show(childFragmentManager, "NOW_PLAYING_EXTRA_INFO")
+            return true
+        }
+        if (binding.repeatButton == view) {
+            playerViewModel.cycleRepeatSongEnd()
             return true
         }
         return false
@@ -217,8 +273,24 @@ class ExpressivePlayerFragment :
         val oldRepeatColor =
             binding.repeatButton.backgroundTintList?.defaultColor
                 ?: oldPrimaryTextColor
+        val repeatState = playerViewModel.repeatSettings
+        val songEndActive =
+            if (playerViewModel.repeatUiTab == RepeatUiTab.Advanced || repeatState.basicPreset() == null) {
+                repeatState.songEnd != RepeatPolicy.SongEnd.PlayNext
+            } else {
+                RepeatPolicy.isRepeatActive(repeatState)
+            }
         val newRepeatColor =
-            if (playerViewModel.repeatMode != Player.REPEAT_MODE_OFF || playerViewModel.isRepeatLoadNextPauseActive) {
+            if (songEndActive) {
+                scheme.primaryColor
+            } else {
+                scheme.secondaryContainerColor
+            }
+        val oldQueueRepeatColor =
+            binding.queueRepeatButton.backgroundTintList?.defaultColor
+                ?: oldPrimaryTextColor
+        val newQueueRepeatColor =
+            if (repeatState.queueEnd == RepeatPolicy.QueueEnd.RepeatQueue) {
                 scheme.primaryColor
             } else {
                 scheme.secondaryContainerColor
@@ -242,6 +314,7 @@ class ExpressivePlayerFragment :
             binding.favoriteButton.tintTarget(oldTonalColor, scheme.secondaryContainerColor),
             binding.moreButton.tintTarget(oldTonalColor, scheme.secondaryContainerColor),
             binding.repeatButton.tintTarget(oldRepeatColor, newRepeatColor),
+            binding.queueRepeatButton.tintTarget(oldQueueRepeatColor, newQueueRepeatColor),
             binding.shuffleButton.tintTarget(oldShuffleColor, newShuffleColor),
             binding.openQueueButton.tintTarget(oldTonalColor, scheme.secondaryContainerColor),
             binding.showLyricsButton?.tintTarget(oldTonalColor, scheme.secondaryContainerColor),

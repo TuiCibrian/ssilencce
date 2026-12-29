@@ -18,45 +18,47 @@
 package com.ssilencce.ui.component.base
 
 import android.content.SharedPreferences
+import android.content.res.Resources
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
-import androidx.fragment.app.DialogFragment
-import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import androidx.recyclerview.widget.ConcatAdapter
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.ssilencce.R
-import com.ssilencce.core.model.MediaEvent
 import com.ssilencce.databinding.FragmentMainRecyclerBinding
-import com.ssilencce.extensions.createSsilencceBalloon
 import com.ssilencce.extensions.dp
 import com.ssilencce.extensions.launchAndRepeatWithViewLifecycle
+import com.ssilencce.extensions.resources.animateBottomMargin
 import com.ssilencce.extensions.resources.createFastScroller
-import com.ssilencce.extensions.resources.onVerticalScroll
+import com.ssilencce.extensions.resources.setBottomMarginNow
 import com.ssilencce.extensions.setSupportActionBar
 import com.ssilencce.extensions.topLevelTransition
-import com.ssilencce.extensions.whichFragment
 import com.ssilencce.ui.IScrollHelper
+import com.ssilencce.ui.adapters.PlayAllHeaderAdapter
 import com.ssilencce.ui.component.compose.QuickSearchBar
+import com.ssilencce.ui.component.compose.library.LibraryPlayAllHeaderSpec
+import com.ssilencce.ui.component.feedback.attachViewFeedbackAnchor
 import com.ssilencce.ui.dialogs.playlists.ImportPlaylistDialog
-import com.ssilencce.ui.screen.other.ShuffleModeFragment
+import com.ssilencce.ui.screen.MainActivity
+import com.ssilencce.ui.theme.AuroraPlayAllHeaderFade
 import com.ssilencce.ui.theme.SsilencceTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.ssilencce.util.Preferences
 import me.zhanghai.android.fastscroll.FastScroller
 import org.koin.android.ext.android.inject
 
@@ -68,12 +70,38 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
 
     protected var adapter: A? = null
     protected var layoutManager: LM? = null
+    private var playAllHeaderAdapter: PlayAllHeaderAdapter? = null
+    private var playAllConcatAdapter: ConcatAdapter? = null
+    private var playAllHeaderFade: AuroraPlayAllHeaderFade? = null
+    private var quickSearchResetRevision by mutableIntStateOf(0)
+    private var quickSearchFeedbackAnchorDetach: (() -> Unit)? = null
+    private val quickSearchScrollMemory by lazy {
+        QuickSearchScrollMemory { _binding?.recyclerView }
+    }
 
     val toolbar: Toolbar get() = binding.appBarLayout.toolbar
-    val shuffleButton: FloatingActionButton get() = binding.shuffleButton
 
-    abstract val isShuffleVisible: Boolean
     abstract val titleRes: Int
+
+    /** True on lists that host the play-all header (Songs, Albums). */
+    protected open val supportsPlayAllHeader: Boolean get() = false
+
+    /** True on lists whose play-all row scrolls under the fixed Aurora header (Songs/Albums/Folders). */
+    protected open val fadesPlayAllHeader: Boolean get() = supportsPlayAllHeader
+
+    /** Current header content; null hides the row (for example while a search has no results). */
+    protected open val playAllHeaderSpec: LibraryPlayAllHeaderSpec? get() = null
+
+    /** Re-reads [playAllHeaderSpec] after a dataset or saved-mode change. */
+    protected fun refreshPlayAllHeader() {
+        playAllHeaderAdapter?.submit(playAllHeaderSpec)
+        refreshPlayAllHeaderFade()
+    }
+
+    /** Re-applies the scroll treatment after the owner replaces its header content. */
+    protected fun refreshPlayAllHeaderFade() {
+        playAllHeaderFade?.refresh()
+    }
 
     protected val sharedPreferences: SharedPreferences by inject()
 
@@ -97,79 +125,115 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
             savedInstanceState?.getString(STATE_QUICK_SEARCH)?.let { quickSearchable.quickSearchQuery = it }
         }
         setupQuickSearch()
+        setupSearchBackHandling()
         setupToolbar()
 
-        // Add listeners when shuffle is visible
-        if (isShuffleVisible) {
-            binding.recyclerView.onVerticalScroll(
-                viewLifecycleOwner,
-                onScrollDown = { binding.shuffleButton.hide() },
-                onScrollUp = { binding.shuffleButton.show() },
-            )
-            binding.shuffleButton.apply {
-                setOnClickListener {
-                    onShuffleClicked()
-                }
-                setOnLongClickListener {
-                    onShuffleLongClick()
-                }
-            }
-        } else {
-            binding.shuffleButton.isVisible = false
-        }
-
         libraryViewModel.getMiniPlayerMargin().observe(viewLifecycleOwner) {
-            binding.recyclerView.updatePadding(bottom = it.totalMargin + quickSearchBottomPadding)
-            if (this is QuickSearchable) {
-                binding.quickSearchBar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                    bottomMargin = it.totalMarginWithNavigation
-                }
-            }
-        }
-        libraryViewModel.getFabMargin().observe(viewLifecycleOwner) {
-            binding.shuffleButton.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = it.totalMargin + quickSearchBottomPadding
+            applyContentBottomPadding()
+            val host = attachedHostActivity() ?: return@observe
+            if (this is QuickSearchable && !Preferences.isAuroraAppearance) {
+                // The legacy field is stacked above the mini player; re-read its base margin.
+                applyQuickSearchBarMargin(host.imeChromeBottomInset, animate = false)
             }
         }
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
-            playerViewModel.mediaEvent.collect {
-                if (it == MediaEvent.PlaybackStarted) {
-                    whichFragment<DialogFragment>("SHUFFLE_MODE")
-                        ?.dismissAllowingStateLoss()
+            // Insets, the More row and the IME change this target without changing the library
+            // margins. The keyboard only moves the pinned field and adds scroll room; it never
+            // reflows the background list.
+            snapshotFlow {
+                val host = attachedHostActivity()
+                if (host != null && _binding != null) host.searchFieldBottomInset else null
+            }.collect { inset ->
+                if (inset == null) return@collect
+                val host = attachedHostActivity() ?: return@collect
+                applyContentBottomPadding()
+                // Keyboard frames move the field from the frame source. Only a keyboard-hidden
+                // change (navigation/More row) keeps the shared shell glide.
+                if (this@AbsRecyclerViewFragment is QuickSearchable && host.imeBottomInset == 0) {
+                    applyQuickSearchBarMargin(0, animate = Preferences.isAuroraAppearance)
                 }
+            }
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            snapshotFlow {
+                val host = attachedHostActivity()
+                if (host != null && _binding != null) host.imeBottomInset else null
+            }.collect { inset ->
+                if (inset != null) applyContentBottomPadding()
             }
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        _binding?.shuffleButton?.doOnLayout {
-            viewLifecycleOwner.lifecycleScope.launch {
-                delay(1000)
-                val balloon =
-                    createSsilencceBalloon("shuffle_button_tip") {
-                        setDismissWhenClicked(true)
-                        setText(getString(R.string.shuffle_button_tip))
-                    }
-                _binding?.shuffleButton?.let {
-                    if (it.isVisible && balloon?.isShowing == false) {
-                        balloon.showAlignTop(it, yOff = (-8).dp(resources))
-                    }
-                }
-            }
-        }
+    /** Null while detached or after the fragment view has been destroyed. */
+    private fun attachedHostActivity(): MainActivity? = if (isAdded && view != null) activity as? MainActivity else null
+
+    private fun legacyQuickSearchBaseMargin(): Int = libraryViewModel.getMiniPlayerMargin().value?.totalMarginWithNavigation ?: 0
+
+    private fun setupSearchBackHandling() {
+        val quickSearchable = this as? QuickSearchable ?: return
+        val callback =
+            SearchBackCallback(
+                fragment = this,
+                fieldVisible = { attachedHostActivity()?.isSearchSurfaceVisible ?: true },
+                imeVisible = { _binding?.quickSearchBar?.isImeVisible() ?: false },
+                hasQuery = { quickSearchable.quickSearchQuery.isNotEmpty() },
+                clearQuery = {
+                    applyQuickSearchQuery("")
+                    quickSearchResetRevision++
+                },
+                hideIme = { _binding?.quickSearchBar?.hideIme() },
+            )
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, callback)
     }
 
-    open fun onShuffleClicked() {}
+    /**
+     * Single entry point for the quick-search query. The scroll memory captures the list position
+     * before the first filtered rows replace the full list, and restores it when the query is
+     * cleared through Back or the field's clear action.
+     */
+    private fun applyQuickSearchQuery(value: String) {
+        val quickSearchable = this as? QuickSearchable ?: return
+        val wasSearching = quickSearchable.quickSearchQuery.isNotEmpty()
+        val isSearching = value.isNotEmpty()
+        quickSearchScrollMemory.onQueryTransition(wasSearching, isSearching)
+        quickSearchable.quickSearchQuery = value
+        quickSearchable.onQuickSearch(value)
+    }
 
-    open fun onShuffleLongClick(): Boolean {
-        var shuffleModeFragment = whichFragment<ShuffleModeFragment>("SHUFFLE_MODE")
-        if (shuffleModeFragment == null) {
-            shuffleModeFragment = ShuffleModeFragment()
-            shuffleModeFragment.show(childFragmentManager, "SHUFFLE_MODE")
-            return true
-        }
-        return false
+    /**
+     * Base bottom padding owned by the list itself (grid layouts keep their item margins).
+     * The shared helper adds the floating chrome, navigation inset and 16 dp clearance.
+     */
+    protected open val contentBottomPaddingBase: Int
+        get() = 0
+
+    protected fun applyContentBottomPadding() {
+        val binding = _binding ?: return
+        val host = attachedHostActivity() ?: return
+        val resources = binding.root.resources
+        val quickSearchable = this is QuickSearchable
+        val searchAccessoryHeight =
+            if (quickSearchable) {
+                if (Preferences.isAuroraAppearance) {
+                    host.bottomSearchAccessoryHeight
+                } else {
+                    FloatingChromePadding.LEGACY_SEARCH_ACCESSORY_DP.dp(resources)
+                }
+            } else {
+                0
+            }
+        val imeBottomInset = if (quickSearchable) host.imeBottomInset else 0
+        FloatingChromePadding.applyToContent(
+            recyclerView = binding.recyclerView,
+            resources = resources,
+            navigationHeightWithInsets = host.navigationHeightWithInsets,
+            margin = libraryViewModel.getMiniPlayerMargin().value,
+            searchAccessoryHeight = searchAccessoryHeight,
+            searchAccessoryCarriedByMiniPlayer = Preferences.isAuroraAppearance,
+            extraBottomPadding = contentBottomPaddingBase,
+            imeBottomInset = imeBottomInset,
+            imeClearance = if (imeBottomInset > 0) searchAccessoryHeight else 0,
+        )
     }
 
     private fun setupToolbar() {
@@ -181,29 +245,93 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     }
 
     private fun setUpRecyclerView() {
-        binding.recyclerView.apply {
-            layoutManager = this@AbsRecyclerViewFragment.layoutManager
-            adapter = this@AbsRecyclerViewFragment.adapter
-            createFastScroller(this)
+        binding.recyclerView.layoutManager = layoutManager
+        setupRecyclerAdapter()
+        createFastScroller(binding.recyclerView)
+        if (fadesPlayAllHeader && Preferences.isAuroraAppearance) {
+            playAllHeaderFade =
+                AuroraPlayAllHeaderFade(binding.recyclerView) {
+                    binding.recyclerView.findViewHolderForAdapterPosition(0)?.itemView
+                }.also { it.install() }
         }
+    }
+
+    /**
+     * Installs the content adapter, preceded by the play-all header when this list supports it.
+     * The header adapter always exists on supporting lists so it can appear/disappear as the
+     * dataset changes without recreating the RecyclerView adapter.
+     */
+    private fun setupRecyclerAdapter() {
+        val contentAdapter = adapter ?: return
+        playAllHeaderAdapter =
+            if (supportsPlayAllHeader) {
+                PlayAllHeaderAdapter().apply { submit(playAllHeaderSpec) }
+            } else {
+                null
+            }
+        playAllConcatAdapter = playAllHeaderAdapter?.let { header -> ConcatAdapter(header, contentAdapter) }
+        binding.recyclerView.adapter = playAllConcatAdapter ?: contentAdapter
+        installHeaderSpanSizeLookup()
+    }
+
+    private fun installHeaderSpanSizeLookup() {
+        val grid = layoutManager as? GridLayoutManager ?: return
+        val concat = playAllConcatAdapter ?: return
+        val header = playAllHeaderAdapter ?: return
+        grid.spanSizeLookup =
+            object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int {
+                    val wrapped = concat.getWrappedAdapterAndPosition(position).first
+                    return if (wrapped === header) grid.spanCount else 1
+                }
+            }
     }
 
     private fun setupQuickSearch() {
         val quickSearchable = this as? QuickSearchable ?: return
+        val host = attachedHostActivity() ?: return
         binding.quickSearchBar.isVisible = true
-        binding.quickSearchBar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = libraryViewModel.getMiniPlayerMargin().value?.totalMarginWithNavigation ?: 0
+        quickSearchFeedbackAnchorDetach?.invoke()
+        quickSearchFeedbackAnchorDetach = attachViewFeedbackAnchor(binding.quickSearchBar)
+        if (Preferences.isAuroraAppearance) {
+            // The shared QuickSearchBar owns the 12 dp horizontal screen margin and the pill's
+            // height; the host only pins it vertically (8 dp above the navigation bar) with no
+            // extra bottom padding.
+            binding.quickSearchBar.setPaddingRelative(0, binding.quickSearchBar.paddingTop, 0, 0)
+        }
+        // The field shares the shell's frame-synchronised IME height with the mini player: both
+        // are written on every keyboard animation frame, so no local tween can lag behind.
+        binding.quickSearchBar.bindImeChromeFrames(host) { imeBottom ->
+            applyQuickSearchBarMargin(imeBottom, animate = false)
+        }
+        applyQuickSearchBarMargin(host.imeChromeBottomInset, animate = false)
+        binding.quickSearchBar.doOnLayout {
+            // The host's own insets settle with the first layout; re-read the margin once the real
+            // content bounds exist so the initial placement already matches the target.
+            val currentHost = attachedHostActivity() ?: return@doOnLayout
+            applyQuickSearchBarMargin(currentHost.imeChromeBottomInset, animate = false)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(binding.quickSearchBar) { _, insets ->
+            if (Preferences.isAuroraAppearance) {
+                // The host applies its inset space during dispatch; re-read the target here so a
+                // late inset change cannot leave the field on an old margin.
+                attachedHostActivity()?.let { currentHost ->
+                    applyQuickSearchBarMargin(currentHost.imeChromeBottomInset, animate = false)
+                }
+            }
+            insets
         }
         binding.quickSearchBar.setContent {
             SsilencceTheme {
                 // The fragment owns the durable query; Compose mirrors it while the view exists.
-                var query by remember { mutableStateOf(quickSearchable.quickSearchQuery) }
+                // The reset revision re-seeds the field after Back clears the search.
+                val resetRevision = quickSearchResetRevision
+                var query by remember(resetRevision) { mutableStateOf(quickSearchable.quickSearchQuery) }
                 QuickSearchBar(
                     query = query,
                     onQueryChange = {
                         query = it
-                        quickSearchable.quickSearchQuery = it
-                        quickSearchable.onQuickSearch(it)
+                        applyQuickSearchQuery(it)
                     },
                 )
             }
@@ -213,8 +341,65 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         }
     }
 
-    protected val quickSearchBottomPadding: Int
-        get() = if (this is QuickSearchable) QUICK_SEARCH_EXTRA_PADDING.dp(resources) else 0
+    /**
+     * Pins the field above the keyboard ([imeBottom], a frame value) or the navigation row.
+     * Direct writes cancel a running navigation tween and keep the field on the same frame as the
+     * mini-player peek; [animate] keeps the shared 260 ms shell motion for a keyboard-hidden
+     * navigation/More row change.
+     */
+    private fun applyQuickSearchBarMargin(
+        imeBottom: Int,
+        animate: Boolean,
+    ) {
+        val bar = _binding?.quickSearchBar ?: return
+        val host = attachedHostActivity() ?: return
+        val resources = bar.resources
+        val target =
+            if (Preferences.isAuroraAppearance) {
+                quickSearchBarBottomMargin(
+                    bar,
+                    host,
+                    resources,
+                    maxOf(host.navigationHeightWithInsets, imeBottom),
+                )
+            } else {
+                maxOf(
+                    legacyQuickSearchBaseMargin(),
+                    if (imeBottom > 0) quickSearchBarBottomMargin(bar, host, resources, imeBottom) else 0,
+                )
+            }
+        if (animate) bar.animateBottomMargin(target) else bar.setBottomMarginNow(target)
+    }
+
+    /**
+     * Aims the Aurora search field at [navigationHeight] plus an 8 dp gap, expressed against the
+     * host's real content bottom. [AbsSlidingMusicPanelActivity.navigationHeightWithInsets] is
+     * measured from the window bottom, while this host's parent may already consume the system-bar
+     * bottom inset as padding (or a reduced height). Comparing the parent content bottom with the
+     * navigation surface top keeps the same 8 dp gap in either coordinate space, without assuming
+     * the inset size or density.
+     */
+    private fun quickSearchBarBottomMargin(
+        bar: View,
+        hostActivity: MainActivity,
+        resources: Resources,
+        navigationHeight: Int = hostActivity.searchFieldBottomInset,
+    ): Int {
+        val gap = 8.dp(resources)
+        val host = bar.parent as? View
+        if (host == null || host.height == 0) {
+            // Before the first layout there are no host bounds yet. Subtract only the inset the
+            // host consumes, leaving the navigation height inside the host's coordinate space.
+            val consumedBottomInset =
+                (hostActivity.navigationHeightWithInsets - hostActivity.navigationHeight).coerceAtLeast(0)
+            return (navigationHeight - consumedBottomInset).coerceAtLeast(0) + gap
+        }
+        val hostLocation = IntArray(2)
+        host.getLocationInWindow(hostLocation)
+        val hostContentBottom = hostLocation[1] + host.height - host.paddingBottom
+        val navigationTop = bar.rootView.height - navigationHeight
+        return (hostContentBottom - navigationTop + gap).coerceAtLeast(gap)
+    }
 
     protected open fun createFastScroller(recyclerView: RecyclerView): FastScroller = recyclerView.createFastScroller()
 
@@ -225,6 +410,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
                 override fun onChanged() {
                     super.onChanged()
                     checkIsEmpty()
+                    refreshPlayAllHeader()
                 }
             },
         )
@@ -234,7 +420,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         @StringRes get() = R.string.empty_label
 
     private fun checkIsEmpty() {
-        binding.emptyText.setText(emptyMessageRes)
+        binding.empty.setTitle(emptyMessageRes)
         binding.empty.isVisible = adapter!!.itemCount == 0
     }
 
@@ -258,7 +444,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     protected fun invalidateAdapter() {
         initAdapter()
         checkIsEmpty()
-        binding.recyclerView.adapter = adapter
+        setupRecyclerAdapter()
     }
 
     val recyclerView get() = binding.recyclerView
@@ -293,15 +479,23 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     override fun onResume() {
         super.onResume()
         checkForMargins()
+        refreshPlayAllHeader()
     }
 
     override fun onDestroyView() {
+        quickSearchScrollMemory.clear()
+        quickSearchFeedbackAnchorDetach?.invoke()
+        quickSearchFeedbackAnchorDetach = null
+        playAllHeaderFade?.uninstall()
+        playAllHeaderFade = null
         _binding?.recyclerView?.layoutManager = null
         _binding?.recyclerView?.adapter = null
         _binding = null
         super.onDestroyView()
         layoutManager = null
         adapter = null
+        playAllHeaderAdapter = null
+        playAllConcatAdapter = null
     }
 
     override fun onPause() {
@@ -315,7 +509,6 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     }
 
     companion object {
-        private const val QUICK_SEARCH_EXTRA_PADDING = 72
         private const val STATE_QUICK_SEARCH = "quick_search_query"
     }
 }

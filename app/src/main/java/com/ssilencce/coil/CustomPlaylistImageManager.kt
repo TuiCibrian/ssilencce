@@ -9,6 +9,7 @@ import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import coil3.size.Scale
 import coil3.toBitmap
 import com.ssilencce.extensions.resources.toJPG
 import com.ssilencce.util.FileUtil
@@ -33,7 +34,11 @@ class CustomPlaylistImageManager(
                             .Builder(context)
                             .data(selectedUri)
                             .memoryCachePolicy(CachePolicy.DISABLED)
-                            .size(1080)
+                            // Save at the display resolution with a fill scale: playlist covers are
+                            // square views, and a letterboxed source makes the view crop and
+                            // upscale one side.
+                            .size(PLAYLIST_COVER_SIZE)
+                            .scale(Scale.FILL)
                             .build(),
                     )
             if (result is SuccessResult) {
@@ -71,5 +76,8 @@ class CustomPlaylistImageManager(
 
     companion object {
         private const val TAG = "CustomPlaylistImageManager"
+
+        /** Target pixel size used when storing a custom cover. */
+        const val PLAYLIST_COVER_SIZE = 1024
     }
 }

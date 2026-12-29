@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -42,8 +43,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.preference.PreferenceManager
+import com.ssilencce.core.model.theme.UiThemePreset
 import com.ssilencce.extensions.observeKeyAsState
 import com.ssilencce.ui.theme.AuroraDesign
+import com.ssilencce.util.AURORA_AMOLED_BLACK
+import com.ssilencce.util.AURORA_COLOR_STOP_1
+import com.ssilencce.util.AURORA_COLOR_STOP_2
+import com.ssilencce.util.AURORA_COLOR_STOP_3
+import com.ssilencce.util.AURORA_INTENSITY
 import com.ssilencce.util.AURORA_MOTION
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -125,12 +132,24 @@ fun AuroraRibbon(
     modifier: Modifier = Modifier,
     visible: Boolean = true,
 ) {
+    val context = LocalContext.current
+    val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    val defaultColor = UiThemePreset.parseHexColor(UiThemePreset.DEFAULT_COLOR) ?: android.graphics.Color.WHITE
+    val stop1 by preferences.observeKeyAsState(AURORA_COLOR_STOP_1, defaultColor)
+    val stop2 by preferences.observeKeyAsState(AURORA_COLOR_STOP_2, defaultColor)
+    // 0 is the "no third stop" sentinel: picker colors are always opaque.
+    val stop3 by preferences.observeKeyAsState(AURORA_COLOR_STOP_3, 0)
+    val intensity by preferences.observeKeyAsState(AURORA_INTENSITY, 1f)
+    val amoled by preferences.observeKeyAsState(AURORA_AMOLED_BLACK, false)
+    val colorStops = if (stop3 != 0) intArrayOf(stop1, stop2, stop3) else intArrayOf(stop1, stop2)
     val motionScale = rememberAuroraMotionScale(visible)
     val animated = motionScale > 0f
     val phase = remember { mutableFloatStateOf(0f) }
     val wiggleTime = remember { mutableFloatStateOf(0f) }
-    val layers by produceState<RibbonLayers?>(null) {
-        value = withContext(Dispatchers.Default) { RibbonLayers(renderRibbon(BACK_STROKES), renderRibbon(MAIN_STROKES)) }
+    val layers by produceState<RibbonLayers?>(null, stop1, stop2, stop3, intensity) {
+        val colors = colorStops
+        val strokeScale = intensity.coerceIn(0f, 1f)
+        value = withContext(Dispatchers.Default) { RibbonLayers(renderRibbon(BACK_STROKES, colors, strokeScale), renderRibbon(MAIN_STROKES, colors, strokeScale)) }
     }
     LaunchedEffect(motionScale) {
         if (motionScale > 0f) {
@@ -147,7 +166,14 @@ fun AuroraRibbon(
             }
         }
     }
-    RibbonCanvas(modifier, layers, animated, { phase.floatValue }, { wiggleTime.floatValue })
+    RibbonCanvas(
+        modifier = modifier,
+        layers = layers,
+        animated = animated,
+        backgroundColor = if (amoled) Color.Black else AuroraDesign.background,
+        phase = { phase.floatValue },
+        wiggleTime = { wiggleTime.floatValue },
+    )
 }
 
 @Composable
@@ -211,6 +237,7 @@ private fun RibbonCanvas(
     modifier: Modifier,
     layers: RibbonLayers?,
     animated: Boolean,
+    backgroundColor: Color,
     phase: () -> Float,
     wiggleTime: () -> Float,
 ) {
@@ -259,7 +286,7 @@ private fun RibbonCanvas(
             val mainPaint = Paint(Paint.FILTER_BITMAP_FLAG)
             val vertices = FloatArray((MESH_ROWS + 1) * 4)
             onDrawBehind {
-                drawRect(AuroraDesign.background)
+                drawRect(backgroundColor)
                 drawCanvasRect(veil)
                 val wavePhase = phase()
                 val wiggle = wiggleTime()
@@ -368,7 +395,11 @@ private fun glowColor(alpha: Float) = android.graphics.Color.argb((alpha * 255f)
 
 private fun readAnimationScale(context: Context) = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
-private fun renderRibbon(strokes: Array<RibbonStroke>): Bitmap {
+private fun renderRibbon(
+    strokes: Array<RibbonStroke>,
+    colors: IntArray,
+    intensity: Float,
+): Bitmap {
     val width = ((USER_MAX_X - USER_MIN_X) * RASTER_SCALE).roundToInt()
     val height = ((USER_MAX_Y - USER_MIN_Y) * RASTER_SCALE).roundToInt()
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -381,11 +412,11 @@ private fun renderRibbon(strokes: Array<RibbonStroke>): Bitmap {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            color = android.graphics.Color.WHITE
+            shader = LinearGradient(0f, USER_MIN_Y, 0f, USER_MAX_Y, colors, null, Shader.TileMode.CLAMP)
         }
     for (stroke in strokes) {
         paint.strokeWidth = stroke.width
-        paint.alpha = (stroke.alpha * 255f).roundToInt().coerceIn(0, 255)
+        paint.alpha = (stroke.alpha * intensity * 255f).roundToInt().coerceIn(0, 255)
         // Skia turns a BlurMaskFilter radius r into a sigma of r * .57735 + .5
         // and then scales that sigma by the drawing CTM (SkMaskFilter respects
         // the CTM by default). The reference blur is an SVG stdDeviation in

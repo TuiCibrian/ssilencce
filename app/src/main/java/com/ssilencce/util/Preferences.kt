@@ -22,6 +22,7 @@ import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
+import androidx.media3.common.Player
 import com.google.android.material.navigation.NavigationBarView
 import com.google.android.material.navigation.NavigationBarView.LabelVisibility
 import com.ssilencce.R
@@ -42,6 +43,8 @@ import com.ssilencce.core.model.action.QuickAccessAction
 import com.ssilencce.core.model.action.SongClickBehavior
 import com.ssilencce.core.model.audiodevice.AudioDevice
 import com.ssilencce.core.model.audiodevice.OutputDeviceFilter
+import com.ssilencce.core.model.library.PlayAllMode
+import com.ssilencce.core.model.library.PlayAllScreenType
 import com.ssilencce.core.model.list.SongListInfoField
 import com.ssilencce.core.model.list.SongListInfoPolicy
 import com.ssilencce.core.model.list.SongTitleMode
@@ -59,15 +62,21 @@ import com.ssilencce.core.model.player.NotificationButtonLayoutPolicy
 import com.ssilencce.core.model.player.NotificationStyle
 import com.ssilencce.core.model.player.PlayerColorSchemeMode
 import com.ssilencce.core.model.player.PlayerTransition
+import com.ssilencce.core.model.profile.ProfileSectionState
+import com.ssilencce.core.model.queue.QueueSameSourceBehavior
 import com.ssilencce.core.model.shuffle.GroupShuffleMode
 import com.ssilencce.core.model.shuffle.ShuffleBehavior
 import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
 import com.ssilencce.core.model.shuffle.ShuffleGroupOrder
 import com.ssilencce.core.model.tag.WebsiteInfoMode
 import com.ssilencce.core.model.theme.AppTheme
+import com.ssilencce.core.model.theme.CoverShape
 import com.ssilencce.core.model.theme.NowPlayingScreen
+import com.ssilencce.core.model.theme.UiThemePreset
+import com.ssilencce.core.model.video.SongVideoDisplayMode
 import com.ssilencce.core.sort.IgnoreKeywordPolicy
 import com.ssilencce.core.sort.SortField
+import com.ssilencce.data.model.lyrics.LyricsTranslationLanguages
 import com.ssilencce.extensions.files.getCanonicalPathSafe
 import com.ssilencce.extensions.hasQ
 import com.ssilencce.extensions.hasS
@@ -78,16 +87,20 @@ import com.ssilencce.extensions.utilities.getCutoffTimeMillis
 import com.ssilencce.extensions.utilities.serialize
 import com.ssilencce.extensions.utilities.toEnum
 import com.ssilencce.playback.HeadsetButtonPolicy
+import com.ssilencce.playback.RepeatPolicy
+import com.ssilencce.playback.RepeatUiTab
 import com.ssilencce.ui.component.views.TopAppBarLayout
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.io.File
+import java.util.Locale
 
 /**
  * @author Christians M. A. (mardous)
  */
 object Preferences : KoinComponent {
     private val preferences: SharedPreferences by inject()
+    private val DEFAULT_UI_COLOR: Int = UiThemePreset.parseHexColor(UiThemePreset.DEFAULT_COLOR) ?: android.graphics.Color.WHITE
 
     fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener) {
         preferences.registerOnSharedPreferenceChangeListener(listener)
@@ -149,6 +162,73 @@ object Preferences : KoinComponent {
 
     val auroraMotion: Boolean
         get() = preferences.getBoolean(AURORA_MOTION, true)
+
+    /**
+     * Two or three opaque ARGB stops for the Aurora ribbon. White stops reproduce the original
+     * white ribbon, so untouched installations keep the exact same look.
+     */
+    val auroraColorStops: List<Int>
+        get() {
+            val first = preferences.getInt(AURORA_COLOR_STOP_1, DEFAULT_UI_COLOR)
+            val second = preferences.getInt(AURORA_COLOR_STOP_2, DEFAULT_UI_COLOR)
+            val third = if (preferences.contains(AURORA_COLOR_STOP_3)) preferences.getInt(AURORA_COLOR_STOP_3, first) else null
+            return if (third != null) listOf(first, second, third) else listOf(first, second)
+        }
+
+    val auroraIntensity: Float
+        get() = preferences.getFloat(AURORA_INTENSITY, UiThemePreset.DEFAULT_AURORA_INTENSITY).coerceIn(0f, 1f)
+
+    val auroraAmoledBackground: Boolean
+        get() = preferences.getBoolean(AURORA_AMOLED_BLACK, false)
+
+    val uiCornerRadius: Int
+        get() = preferences.getInt(UI_CORNER_RADIUS, UiThemePreset.DEFAULT_CORNER_RADIUS_DP)
+
+    val uiTextScale: Float
+        get() = preferences.getFloat(UI_TEXT_SCALE, UiThemePreset.DEFAULT_TEXT_SCALE).coerceIn(UiThemePreset.MIN_TEXT_SCALE, UiThemePreset.MAX_TEXT_SCALE)
+
+    val coverShape: CoverShape
+        get() = CoverShape.fromPreferenceValue(preferences.getString(UI_COVER_SHAPE, null))
+
+    /** Snapshot of the Customize UI values, also reused by the backup feature. */
+    fun uiThemePreset(): UiThemePreset =
+        UiThemePreset(
+            version = UiThemePreset.CURRENT_VERSION,
+            auroraColors = auroraColorStops.map(UiThemePreset::toHexColor),
+            auroraIntensity = auroraIntensity,
+            auroraMotion = auroraMotion,
+            accentColor = accentColor.takeIf { it != 0 }?.let(UiThemePreset::toHexColor),
+            amoledBackground = auroraAmoledBackground,
+            cornerRadiusDp = uiCornerRadius,
+            coverShape = coverShape.preferenceValue,
+            textScale = uiTextScale,
+        )
+
+    /** Applies a validated preset as one edit so every surface flips at the same moment. */
+    fun saveUiThemePreset(preset: UiThemePreset) {
+        val colors =
+            preset
+                .auroraColorInts()
+                .takeIf { it.size >= 2 }
+                ?: UiThemePreset.DEFAULT_AURORA_COLORS.mapNotNull(UiThemePreset::parseHexColor)
+        val accent = preset.resolvedAccentColor()
+        preferences.edit {
+            putInt(AURORA_COLOR_STOP_1, colors[0])
+            putInt(AURORA_COLOR_STOP_2, colors[1])
+            if (colors.size >= 3) putInt(AURORA_COLOR_STOP_3, colors[2]) else remove(AURORA_COLOR_STOP_3)
+            putFloat(AURORA_INTENSITY, preset.auroraIntensity)
+            putBoolean(AURORA_MOTION, preset.auroraMotion)
+            if (accent == 0) remove(ACCENT_COLOR) else putInt(ACCENT_COLOR, accent)
+            putBoolean(AURORA_AMOLED_BLACK, preset.amoledBackground)
+            putInt(UI_CORNER_RADIUS, preset.cornerRadiusDp)
+            putString(UI_COVER_SHAPE, preset.resolvedCoverShape().preferenceValue)
+            putFloat(UI_TEXT_SCALE, preset.textScale)
+        }
+    }
+
+    fun resetUiTheme() {
+        saveUiThemePreset(UiThemePreset.default())
+    }
 
     val isMaterialYouTheme: Boolean
         get() = preferences.getBoolean(MATERIAL_YOU, hasS())
@@ -307,6 +387,143 @@ object Preferences : KoinComponent {
         get() = preferences.getBoolean(LYRICS_ON_COVER, false)
         set(value) = preferences.edit { putBoolean(LYRICS_ON_COVER, value) }
 
+    /**
+     * Reaction time subtracted from each tap-sync stamp so the line timestamp reflects when the
+     * singer actually started rather than when the user reacted.
+     */
+    val lyricsTapReactionMs: Int
+        get() = preferences.getInt(LYRICS_TAP_REACTION, DEFAULT_LYRICS_TAP_REACTION_MS)
+
+    /** Explicit translation target; null follows the system/app language. */
+    var lyricsTranslationLanguage: String?
+        get() = preferences.getString(LYRICS_TRANSLATION_LANGUAGE, null)?.takeIf { it.isNotBlank() }
+        set(value) =
+            preferences.edit {
+                if (value.isNullOrBlank()) remove(LYRICS_TRANSLATION_LANGUAGE) else putString(LYRICS_TRANSLATION_LANGUAGE, value)
+            }
+
+    val lyricsTranslationTargetLanguage: String
+        get() =
+            lyricsTranslationLanguage?.let(LyricsTranslationLanguages::normalize)
+                ?: LyricsTranslationLanguages.systemLanguageTag()
+
+    /** Ordered favorite translation languages pinned first in the translation language picker. */
+    var lyricsTranslationFavoriteLanguages: List<String>
+        get() =
+            preferences
+                .getString(LYRICS_TRANSLATION_FAVORITE_LANGUAGES, null)
+                ?.split(',')
+                ?.mapNotNull { raw ->
+                    raw.trim().takeIf { it.isNotEmpty() }?.let(LyricsTranslationLanguages::normalize)
+                }?.distinct()
+                .orEmpty()
+        set(value) {
+            val normalized =
+                value
+                    .mapNotNull { raw ->
+                        raw.trim().takeIf { it.isNotEmpty() }?.let(LyricsTranslationLanguages::normalize)
+                    }.distinct()
+            preferences.edit {
+                if (normalized.isEmpty()) {
+                    remove(LYRICS_TRANSLATION_FAVORITE_LANGUAGES)
+                } else {
+                    putString(LYRICS_TRANSLATION_FAVORITE_LANGUAGES, normalized.joinToString(","))
+                }
+            }
+        }
+
+    /** Download translation models over Wi-Fi only unless the user explicitly opts out. */
+    var lyricsTranslationWifiOnly: Boolean
+        get() = preferences.getBoolean(LYRICS_TRANSLATION_WIFI_ONLY, true)
+        set(value) = preferences.edit { putBoolean(LYRICS_TRANSLATION_WIFI_ONLY, value) }
+
+    /**
+     * Role-tagged hosts (for example `transcription:api.groq.com`) the user has explicitly
+     * consented to for AI lyrics. A new host or a newly enabled correction target asks for consent
+     * again; previously consented targets stay remembered.
+     */
+    var aiLyricsConsentedTargets: Set<String>
+        get() =
+            preferences
+                .getStringSet(AI_LYRICS_CONSENTED_TARGETS, null)
+                ?.mapNotNull { it.trim().lowercase(Locale.ROOT).takeIf(String::isNotEmpty) }
+                ?.toSet()
+                .orEmpty()
+        set(value) {
+            val normalized =
+                value
+                    .mapNotNull { it.trim().lowercase(Locale.ROOT).takeIf(String::isNotEmpty) }
+                    .toSet()
+            preferences.edit {
+                if (normalized.isEmpty()) {
+                    remove(AI_LYRICS_CONSENTED_TARGETS)
+                } else {
+                    putStringSet(AI_LYRICS_CONSENTED_TARGETS, normalized)
+                }
+            }
+        }
+
+    /** Run-12 song downloads run over Wi-Fi only unless the user explicitly opts out. */
+    var downloadsWifiOnly: Boolean
+        get() = preferences.getBoolean(DOWNLOADS_WIFI_ONLY, true)
+        set(value) = preferences.edit { putBoolean(DOWNLOADS_WIFI_ONLY, value) }
+
+    /** True while the whole download queue is paused by the user (survives process death). */
+    var downloadsPaused: Boolean
+        get() = preferences.getBoolean(DOWNLOADS_PAUSED, false)
+        set(value) = preferences.edit { putBoolean(DOWNLOADS_PAUSED, value) }
+
+    /** Whether the one-time downloads responsibility notice has been accepted. */
+    var downloadsNoticeShown: Boolean
+        get() = preferences.getBoolean(DOWNLOADS_NOTICE_SHOWN, false)
+        set(value) = preferences.edit { putBoolean(DOWNLOADS_NOTICE_SHOWN, value) }
+
+    /**
+     * Last output folder chosen in the downloads review step (absolute path);
+     * null falls back to the configured library root ([startDirectory]).
+     */
+    var downloadsOutputRoot: String?
+        get() = preferences.nullString(DOWNLOADS_OUTPUT_ROOT)?.takeIf { it.isNotBlank() }
+        set(value) =
+            preferences.edit {
+                if (value.isNullOrBlank()) remove(DOWNLOADS_OUTPUT_ROOT) else putString(DOWNLOADS_OUTPUT_ROOT, value)
+            }
+
+    /**
+     * Default for the review step's "Album folder" checkbox (run-12 fw2). The
+     * key is the legacy single-switch key: its stored value already means the
+     * album folder (on -> album folder, off -> none), so it carries over.
+     */
+    var downloadsCreateAlbumFolder: Boolean
+        get() = preferences.getBoolean(DOWNLOADS_CREATE_ALBUM_FOLDER, true)
+        set(value) = preferences.edit { putBoolean(DOWNLOADS_CREATE_ALBUM_FOLDER, value) }
+
+    /**
+     * Default for the review step's "Artist folder" checkbox (run-12 fw2).
+     * Until the new key exists it mirrors the legacy single switch
+     * ([downloadsCreateAlbumFolder]): on -> artist+album, off -> neither.
+     */
+    var downloadsCreateArtistFolder: Boolean
+        get() =
+            if (preferences.contains(DOWNLOADS_CREATE_ARTIST_FOLDER)) {
+                preferences.getBoolean(DOWNLOADS_CREATE_ARTIST_FOLDER, true)
+            } else {
+                downloadsCreateAlbumFolder
+            }
+        set(value) = preferences.edit { putBoolean(DOWNLOADS_CREATE_ARTIST_FOLDER, value) }
+
+    /**
+     * One-time migration of the legacy single downloads folder switch to the
+     * two independent switches: writes the artist key from the legacy value
+     * once, so the Settings switches (which read the keys directly) and the
+     * review defaults agree from the first read.
+     */
+    fun migrateDownloadsFolderPreferences() {
+        if (!preferences.contains(DOWNLOADS_CREATE_ARTIST_FOLDER)) {
+            preferences.edit { putBoolean(DOWNLOADS_CREATE_ARTIST_FOLDER, downloadsCreateAlbumFolder) }
+        }
+    }
+
     val swipeOnCover: Boolean
         get() = preferences.getBoolean(SWIPE_ON_COVER, true)
 
@@ -383,7 +600,7 @@ object Preferences : KoinComponent {
     }
 
     val coverSingleTapAction: NowPlayingAction
-        get() = preferences.enumValue(COVER_SINGLE_TAP_ACTION, NowPlayingAction.TogglePlayState)
+        get() = preferences.enumValue(COVER_SINGLE_TAP_ACTION, NowPlayingAction.Lyrics)
 
     val coverDoubleTapAction: NowPlayingAction
         get() = preferences.enumValue(COVER_DOUBLE_TAP_ACTION, NowPlayingAction.WebSearch)
@@ -399,6 +616,16 @@ object Preferences : KoinComponent {
 
     val keepScreenOnForNowPlaying: Boolean
         get() = preferences.getBoolean(KEEP_SCREEN_ON_NOW_PLAYING, false)
+
+    val songVideosEnabled: Boolean
+        get() = preferences.getBoolean(SONG_VIDEOS_ENABLED, true)
+
+    val songVideosPauseWithMusic: Boolean
+        get() = preferences.getBoolean(SONG_VIDEOS_PAUSE_WITH_MUSIC, true)
+
+    var songVideoDisplayMode: SongVideoDisplayMode
+        get() = SongVideoDisplayMode.fromPreference(preferences.nullString(SONG_VIDEO_DISPLAY_MODE))
+        set(value) = preferences.edit { putString(SONG_VIDEO_DISPLAY_MODE, value.name) }
 
     var lockScreenPlayerEnabled: Boolean
         get() = preferences.getBoolean(LOCK_SCREEN_PLAYER_ENABLED, false)
@@ -588,19 +815,93 @@ object Preferences : KoinComponent {
         set(value) = preferences.edit { putInt(ON_CLEAR_QUEUE_ACTION, value.ordinal) }
 
     /**
-     * Shows the fourth repeat state in the repeat-button cycle. Off by default so the existing
-     * three-state button behavior is unchanged.
+     * Two independent repeat choices. Any change is picked up by the playback service through its
+     * shared-preferences listener, so it also applies while the settings screen is open.
      */
-    val repeatLoadNextAndPauseAvailable: Boolean
-        get() = preferences.getBoolean(REPEAT_LOAD_NEXT_AND_PAUSE_AVAILABLE, false)
+    var repeatSongEnd: RepeatPolicy.SongEnd
+        get() = RepeatPolicy.SongEnd.fromStorage(preferences.getString(REPEAT_SONG_END, null))
+        set(value) = preferences.edit { putString(REPEAT_SONG_END, value.storageValue) }
 
-    /** The player-level "load next and pause" policy is independent from Media3 repeat mode. */
-    var repeatLoadNextAndPauseActive: Boolean
-        get() = preferences.getBoolean(REPEAT_LOAD_NEXT_AND_PAUSE_ACTIVE, false)
-        set(value) = preferences.edit { putBoolean(REPEAT_LOAD_NEXT_AND_PAUSE_ACTIVE, value) }
+    var repeatQueueEnd: RepeatPolicy.QueueEnd
+        get() = RepeatPolicy.QueueEnd.fromStorage(preferences.getString(REPEAT_QUEUE_END, null))
+        set(value) = preferences.edit { putString(REPEAT_QUEUE_END, value.storageValue) }
+
+    var repeatJumpToFirstQueue: Boolean
+        get() = preferences.getBoolean(REPEAT_JUMP_TO_FIRST_QUEUE, true)
+        set(value) = preferences.edit { putBoolean(REPEAT_JUMP_TO_FIRST_QUEUE, value) }
+
+    var repeatResumeNextQueue: Boolean
+        get() = preferences.getBoolean(REPEAT_RESUME_NEXT_QUEUE, true)
+        set(value) = preferences.edit { putBoolean(REPEAT_RESUME_NEXT_QUEUE, value) }
+
+    var repeatReshuffleOnRepeat: Boolean
+        get() = preferences.getBoolean(REPEAT_RESHUFFLE_ON_REPEAT, false)
+        set(value) = preferences.edit { putBoolean(REPEAT_RESHUFFLE_ON_REPEAT, value) }
+
+    val repeatState: RepeatPolicy.State
+        get() =
+            RepeatPolicy.State(
+                songEnd = repeatSongEnd,
+                queueEnd = repeatQueueEnd,
+                jumpToFirstQueue = repeatJumpToFirstQueue,
+                resumeNextQueue = repeatResumeNextQueue,
+                reshuffleOnRepeat = repeatReshuffleOnRepeat,
+            )
+
+    /**
+     * Last repeat editor the user confirmed. Without a stored value the current pair decides:
+     * Basic for the three presets, Advanced for any other two-axis combination.
+     */
+    var repeatUiTab: RepeatUiTab
+        get() =
+            RepeatUiTab.fromStorage(preferences.getString(REPEAT_UI_TAB, null))
+                ?: RepeatUiTab.defaultFor(repeatState)
+        set(value) = preferences.edit { putString(REPEAT_UI_TAB, value.storageValue) }
+
+    /** Writes both ends at once so preference listeners never observe a mixed pair. */
+    fun setRepeatEnds(
+        songEnd: RepeatPolicy.SongEnd,
+        queueEnd: RepeatPolicy.QueueEnd,
+    ) {
+        preferences.edit {
+            putString(REPEAT_SONG_END, songEnd.storageValue)
+            putString(REPEAT_QUEUE_END, queueEnd.storageValue)
+        }
+    }
+
+    /**
+     * Persists the two-axis defaults or migrates the legacy single mode exactly once. The marker
+     * is needed because the new build also writes the legacy REPEAT_MODE key on every save; without
+     * it, a fresh install would look legacy after its first playback and lose the jump default.
+     */
+    fun initializeRepeatSettings(
+        legacyRepeatMode: Int?,
+        legacyLoadNextAndPause: Boolean,
+    ) {
+        if (preferences.getBoolean(REPEAT_SETTINGS_INITIALIZED, false)) return
+        if (preferences.contains(REPEAT_SONG_END) || preferences.contains(REPEAT_QUEUE_END)) {
+            // The user already changed a value before the service first migrated/initialized.
+            preferences.edit { putBoolean(REPEAT_SETTINGS_INITIALIZED, true) }
+            return
+        }
+        val state =
+            if (legacyRepeatMode != null || legacyLoadNextAndPause) {
+                RepeatPolicy.fromLegacy(legacyRepeatMode ?: Player.REPEAT_MODE_OFF, legacyLoadNextAndPause)
+            } else {
+                RepeatPolicy.State()
+            }
+        preferences.edit {
+            putString(REPEAT_SONG_END, state.songEnd.storageValue)
+            putString(REPEAT_QUEUE_END, state.queueEnd.storageValue)
+            putBoolean(REPEAT_SETTINGS_INITIALIZED, true)
+        }
+    }
 
     val autoDeleteOldestNamedQueue: Boolean
-        get() = preferences.getBoolean(AUTO_DELETE_OLDEST_NAMED_QUEUE, false)
+        get() = preferences.getBoolean(AUTO_DELETE_OLDEST_NAMED_QUEUE, true)
+
+    val queueSameSourceBehavior: QueueSameSourceBehavior
+        get() = preferences.enumValue(QUEUE_SAME_SOURCE_BEHAVIOR, QueueSameSourceBehavior.Replace)
 
     var songClickAction: SongClickBehavior
         get() = preferences.enumValueByOrdinal(ON_SONG_CLICK_ACTION, SongClickBehavior.PlayWholeList)
@@ -654,6 +955,35 @@ object Preferences : KoinComponent {
 
     val artistShuffleMode: GroupShuffleMode
         get() = getGroupShuffleMode(ARTIST_SHUFFLE_MODE, SelectedShuffleMode.SHUFFLE_ALL)
+
+    /** Saved play order of a library play-all header, independent for every screen type. */
+    fun playAllMode(screenType: PlayAllScreenType): PlayAllMode = PlayAllMode.fromValue(preferences.getString(screenType.preferenceKey, null))
+
+    fun setPlayAllMode(
+        screenType: PlayAllScreenType,
+        mode: PlayAllMode,
+    ) {
+        preferences.edit { putString(screenType.preferenceKey, mode.value) }
+    }
+
+    /** Saved play order for one tag/value group of the Tags section. */
+    fun tagPlayAllMode(
+        tagName: String,
+        value: String,
+    ): PlayAllMode = PlayAllMode.fromValue(preferences.getString(tagPlayAllModeKey(tagName, value), null))
+
+    fun setTagPlayAllMode(
+        tagName: String,
+        value: String,
+        mode: PlayAllMode,
+    ) {
+        preferences.edit { putString(tagPlayAllModeKey(tagName, value), mode.value) }
+    }
+
+    private fun tagPlayAllModeKey(
+        tagName: String,
+        value: String,
+    ): String = "play_all_mode_tag_${Integer.toHexString((tagName + '\u0000' + value).hashCode())}"
 
     fun shuffleGroupOrder(entity: ShuffleGroupEntity): ShuffleGroupOrder =
         ShuffleGroupOrder.parse(preferences.getString(entity.preferenceKey, null))
@@ -777,8 +1107,8 @@ object Preferences : KoinComponent {
         set(value) = preferences.edit { putBoolean(CAST_DECODE_ON_DEVICE, value) }
 
     /**
-     * Copies legacy transport preferences into their replacements once, so the settings
-     * screens show the value the player is actually using.
+     * Copies legacy preferences into their replacements once, so the settings screens show the
+     * value the player and library actually use.
      */
     fun migrateLegacyPlaybackPreferences() {
         val legacySeekInterval = preferences.getInt(SEEK_INTERVAL, DEFAULT_SEEK_INTERVAL_SECONDS)
@@ -801,14 +1131,73 @@ object Preferences : KoinComponent {
                     },
                 )
             }
-            if (!preferences.getBoolean(NOTIFICATION_STYLE_CLASSIC_MIGRATED, false)) {
-                // Classic is the new default. Users who never changed the old default (or had no
-                // stored value yet) move to it; an explicit custom style is preserved.
+            if (!preferences.getBoolean(NOTIFICATION_STYLE_SYSTEM_MIGRATED, false)) {
+                // System (Media3 MediaStyle) is the new default. An untouched old default moves to
+                // it: no stored value at all, or the old system value when the Classic migration
+                // never ran. A stored Classic after that migration may be an explicit choice, so
+                // it is preserved, as is every other explicit style.
                 val storedStyle = preferences.nullString(NOTIFICATION_STYLE)
-                if (storedStyle == null || storedStyle == NotificationStyle.System.storedValue) {
-                    putString(NOTIFICATION_STYLE, NotificationStyle.Classic.storedValue)
+                val classicMigrationDone = preferences.getBoolean(NOTIFICATION_STYLE_CLASSIC_MIGRATED, false)
+                val unchangedDefault =
+                    storedStyle == null ||
+                        (!classicMigrationDone && storedStyle == NotificationStyle.System.storedValue)
+                if (unchangedDefault) {
+                    putString(NOTIFICATION_STYLE, NotificationStyle.System.storedValue)
                 }
                 putBoolean(NOTIFICATION_STYLE_CLASSIC_MIGRATED, true)
+                putBoolean(NOTIFICATION_STYLE_SYSTEM_MIGRATED, true)
+            }
+            if (!preferences.getBoolean(HIERARCHY_FOLDER_VIEW_MIGRATED, false)) {
+                // Hierarchical browsing is the new default. The old XML default was false, so an
+                // untouched value cannot be told apart from an explicit opt-out; migrate it once
+                // and keep subsequent choices.
+                putBoolean(HIERARCHY_FOLDER_VIEW, true)
+                putBoolean(HIERARCHY_FOLDER_VIEW_MIGRATED, true)
+            }
+            if (!preferences.getBoolean(TAG_SPLIT_DEFAULTS_MIGRATED, false)) {
+                // Multi-value splitting became default-on, but older installs persisted
+                // defaultValue="false" for all four switches through setDefaultValues, which
+                // looks like an explicit opt-out. Migrate once to the new default and keep
+                // later choices.
+                TagSplitField.entries.forEach { field -> putBoolean(field.preferenceKey, true) }
+                putBoolean(TAG_SPLIT_DEFAULTS_MIGRATED, true)
+            }
+            if (!preferences.getBoolean(NAVIGATION_RIBBON_DOWNLOADS_MIGRATED, false)) {
+                // Run-12 fix wave 1: downloads in the ribbon default made the bar seven entries
+                // tall, pushing "more" off-screen. Only the untouched run-12 default sequence is
+                // migrated (downloads hidden in the ribbon, enabled in More); any other saved
+                // state is a deliberate customization and is kept. Runs once, so re-enabling
+                // downloads in the ribbon afterwards is preserved.
+                val ribbonGroup = NavigationCustomizationGroup.AuroraRibbon
+                val ribbonState =
+                    NavigationCustomizationState.fromPreference(
+                        ribbonGroup,
+                        preferences.getString(ribbonGroup.preferenceKey, null),
+                    )
+                val legacyDefaultOrder = listOf("home", "queue", "player", "folders", "albums", "downloads", "more")
+                if (ribbonState.order == legacyDefaultOrder && ribbonState.hidden.isEmpty()) {
+                    putString(ribbonGroup.preferenceKey, ribbonState.withEnabled("downloads", false).toPreference())
+                    val moreGroup = NavigationCustomizationGroup.AuroraMore
+                    val moreState =
+                        NavigationCustomizationState.fromPreference(
+                            moreGroup,
+                            preferences.getString(moreGroup.preferenceKey, null),
+                        )
+                    val moreOrder =
+                        if ("downloads" in moreState.order) {
+                            moreState.order
+                        } else {
+                            val settingsIndex = moreState.order.indexOf("settings")
+                            if (settingsIndex >= 0) {
+                                moreState.order.toMutableList().apply { add(settingsIndex, "downloads") }
+                            } else {
+                                moreState.order + "downloads"
+                            }
+                        }
+                    val migratedMore = moreState.copy(order = moreOrder).withEnabled("downloads", true)
+                    putString(moreGroup.preferenceKey, migratedMore.toPreference())
+                }
+                putBoolean(NAVIGATION_RIBBON_DOWNLOADS_MIGRATED, true)
             }
         }
     }
@@ -924,12 +1313,29 @@ object Preferences : KoinComponent {
         get() = preferences.getBoolean(NOTIFICATION_BROADCAST_ALBUM_ART, true)
         set(value) = preferences.edit { putBoolean(NOTIFICATION_BROADCAST_ALBUM_ART, value) }
 
-    /** Notification presentation; [NotificationStyle.Classic] is the app-rendered default. */
+    /** Notification presentation; [NotificationStyle.System] is the platform media-card default. */
     var notificationStyle: NotificationStyle
         get() =
             NotificationStyle.fromStoredValue(preferences.nullString(NOTIFICATION_STYLE))
-                ?: NotificationStyle.Classic
+                ?: NotificationStyle.System
         set(value) = preferences.edit { putString(NOTIFICATION_STYLE, value.storedValue) }
+
+    /**
+     * Layout used by the System media-card provider. The Musicolet-style button order applies
+     * while the user never edited the layout; an edited layout is honored as-is.
+     */
+    val notificationSystemButtonLayout: NotificationButtonLayout
+        get() {
+            val expandedValue = preferences.nullString(NOTIFICATION_EXPANDED_BUTTONS)
+            val compactValue = preferences.nullString(NOTIFICATION_COMPACT_BUTTONS)
+            if (expandedValue == null && compactValue == null) {
+                return NotificationButtonLayout.SYSTEM_DEFAULT
+            }
+            return NotificationButtonLayoutPolicy.fromPreferences(expandedValue, compactValue)
+        }
+
+    /** Layout to display/edit for [style], including the System provider's untouched default. */
+    fun notificationButtonLayoutForStyle(style: NotificationStyle): NotificationButtonLayout = if (style == NotificationStyle.System) notificationSystemButtonLayout else notificationButtonLayout
 
     /** Background used by the custom notification layouts. */
     var notificationBackgroundMode: NotificationBackgroundMode
@@ -942,6 +1348,47 @@ object Preferences : KoinComponent {
     var notificationCustomBackgroundColor: Int
         get() = preferences.getInt(NOTIFICATION_CUSTOM_BACKGROUND_COLOR, 0)
         set(value) = preferences.edit { putInt(NOTIFICATION_CUSTOM_BACKGROUND_COLOR, value) }
+
+    /**
+     * Makes the Classic/custom notification follow the same effective color as Now Playing,
+     * including a per-song manual color. On by default (run-7 user decision).
+     */
+    var notificationUseNowPlayingColor: Boolean
+        get() = preferences.getBoolean(NOTIFICATION_USE_NOW_PLAYING_COLOR, true)
+        set(value) = preferences.edit { putBoolean(NOTIFICATION_USE_NOW_PLAYING_COLOR, value) }
+
+    /** Last custom Now Playing colors, newest first (at most eight). */
+    var recentBackgroundColors: List<Int>
+        get() =
+            preferences
+                .getString(BACKGROUND_COLOR_RECENT, null)
+                ?.split(',')
+                ?.mapNotNull { it.toIntOrNull() }
+                ?.take(MAX_RECENT_BACKGROUND_COLORS)
+                ?: emptyList()
+        set(value) =
+            preferences.edit {
+                putString(
+                    BACKGROUND_COLOR_RECENT,
+                    value.distinct().take(MAX_RECENT_BACKGROUND_COLORS).joinToString(","),
+                )
+            }
+
+    fun rememberBackgroundColor(color: Int) {
+        recentBackgroundColors = listOf(color) + recentBackgroundColors.filter { it != color }
+    }
+
+    /**
+     * Bumped whenever a per-song background changes so notification providers can invalidate
+     * their per-song color cache without querying the database on every refresh.
+     */
+    var songAppearanceRevision: Long
+        get() = preferences.getLong(SONG_APPEARANCE_REVISION, 0L)
+        set(value) = preferences.edit { putLong(SONG_APPEARANCE_REVISION, value) }
+
+    fun bumpSongAppearanceRevision() {
+        songAppearanceRevision += 1L
+    }
 
     /** Uses the big custom layout even while the notification is collapsed. */
     var notificationAlwaysExpanded: Boolean
@@ -974,6 +1421,24 @@ object Preferences : KoinComponent {
     fun getLastAddedCutoff(context: Context): Cutoff = getCutoff(context, LAST_ADDED_CUTOFF, true)
 
     fun getHistoryCutoff(context: Context): Cutoff = getCutoff(context, HISTORY_CUTOFF)
+
+    /** Order and visibility of the profile sections. Defaults keep the original PF1 layout. */
+    var profileSections: ProfileSectionState
+        get() = ProfileSectionState.fromPreference(preferences.nullString(PROFILE_SECTIONS))
+        set(value) = preferences.edit { putString(PROFILE_SECTIONS, value.toPreference()) }
+
+    /** Tints the profile header with the artwork of the all-time top song. Off by default. */
+    var profileHeaderTint: Boolean
+        get() = preferences.getBoolean(PROFILE_HEADER_TINT, false)
+        set(value) = preferences.edit { putBoolean(PROFILE_HEADER_TINT, value) }
+
+    /**
+     * Stops recording play counts, play events, history and skip statistics while enabled.
+     * Playback, scrobbling and the saved resume position are unaffected.
+     */
+    var pauseListeningHistory: Boolean
+        get() = preferences.getBoolean(PROFILE_PAUSE_LISTENING_HISTORY, false)
+        set(value) = preferences.edit { putBoolean(PROFILE_PAUSE_LISTENING_HISTORY, value) }
 
     var notPlayedDays: Int
         get() =
@@ -1101,15 +1566,19 @@ object Preferences : KoinComponent {
                 .toSet()
 
     /**
-     * Snapshot of the multi-value tag settings. Fields are disabled by default, keeping the raw
-     * tag grouping until the user opts in.
+     * Snapshot of the multi-value tag settings. Splitting is ON by default for every field:
+     * an absent preference key means the user never touched the setting (fresh installs and
+     * existing users alike), so the field is enabled. An explicitly stored choice (on or off)
+     * is always preserved. The separator set likewise defaults to semicolon-only.
      */
     val tagSplitSettings: TagSplitSettings
         get() {
             val enabledFields =
                 TagSplitField.entries
-                    .filter { preferences.getBoolean(it.preferenceKey, false) }
-                    .toSet()
+                    .filter { field ->
+                        !preferences.contains(field.preferenceKey) ||
+                            preferences.getBoolean(field.preferenceKey, false)
+                    }.toSet()
             val builtInSeparators =
                 preferences
                     .getStringSet(
@@ -1166,22 +1635,46 @@ object Preferences : KoinComponent {
         get() = preferences.getLong(LAST_UPDATE_ID, -1)
         set(value) = preferences.edit { putLong(LAST_UPDATE_ID, value) }
 
+    /**
+     * Hierarchical folder browsing is the default. The one-time migration in
+     * [migrateLegacyPlaybackPreferences] moves the old default to it; later explicit choices are
+     * stored as-is.
+     */
     var hierarchyFolderView: Boolean
-        get() = preferences.getBoolean(HIERARCHY_FOLDER_VIEW, false)
+        get() = preferences.getBoolean(HIERARCHY_FOLDER_VIEW, true)
         set(value) = preferences.edit { putBoolean(HIERARCHY_FOLDER_VIEW, value) }
+
+    /** Last hierarchical folder level, empty for the storage root. */
+    var lastFolderPath: String
+        get() = preferences.getString(LAST_FOLDER_PATH, "").orEmpty()
+        set(value) = preferences.edit { putString(LAST_FOLDER_PATH, value) }
 
     var startDirectory: File
         get() = File(preferences.requireString(START_DIRECTORY, FileUtil.getDefaultStartDirectory().path))
         set(file) = preferences.edit { putString(START_DIRECTORY, file.getCanonicalPathSafe()) }
 
+    /** True when the main folder was explicitly picked (setup wizard or "Set as start directory"). */
+    val isStartDirectoryExplicitlySet: Boolean
+        get() = preferences.contains(START_DIRECTORY)
+
     var savedArtworkCopyrightNoticeShown: Boolean
         get() = preferences.getBoolean(SAVED_ARTWORK_COPYRIGHT_NOTICE_SHOWN, false)
         set(value) = preferences.edit { putBoolean(SAVED_ARTWORK_COPYRIGHT_NOTICE_SHOWN, value) }
+
+    /** True after the one-time Instagram Stories copyright/music-sticker notice. */
+    var instagramStoryInfoSeen: Boolean
+        get() = preferences.getBoolean(INSTAGRAM_STORY_INFO_SEEN, false)
+        set(value) = preferences.edit { putBoolean(INSTAGRAM_STORY_INFO_SEEN, value) }
 
     /** True once the Now Playing screen has hinted at a non-centered playback balance. */
     var balanceOffCenterHintShown: Boolean
         get() = preferences.getBoolean(BALANCE_OFF_CENTER_HINT_SHOWN, false)
         set(value) = preferences.edit { putBoolean(BALANCE_OFF_CENTER_HINT_SHOWN, value) }
+
+    /** True after the one-time battery-restriction prompt shown after background playback died. */
+    var playbackDeathBatteryPromptShown: Boolean
+        get() = preferences.getBoolean(PLAYBACK_DEATH_BATTERY_PROMPT_SHOWN, false)
+        set(value) = preferences.edit { putBoolean(PLAYBACK_DEATH_BATTERY_PROMPT_SHOWN, value) }
 
     var initializedBlacklist: Boolean
         get() = preferences.getBoolean(INITIALIZED_BLACKLIST, false)
@@ -1316,6 +1809,28 @@ const val ADAPTIVE_CONTROLS = "adaptive_controls"
 const val SQUIGGLY_SEEK_BAR = "squiggly_seek_bar"
 const val SWIPE_DOWN_TO_DISMISS = "swipe_down_to_dismiss"
 const val LYRICS_ON_COVER = "lyrics_on_cover"
+const val LYRICS_TAP_REACTION = "lyrics_tap_reaction_ms"
+const val DEFAULT_LYRICS_TAP_REACTION_MS = 150
+const val LYRICS_TRANSLATION_LANGUAGE = "lyrics_translation_language"
+const val LYRICS_TRANSLATION_WIFI_ONLY = "lyrics_translation_wifi_only"
+const val LYRICS_TRANSLATION_FAVORITE_LANGUAGES = "lyrics_translation_favorite_languages"
+const val AI_LYRICS_ENABLED = "ai_lyrics_enabled"
+const val AI_LYRICS_TRANSCRIPTION_PRESET = "ai_lyrics_transcription_preset"
+const val AI_LYRICS_TRANSCRIPTION_BASE_URL = "ai_lyrics_transcription_base_url"
+const val AI_LYRICS_TRANSCRIPTION_MODEL = "ai_lyrics_transcription_model"
+const val AI_LYRICS_LANGUAGE = "ai_lyrics_language"
+const val AI_LYRICS_CORRECTION_ENABLED = "ai_lyrics_correction_enabled"
+const val AI_LYRICS_CORRECTION_BASE_URL = "ai_lyrics_correction_base_url"
+const val AI_LYRICS_CORRECTION_MODEL = "ai_lyrics_correction_model"
+const val AI_LYRICS_CORRECTION_USE_TRANSCRIPTION_KEY = "ai_lyrics_correction_use_transcription_key"
+const val AI_LYRICS_CONSENTED_TARGETS = "ai_lyrics_consented_targets"
+const val DOWNLOADS_WIFI_ONLY = "downloads_wifi_only"
+const val DOWNLOADS_PAUSED = "downloads_paused"
+const val DOWNLOADS_NOTICE_SHOWN = "downloads_notice_shown"
+const val DOWNLOADS_RESET_NOTICE = "downloads_reset_notice"
+const val DOWNLOADS_OUTPUT_ROOT = "downloads_output_root"
+const val DOWNLOADS_CREATE_ALBUM_FOLDER = "downloads_create_album_folder"
+const val DOWNLOADS_CREATE_ARTIST_FOLDER = "downloads_create_artist_folder"
 const val SWIPE_ON_COVER = "swipe_on_cover"
 const val MINI_PLAYER_SWIPE_TO_SKIP = "mini_player_swipe_to_skip"
 const val NOW_PLAYING_SMALL_IMAGE = "now_playing_small_image"
@@ -1328,6 +1843,9 @@ const val COVER_LEFT_DOUBLE_TAP_ACTION = "cover_left_double_tap_action"
 const val COVER_RIGHT_DOUBLE_TAP_ACTION = "cover_right_double_tap_action"
 const val COVER_LONG_PRESS_ACTION = "cover_long_press_action"
 const val KEEP_SCREEN_ON_NOW_PLAYING = "keep_screen_on_now_playing"
+const val SONG_VIDEOS_ENABLED = "song_videos_enabled"
+const val SONG_VIDEOS_PAUSE_WITH_MUSIC = "song_videos_pause_with_music"
+const val SONG_VIDEO_DISPLAY_MODE = "song_video_display_mode"
 const val LOCK_SCREEN_PLAYER_ENABLED = "lock_screen_player_enabled"
 const val LOCK_SCREEN_WALLPAPER = "lock_screen_wallpaper"
 const val LOCK_SCREEN_WALLPAPER_URI = "lock_screen_wallpaper_uri"
@@ -1359,6 +1877,7 @@ const val USE_ALBUM_ARTIST_IF_ARTIST_MISSING = "use_album_artist_if_artist_missi
 const val SEARCH_HISTORY = "search_history"
 private const val SEARCH_HISTORY_SEPARATOR = "\u001F"
 private const val MAX_SEARCH_HISTORY = 20
+private const val MAX_RECENT_BACKGROUND_COLORS = 8
 const val REWIND_WITH_BACK = "rewind_with_back"
 const val SEEK_INTERVAL = "seek_interval"
 const val SEEK_FORWARD_INTERVAL = "seek_forward_interval"
@@ -1391,7 +1910,16 @@ const val PLAY_ALL_SONGS_WHEN_SEARCHING = "play_all_songs_when_searching"
 const val CLEAR_QUEUE_ON_COMPLETION = "clear_queue_on_completion"
 const val REPEAT_LOAD_NEXT_AND_PAUSE_AVAILABLE = "repeat_load_next_and_pause_available"
 const val REPEAT_LOAD_NEXT_AND_PAUSE_ACTIVE = "repeat_load_next_and_pause_active"
+const val REPEAT_SONG_END = "repeat_song_end"
+const val REPEAT_QUEUE_END = "repeat_queue_end"
+const val REPEAT_JUMP_TO_FIRST_QUEUE = "repeat_jump_to_first_queue"
+const val REPEAT_RESUME_NEXT_QUEUE = "repeat_resume_next_queue"
+const val REPEAT_RESHUFFLE_ON_REPEAT = "repeat_reshuffle_on_repeat"
+const val REPEAT_SETTINGS_INITIALIZED = "repeat_settings_initialized"
+const val REPEAT_UI_TAB = "repeat_ui_tab"
 const val AUTO_DELETE_OLDEST_NAMED_QUEUE = "auto_delete_oldest_named_queue"
+const val QUEUE_SAME_SOURCE_BEHAVIOR = "queue_same_source_behavior"
+const val LEGACY_PLAYING_QUEUE_MIGRATED = "legacy_playing_queue_migrated"
 const val REMEMBER_SHUFFLE_MODE = "remember_shuffle_mode"
 const val SHUFFLE_BEHAVIOR = "shuffle_behavior"
 const val SHUFFLE_STANDARD_ENABLED = "shuffle_standard_enabled"
@@ -1422,10 +1950,14 @@ const val NOTIFICATION_REPLACE_CLOSE_WITH_ADD_TO_PLAYLIST = "notification_replac
 const val NOTIFICATION_BROADCAST_ALBUM_ART = "notification_broadcast_album_art"
 const val NOTIFICATION_STYLE = "notification_style"
 const val NOTIFICATION_STYLE_CLASSIC_MIGRATED = "notification_style_classic_migrated"
+const val NOTIFICATION_STYLE_SYSTEM_MIGRATED = "notification_style_system_migrated"
 const val NOTIFICATION_BACKGROUND_MODE = "notification_background"
 const val NOTIFICATION_CUSTOM_BACKGROUND_COLOR = "notification_background_color"
+const val NOTIFICATION_USE_NOW_PLAYING_COLOR = "notification_use_now_playing_color"
 const val NOTIFICATION_ALWAYS_EXPANDED = "notification_always_expanded"
 const val NOTIFICATION_CLASSIC_UP_NEXT = "notification_classic_up_next"
+const val BACKGROUND_COLOR_RECENT = "background_color_recent"
+const val SONG_APPEARANCE_REVISION = "song_appearance_revision"
 const val IGNORE_AUDIO_FOCUS = "ignore_audio_focus"
 const val PAUSE_ON_ZERO_VOLUME = "pause_on_zero_volume"
 const val PREVENT_PLAYBACK_WHEN_MUTED = "prevent_playback_when_muted"
@@ -1439,6 +1971,9 @@ const val TRASH_MUSIC_FILES = "trash_music_files"
 const val RECURSIVE_FOLDER_ACTIONS = "recursive_folder_actions"
 const val ENABLE_HISTORY = "enable_history_playlist"
 const val HISTORY_CUTOFF = "history_interval"
+const val PROFILE_SECTIONS = "profile_sections"
+const val PROFILE_HEADER_TINT = "profile_header_tint"
+const val PROFILE_PAUSE_LISTENING_HISTORY = "profile_pause_listening_history"
 const val LAST_ADDED_CUTOFF = "last_added_interval"
 const val NOT_PLAYED_DAYS = "not_played_days"
 const val IGNORE_SINGLES = "ignore_singles"
@@ -1465,6 +2000,7 @@ const val ALBUM_MERGE_ENABLED = "album_merge_enabled"
 const val ALBUM_MERGE_FIELDS = "album_merge_fields"
 const val TAG_SPLIT_SEPARATORS = "tag_split_separators"
 const val TAG_SPLIT_CUSTOM_SEPARATORS = "tag_split_custom_separators"
+const val TAG_SPLIT_DEFAULTS_MIGRATED = "tag_split_defaults_migrated"
 const val MINIMUM_SONG_DURATION = "minimum_song_duration"
 const val MAXIMUM_SONG_DURATION = "maximum_song_duration"
 const val EXTRA_FORMATS_SCAN = "extra_formats_scan"
@@ -1483,10 +2019,15 @@ const val LAST_UPDATE_ID = "last_update_id"
 const val EXPERIMENTAL_UPDATES = "experimental_updates"
 const val START_DIRECTORY = "start_directory"
 const val SAVED_ARTWORK_COPYRIGHT_NOTICE_SHOWN = "saved_artwork_copyright_notice_shown"
+const val INSTAGRAM_STORY_INFO_SEEN = "instagram_story_info_seen"
 const val BALANCE_OFF_CENTER_HINT_SHOWN = "balance_off_center_hint_shown"
+const val PLAYBACK_DEATH_BATTERY_PROMPT_SHOWN = "playback_death_battery_prompt_shown"
 
 const val INITIALIZED_BLACKLIST = "initialized_blacklist"
 const val HIERARCHY_FOLDER_VIEW = "hierarchy_folder_view"
+const val HIERARCHY_FOLDER_VIEW_MIGRATED = "hierarchy_folder_view_migrated"
+const val NAVIGATION_RIBBON_DOWNLOADS_MIGRATED = "navigation_ribbon_downloads_migrated"
+const val LAST_FOLDER_PATH = "last_folder_path"
 const val SWIPE_ANYWHERE = "swipe_anywhere"
 const val SWIPE_UP_QUEUE = "swipe_up_queue"
 const val DISPLAY_NEXT_SONG = "display_next_song"
@@ -1497,5 +2038,6 @@ const val ACTIVE_NAMED_QUEUE_ID = "active_named_queue_id"
 const val REMEMBER_TRACK_POSITION = "remember_track_position"
 const val AUDIO_FOCUS_MODE = "audio_focus_mode"
 const val SESSION_RECOVERY = "session_recovery"
+const val PLAYBACK_DIAGNOSTICS = "playback_diagnostics"
 const val LASTFM_LOGIN = "lastfm_login"
 const val LISTENBRAINZ_LOGIN = "listenbrainz_login"

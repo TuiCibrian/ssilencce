@@ -27,7 +27,6 @@ import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import com.ssilencce.extensions.materialSharedAxis
 import com.ssilencce.ui.screen.MainActivity
-import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.ui.screen.player.PlayerViewModel
 import com.ssilencce.ui.theme.SsilencceTheme
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
@@ -36,7 +35,6 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 class EqualizerFragment : Fragment() {
     private val arguments: EqualizerFragmentArgs by navArgs()
 
-    private val libraryViewModel: LibraryViewModel by activityViewModel()
     private val equalizerViewModel: EqualizerViewModel by viewModel()
     private val playerViewModel: PlayerViewModel by activityViewModel()
 
@@ -49,7 +47,6 @@ class EqualizerFragment : Fragment() {
             setContent {
                 SsilencceTheme {
                     EqualizerScreen(
-                        libraryViewModel = libraryViewModel,
                         eqViewModel = equalizerViewModel,
                         onBackClick = { findNavController().navigateUp() },
                     )

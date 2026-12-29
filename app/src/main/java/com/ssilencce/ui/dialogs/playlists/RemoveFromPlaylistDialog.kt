@@ -17,42 +17,54 @@
 
 package com.ssilencce.ui.dialogs.playlists
 
-import android.app.Dialog
-import android.content.DialogInterface
 import android.os.Bundle
-import androidx.fragment.app.DialogFragment
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import com.ssilencce.R
 import com.ssilencce.data.local.room.SongEntity
 import com.ssilencce.extensions.EXTRA_SONGS
 import com.ssilencce.extensions.extraNotNull
 import com.ssilencce.extensions.toHtml
 import com.ssilencce.extensions.withArgs
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
+import com.ssilencce.ui.component.compose.container.ConfirmModal
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.util.TagWebsiteFilter
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
-class RemoveFromPlaylistDialog : DialogFragment() {
+class RemoveFromPlaylistDialog : AuroraModalDialogFragment() {
     private val libraryViewModel: LibraryViewModel by activityViewModel()
     private val songs: List<SongEntity> by extraNotNull(EXTRA_SONGS)
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val title: Int
-        val content: CharSequence
-        if (songs.size > 1) {
-            title = R.string.remove_songs_from_playlist_title
-            content = getString(R.string.remove_x_songs_from_playlist, songs.size).toHtml()
-        } else {
-            title = R.string.remove_song_from_playlist_title
-            content = getString(R.string.remove_song_x_from_playlist, TagWebsiteFilter.forEverywhere(songs[0].title) ?: songs[0].title).toHtml()
-        }
-        return MaterialAlertDialogBuilder(requireContext())
-            .setTitle(title)
-            .setMessage(content)
-            .setPositiveButton(R.string.remove_action) { _: DialogInterface, _: Int ->
+    @Composable
+    override fun ModalContent() {
+        val multiple = songs.size > 1
+        ConfirmModal(
+            title =
+                stringResource(
+                    if (multiple) {
+                        R.string.remove_songs_from_playlist_title
+                    } else {
+                        R.string.remove_song_from_playlist_title
+                    },
+                ),
+            message =
+                if (multiple) {
+                    stringResource(R.string.remove_x_songs_from_playlist, songs.size).toHtml().toString()
+                } else {
+                    stringResource(
+                        R.string.remove_song_x_from_playlist,
+                        TagWebsiteFilter.forEverywhere(songs[0].title) ?: songs[0].title,
+                    ).toHtml().toString()
+                },
+            confirmLabel = stringResource(R.string.remove_action),
+            dismissLabel = stringResource(R.string.action_cancel),
+            onConfirm = {
                 libraryViewModel.deleteSongsInPlaylist(songs)
-            }.setNegativeButton(android.R.string.cancel, null)
-            .create()
+                dismissAllowingStateLoss()
+            },
+            onDismissRequest = { dismissAllowingStateLoss() },
+        )
     }
 
     companion object {

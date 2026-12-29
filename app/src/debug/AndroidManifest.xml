@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: restrict cleartext traffic to the QA mock server host (10.0.2.2).
+     Release builds never merge this manifest and keep the strict HTTPS-only policy. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/network_security_config_debug" />
+</manifest>

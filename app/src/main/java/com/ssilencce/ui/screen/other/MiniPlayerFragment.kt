@@ -18,6 +18,8 @@
 package com.ssilencce.ui.screen.other
 
 import android.annotation.SuppressLint
+import android.content.SharedPreferences
+import android.graphics.Color
 import android.os.Bundle
 import android.text.style.ForegroundColorSpan
 import android.view.GestureDetector
@@ -28,8 +30,14 @@ import androidx.core.view.doOnAttach
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
+import androidx.preference.PreferenceManager
 import coil3.request.Disposable
+import coil3.size.Precision
+import coil3.size.Scale
+import coil3.size.Size
 import com.ssilencce.R
+import com.ssilencce.coil.crispCoverArtwork
+import com.ssilencce.coil.songArtworkCacheIdentity
 import com.ssilencce.coil.songImage
 import com.ssilencce.core.model.player.ProgressState
 import com.ssilencce.core.model.theme.NowPlayingButtonStyle
@@ -44,7 +52,10 @@ import com.ssilencce.ui.component.base.SkipButtonTouchHandler
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_NEXT
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
 import com.ssilencce.ui.screen.player.PlayerViewModel
+import com.ssilencce.ui.theme.AuroraAccent
+import com.ssilencce.ui.theme.applyCoverShape
 import com.ssilencce.ui.theme.auroraGlassDrawable
+import com.ssilencce.util.ACCENT_COLOR
 import com.ssilencce.util.Preferences
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -74,6 +85,13 @@ class MiniPlayerFragment :
 
     private var disposable: Disposable? = null
 
+    private val accentPreferenceListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == ACCENT_COLOR) {
+                view?.post { if (_binding != null) applyAuroraAccentProgress() }
+            }
+        }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onViewCreated(
         view: View,
@@ -97,15 +115,29 @@ class MiniPlayerFragment :
                 marginStart = 8.dp(requireContext())
             }
             binding.songTitle.textSize = 13.5f
-            binding.actionPlayPause.updateLayoutParams<android.view.ViewGroup.LayoutParams> {
-                width = 48.dp(requireContext())
-                height = 48.dp(requireContext())
-            }
         }
         binding.progressBar.installWavyAnimatorCleanup()
+        applyAuroraAccentProgress()
+        PreferenceManager
+            .getDefaultSharedPreferences(requireContext())
+            .registerOnSharedPreferenceChangeListener(accentPreferenceListener)
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
             playerViewModel.currentSongFlow.collect { currentSong ->
-                disposable = binding.image.songImage(currentSong)
+                val artworkSidePx =
+                    binding.image.layoutParams
+                        ?.width
+                        ?.takeIf { it > 0 }
+                        ?: 50.dp(requireContext())
+                val cacheKey =
+                    "miniplayer:bar:$artworkSidePx:${songArtworkCacheIdentity(requireContext(), currentSong)}"
+                disposable =
+                    binding.image.songImage(currentSong) {
+                        crispCoverArtwork()
+                        size(Size(artworkSidePx, artworkSidePx))
+                        precision(Precision.EXACT)
+                        scale(Scale.FILL)
+                        memoryCacheKey(cacheKey)
+                    }
                 binding.songTitle.isSelected = true
                 binding.songTitle.text = currentSong.nowPlayingTitle()
                 binding.songArtist.isSelected = true
@@ -140,7 +172,7 @@ class MiniPlayerFragment :
 
     fun setupImageStyle() {
         val cornerRadius = Preferences.getNowPlayingImageCornerRadius(requireContext())
-        binding.image.setCornerRadius((cornerRadius / 2).toFloat())
+        binding.image.applyCoverShape(Preferences.coverShape, (cornerRadius / 2).toFloat())
     }
 
     private fun setUpButtons() {
@@ -155,6 +187,12 @@ class MiniPlayerFragment :
         val isWavy = playerViewModel.isPlaying && Preferences.squigglySeekBar
         binding.progressBar.setAnimatedWave(isWavy)
         binding.progressBar.setWavy(isWavy)
+    }
+
+    private fun applyAuroraAccentProgress() {
+        if (!Preferences.isAuroraAppearance) return
+        val color = AuroraAccent.palette(Preferences.accentColor)?.primaryArgb ?: Color.WHITE
+        binding.progressBar.setIndicatorColor(color)
     }
 
     fun setupButtonStyle() {
@@ -195,6 +233,9 @@ class MiniPlayerFragment :
     }
 
     override fun onDestroyView() {
+        context?.let {
+            PreferenceManager.getDefaultSharedPreferences(it).unregisterOnSharedPreferenceChangeListener(accentPreferenceListener)
+        }
         disposable?.dispose()
         super.onDestroyView()
         _binding = null

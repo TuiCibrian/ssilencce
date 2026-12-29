@@ -20,9 +20,7 @@ package com.ssilencce.ui.dialogs.playlists
 import android.app.Dialog
 import android.content.DialogInterface
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,6 +36,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,19 +76,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.ssilencce.R
 import com.ssilencce.data.local.room.PlaylistWithSongs
 import com.ssilencce.data.model.Song
@@ -97,11 +93,12 @@ import com.ssilencce.extensions.extraNotNull
 import com.ssilencce.extensions.media.songCountStr
 import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.withArgs
-import com.ssilencce.ui.component.compose.BottomSheetDialogSurface
 import com.ssilencce.ui.component.compose.EmptyView
 import com.ssilencce.ui.component.compose.MediaImage
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
+import com.ssilencce.ui.component.feedback.feedbackBottomChromeAnchor
 import com.ssilencce.ui.screen.library.LibraryViewModel
-import com.ssilencce.ui.theme.SsilencceTheme
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 sealed class AddToPlaylistUiState(
@@ -123,47 +120,36 @@ sealed class AddToPlaylistUiState(
     ) : AddToPlaylistUiState(false)
 }
 
-class AddToPlaylistDialog : BottomSheetDialogFragment() {
+@OptIn(ExperimentalMaterial3Api::class)
+class AddToPlaylistDialog : AuroraSheetDialogFragment() {
     private val libraryViewModel: LibraryViewModel by activityViewModel()
     private val songs by extraNotNull<List<Song>>(EXTRA_SONGS)
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val dialog = super.onCreateDialog(savedInstanceState)
-        (dialog as? BottomSheetDialog)?.let {
-            it.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        }
-        return dialog
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(
-                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        super.onCreateDialog(savedInstanceState).apply {
+            (this as? BottomSheetDialog)?.window?.setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
             )
-            setContent {
-                SsilencceTheme {
-                    AddToPlaylistScreen(
-                        songs = songs,
-                        onCreatePlaylistClick = {
-                            val dialog = CreatePlaylistDialog.create(songs)
-                            dialog.callback(
-                                object : CreatePlaylistDialog.PlaylistCreatedCallback {
-                                    override fun playlistCreated() {
-                                        dismiss()
-                                    }
-                                },
-                            )
-                            dialog.show(childFragmentManager, "CREATE_PLAYLIST")
-                        },
-                        onDismiss = { dismiss() },
-                    )
-                }
-            }
         }
+
+    @Composable
+    override fun SheetContent() {
+        AddToPlaylistScreen(
+            songs = songs,
+            onCreatePlaylistClick = {
+                val dialog = CreatePlaylistDialog.create(songs)
+                dialog.callback(
+                    object : CreatePlaylistDialog.PlaylistCreatedCallback {
+                        override fun playlistCreated() {
+                            dismiss()
+                        }
+                    },
+                )
+                dialog.show(childFragmentManager, "CREATE_PLAYLIST")
+            },
+            onDismiss = { dismiss() },
+        )
+    }
 
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
     @Composable
@@ -195,13 +181,14 @@ class AddToPlaylistDialog : BottomSheetDialogFragment() {
             }
         }
 
-        BottomSheetDialogSurface {
+        AuroraSheetSurface {
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .wrapContentHeight()
-                        .nestedScroll(rememberNestedScrollInteropConnection()),
+                        .imePadding()
+                        .navigationBarsPadding(),
             ) {
                 BottomSheetDefaults.DragHandle(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -227,7 +214,8 @@ class AddToPlaylistDialog : BottomSheetDialogFragment() {
                                 ) {
                                     Text(
                                         text = stringResource(R.string.select_playlists_title),
-                                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                     )
 
@@ -272,7 +260,7 @@ class AddToPlaylistDialog : BottomSheetDialogFragment() {
                                         IconButton(onClick = { searchQuery = "" }) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_cancel_24dp),
-                                                contentDescription = null,
+                                                contentDescription = stringResource(R.string.clear_action),
                                             )
                                         }
                                     }
@@ -382,6 +370,7 @@ class AddToPlaylistDialog : BottomSheetDialogFragment() {
                     ) {
                         ElevatedCard(
                             shape = CircleShape,
+                            modifier = Modifier.feedbackBottomChromeAnchor(),
                         ) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),

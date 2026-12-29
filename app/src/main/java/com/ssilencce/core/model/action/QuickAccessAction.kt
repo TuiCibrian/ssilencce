@@ -30,8 +30,8 @@ enum class QuickAccessAction(
         titleRes = R.string.quick_access_tempo_title,
     ),
     PlayQueue(
-        iconRes = R.drawable.ic_queue_music_24dp,
-        titleRes = R.string.playing_queue_label,
+        iconRes = R.drawable.ic_queue_24dp,
+        titleRes = R.string.queue_label,
     ),
     TagEditor(
         iconRes = R.drawable.ic_edit_24dp,

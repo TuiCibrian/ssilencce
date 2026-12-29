@@ -58,18 +58,14 @@
             android:scrollbars="none"
             tools:listitem="@layout/item_list" />
 
-        <com.google.android.material.textview.MaterialTextView
+        <com.ssilencce.ui.component.views.AuroraEmptyStateView
             android:id="@android:id/empty"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-            android:text="@string/empty_label"
-            android:textAlignment="center"
-            android:textAppearance="?textAppearanceHeadline5"
-            android:textColor="?android:attr/textColorSecondary"
             android:visibility="gone"
+            app:emptyIcon="@drawable/ic_music_note_24dp"
+            app:emptyTitle="@string/empty_label"
             tools:visibility="visible" />
 
         <com.google.android.material.progressindicator.CircularProgressIndicator
@@ -88,7 +84,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:paddingHorizontal="16dp"
         android:paddingBottom="8dp"
         android:visibility="gone" />
 

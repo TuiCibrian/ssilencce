@@ -22,7 +22,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputLayout
 import com.ssilencce.R
 import com.ssilencce.coil.DEFAULT_ALBUM_IMAGE
@@ -34,6 +33,7 @@ import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.webSearch
 import com.ssilencce.ui.component.base.AbsTagEditorActivity
 import com.ssilencce.ui.component.views.getPlaceholderDrawable
+import com.ssilencce.ui.dialogs.SimpleConfirmDialogFragment
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
@@ -56,6 +56,14 @@ class AlbumTagEditorActivity : AbsTagEditorActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        supportFragmentManager.setFragmentResultListener(DESTRUCTIVE_REQUEST_KEY, this) { _, result ->
+            if (result.getBoolean(SimpleConfirmDialogFragment.RESULT_CONFIRMED)) {
+                destructiveConfirmed = true
+                save()
+            } else {
+                destructiveConfirmed = false
+            }
+        }
         viewModel.artworkResult.observe(this) { artwork ->
             setImageBitmap(artwork?.toBitmap()?.getResized(1080))
         }
@@ -153,14 +161,15 @@ class AlbumTagEditorActivity : AbsTagEditorActivity() {
                 DESTRUCTIVE_FIELDS.any { it.propertyKey == key }
             }
         if (destructiveChanged && !destructiveConfirmed && viewModel.writableUris.size > 1) {
-            destructiveConfirmed = true
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.tag_editor_destructive_title)
-                .setMessage(getString(R.string.tag_editor_destructive_message, viewModel.writableUris.size))
-                .setPositiveButton(R.string.tag_editor_destructive_confirm) { _, _ -> save() }
-                .setNegativeButton(android.R.string.cancel) { _, _ -> destructiveConfirmed = false }
-                .setOnCancelListener { destructiveConfirmed = false }
-                .show()
+            SimpleConfirmDialogFragment.show(
+                manager = supportFragmentManager,
+                tag = "DESTRUCTIVE_CONFIRM",
+                requestKey = DESTRUCTIVE_REQUEST_KEY,
+                title = getString(R.string.tag_editor_destructive_title),
+                message = getString(R.string.tag_editor_destructive_message, viewModel.writableUris.size),
+                confirmLabel = getString(R.string.tag_editor_destructive_confirm),
+                destructive = true,
+            )
             return
         }
         destructiveConfirmed = false
@@ -195,6 +204,8 @@ class AlbumTagEditorActivity : AbsTagEditorActivity() {
         get() = dirtyPropertyMap()
 
     private companion object {
+        const val DESTRUCTIVE_REQUEST_KEY = "album_destructive_confirm"
+
         val ALBUM_FIELDS =
             listOf(
                 TagEditField.ALBUM,

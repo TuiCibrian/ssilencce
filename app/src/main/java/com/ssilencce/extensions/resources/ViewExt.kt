@@ -18,6 +18,7 @@
 package com.ssilencce.extensions.resources
 
 import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
@@ -33,6 +34,7 @@ import android.view.ViewTreeObserver
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.AnimationUtils
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.CompoundButton
 import android.widget.ImageButton
@@ -77,6 +79,7 @@ import com.ssilencce.R
 import com.ssilencce.extensions.dip
 import com.ssilencce.extensions.resolveColor
 import com.ssilencce.ui.component.views.MorphicIconButton
+import com.ssilencce.ui.theme.AURORA_NAVIGATION_ANIMATION_MS
 import com.ssilencce.util.Preferences
 import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
@@ -84,6 +87,7 @@ import io.noties.markwon.core.MarkwonTheme
 import io.noties.markwon.html.HtmlPlugin
 import me.zhanghai.android.fastscroll.FastScroller
 import me.zhanghai.android.fastscroll.FastScrollerBuilder
+import java.util.WeakHashMap
 import com.google.android.material.R as M3R
 
 const val SSILENCCE_ANIM_TIME = 350L
@@ -678,14 +682,88 @@ inline fun Context.createSsilencceBalloon(
     }
 }
 
+private val AuroraNavigationInterpolator = PathInterpolator(.4f, 0f, .2f, 1f)
+private val bottomMarginAnimators = WeakHashMap<View, BottomMarginAnimation>()
+
+private class BottomMarginAnimation(
+    val animator: ValueAnimator,
+    val target: Int,
+)
+
+/**
+ * Animated bottom margin used by the Aurora quick-search field for keyboard-hidden navigation/More
+ * row changes. The first call after inflation snaps into place (the field is not laid out yet);
+ * later calls follow the shared navigation motion. While an animation to the same target runs,
+ * repeated callbacks from the animated library margins do not restart it.
+ */
+fun View.animateBottomMargin(target: Int) {
+    bottomMarginAnimators[this]?.let { running ->
+        if (running.animator.isRunning && running.target == target) return
+        running.animator.cancel()
+    }
+    val params = layoutParams as? ViewGroup.MarginLayoutParams ?: return
+    if (!isLaidOut || params.bottomMargin == target) {
+        if (params.bottomMargin != target) {
+            params.bottomMargin = target
+            requestLayout()
+        }
+        return
+    }
+    val view = this
+    val animator =
+        ValueAnimator.ofInt(params.bottomMargin, target).apply {
+            duration = AURORA_NAVIGATION_ANIMATION_MS.toLong()
+            interpolator = AuroraNavigationInterpolator
+            addUpdateListener { animation ->
+                (view.layoutParams as? ViewGroup.MarginLayoutParams)?.let { animated ->
+                    animated.bottomMargin = animation.animatedValue as Int
+                    // Changing a margin in place does not schedule a layout pass; without this
+                    // the field stays at whatever frame was last laid out mid-animation.
+                    view.requestLayout()
+                }
+            }
+            addListener(
+                object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (bottomMarginAnimators[view]?.animator === animation) {
+                            bottomMarginAnimators.remove(view)
+                        }
+                    }
+                },
+            )
+            start()
+        }
+    bottomMarginAnimators[view] = BottomMarginAnimation(animator, target)
+}
+
+/**
+ * Sets a bottom margin immediately, cancelling any [animateBottomMargin] tween on the view. Used
+ * by the pinned search field while the keyboard animation owns its position: the keyboard frames
+ * must win over a navigation-row tween, not run a second animation next to it.
+ */
+fun View.setBottomMarginNow(target: Int) {
+    bottomMarginAnimators.remove(this)?.animator?.cancel()
+    val params = layoutParams as? ViewGroup.MarginLayoutParams ?: return
+    if (params.bottomMargin == target) return
+    params.bottomMargin = target
+    requestLayout()
+}
+
 fun BottomSheetBehavior<*>.peekHeightAnimate(value: Int): Animator =
     ObjectAnimator.ofInt(this, "peekHeight", value).apply {
-        duration = SSILENCCE_ANIM_TIME
+        duration = AURORA_NAVIGATION_ANIMATION_MS.toLong()
+        interpolator = AuroraNavigationInterpolator
         start()
     }
 
 fun AppBarLayout.setupStatusBarForeground() {
-    statusBarForeground = MaterialShapeDrawable.createWithElevationOverlay(context)
+    // Aurora's floating header is fully transparent (Option H1): no status-bar band.
+    statusBarForeground =
+        if (Preferences.isAuroraAppearance) {
+            null
+        } else {
+            MaterialShapeDrawable.createWithElevationOverlay(context)
+        }
 }
 
 fun CompoundButton.animateToggle() = post { isChecked = !isChecked }

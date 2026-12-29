@@ -9,7 +9,7 @@ enum class SpecialShuffleMode(
     val composerDependent: Boolean = false,
 ) {
     PureRandom(
-        R.drawable.ic_shuffle_24dp,
+        R.drawable.ic_pure_random_24dp,
         R.string.shuffle_mode_pure_random,
         R.string.shuffle_mode_pure_random_description,
     ),
@@ -29,7 +29,7 @@ enum class SpecialShuffleMode(
         R.string.shuffle_mode_most_played_albums_description,
     ),
     MostPlayedAlbumArtists(
-        R.drawable.ic_artist_24dp,
+        R.drawable.ic_album_artist_24dp,
         R.string.shuffle_mode_most_played_album_artists,
         R.string.shuffle_mode_most_played_album_artists_description,
     ),
@@ -55,7 +55,7 @@ enum class SpecialShuffleMode(
         R.string.shuffle_mode_recently_added_description,
     ),
     Combined(
-        R.drawable.ic_shuffle_on_24dp,
+        R.drawable.ic_smart_mix_24dp,
         R.string.shuffle_mode_combined,
         R.string.shuffle_mode_combined_description,
     ),

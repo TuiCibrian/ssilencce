@@ -14,6 +14,8 @@ import com.ssilencce.core.model.tag.BatchTagEditPlan
 import com.ssilencce.core.model.tag.BatchWriteReport
 import com.ssilencce.core.model.tag.CoverOperation
 import com.ssilencce.core.model.tag.CoverWriteStatus
+import com.ssilencce.core.model.tag.CustomTagOperation
+import com.ssilencce.core.model.tag.CustomTagWriteResult
 import com.ssilencce.core.model.tag.FieldWriteResult
 import com.ssilencce.core.model.tag.FieldWriteStatus
 import com.ssilencce.core.model.tag.FileWriteReport
@@ -52,6 +54,7 @@ class MetadataWriter : KoinComponent {
     private val lock = Any()
 
     private var properties = mapOf<String, String?>()
+    private var customTagOperations: Map<String, CustomTagOperation> = emptyMap()
     private var explicitReplayGainProperties: Map<String, String?>? = null
     private var pictureBitmap: Bitmap? = null
     private var pictureDeleted = false
@@ -73,6 +76,12 @@ class MetadataWriter : KoinComponent {
             this.properties = propertyMap
         }
 
+    /** Custom tag operations expected for the next [write], verified by read-back. */
+    fun customTagOperations(operations: Map<String, CustomTagOperation>) =
+        synchronized(lock) {
+            this.customTagOperations = operations
+        }
+
     /**
      * Replaces the ReplayGain values for the next write. Null preserves the canonical values that
      * are already present in each file.
@@ -88,15 +97,18 @@ class MetadataWriter : KoinComponent {
     ) = withContext(IO) {
         try {
             val results = mutableListOf<WriteResultInternal>()
+            val touched = LinkedHashSet<EditTarget.Content>()
             val picture = createPicture(target)
             val pictureThumbFile = createPictureThumbFile(picture)
             val attempted = target.contents.size
+            val pendingCustomOperations = synchronized(lock) { customTagOperations }
             for (content in target.contents) {
                 currentCoroutineContext().ensureActive()
                 val result: kotlin.Result<WriteResultInternal> =
                     try {
-                        kotlin.Result.success(
+                        var internal =
                             contentResolver.openFileDescriptor(content.uri, "rw")?.use { fd ->
+                                touched += content
                                 val pictureResult = writePicture(picture, fd)
                                 val propertyWrite = writePropertyMap(fd, properties)
                                 WriteResultInternal(
@@ -104,8 +116,14 @@ class MetadataWriter : KoinComponent {
                                     pictureResult = pictureResult,
                                     propertiesResult = if (propertyWrite.saved) Result.Wrote else Result.Failed,
                                 )
-                            } ?: WriteResultInternal(content),
-                        )
+                            } ?: WriteResultInternal(content)
+                        if (internal.propertiesResult == Result.Wrote && pendingCustomOperations.isNotEmpty()) {
+                            val verified = TagWriteVerifier.verifyCustom(pendingCustomOperations, readPropertyMap(content.uri).orEmpty())
+                            if (verified.any { it.status != FieldWriteStatus.WRITTEN && it.status != FieldWriteStatus.CLEARED }) {
+                                internal = internal.copy(propertiesResult = Result.Failed)
+                            }
+                        }
+                        kotlin.Result.success(internal)
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (throwable: Throwable) {
@@ -141,12 +159,16 @@ class MetadataWriter : KoinComponent {
                     successContents,
                     failed = writeFailures + scanFailureCount,
                     scanned = successContents.size - scanFailureCount,
+                    touched = touched.toList(),
                 )
             } else {
-                WriteResult(emptyList(), failed = attempted, scanned = 0)
+                WriteResult(emptyList(), failed = attempted, scanned = 0, touched = touched.toList())
             }
         } finally {
-            synchronized(lock) { explicitReplayGainProperties = null }
+            synchronized(lock) {
+                explicitReplayGainProperties = null
+                customTagOperations = emptyMap()
+            }
         }
     }
 
@@ -162,9 +184,10 @@ class MetadataWriter : KoinComponent {
     ) = withContext(IO) {
         require(plan.isValid) { "Batch tag plan contains a blank Set value" }
         val requestedFields = plan.changedFields
+        val requestedCustomTags = plan.customTags.keys
         val coverRequested = cover.hasChange
-        if (contents.isEmpty() || (requestedFields.isEmpty() && !coverRequested)) {
-            return@withContext BatchWriteReport(emptyList(), requestedFields, coverRequested)
+        if (contents.isEmpty() || (requestedFields.isEmpty() && requestedCustomTags.isEmpty() && !coverRequested)) {
+            return@withContext BatchWriteReport(emptyList(), requestedFields, coverRequested, requestedCustomTags)
         }
         val reports = mutableListOf<FileWriteReport>()
         val savedForScan = mutableListOf<EditTarget.Content>()
@@ -203,7 +226,13 @@ class MetadataWriter : KoinComponent {
                 if (written.bytesChanged) {
                     savedForScan.add(content)
                 }
-                reports.add(written.report)
+                reports.add(
+                    if (written.bytesChanged) {
+                        written.report.copy(bytesChanged = true)
+                    } else {
+                        written.report
+                    },
+                )
                 onProgress(index + 1, contents.size)
             }
         } catch (cancellation: CancellationException) {
@@ -239,7 +268,7 @@ class MetadataWriter : KoinComponent {
                 }
             }
         refreshCoverArtwork(cover, finalReports, albumIdBySongId)
-        BatchWriteReport(finalReports, requestedFields, coverRequested)
+        BatchWriteReport(finalReports, requestedFields, coverRequested, requestedCustomTags)
     }
 
     private suspend fun writeOneFile(
@@ -286,6 +315,7 @@ class MetadataWriter : KoinComponent {
         }
         contentResolver.notifyChange(content.uri, null)
         var fieldResults: List<FieldWriteResult> = emptyList()
+        var customResults: List<CustomTagWriteResult> = emptyList()
         if (filePlan.hasChanges) {
             val after = readPropertyMap(content.uri)
             if (after == null) {
@@ -294,12 +324,41 @@ class MetadataWriter : KoinComponent {
             }
             val before = propertyWrite?.before.orEmpty()
             fieldResults = TagWriteVerifier.verify(filePlan, before, after)
+            customResults = TagWriteVerifier.verifyCustom(filePlan.customTags, after)
+        }
+        val textStatus = TagWriteVerifier.fileStatus(fieldResults, customResults)
+        if (textStatus == FileWriteStatus.FAILED) {
+            // Bytes were rewritten while saving, but read-back verified none of the requested
+            // text/custom operations (for example a custom tag the format rejected or rewrote).
+            // Restore the journal backup when available so the file is not left with unverified
+            // changes; if the restore fails the backup stays in the journal and the report stays
+            // undoable through holdsChanges (FAILED + bytesChanged).
+            val detail = rollback(journal, backup)
+            return WroteFile(
+                FileWriteReport(
+                    songId = content.id,
+                    fileName = content.displayName(),
+                    status = FileWriteStatus.FAILED,
+                    fields = fieldResults,
+                    detail = detail,
+                    overrides = plan.perSong[content.id].orEmpty(),
+                    coverStatus =
+                        if (detail == "rolled_back") {
+                            if (coverRequested) CoverWriteStatus.NOT_ATTEMPTED else CoverWriteStatus.KEPT
+                        } else {
+                            writtenCoverStatus
+                        },
+                    customTags = customResults,
+                    bytesChanged = true,
+                ),
+                true,
+            )
         }
         var coverStatus = writtenCoverStatus
         if (coverRequested) {
             coverStatus = verifyCover(content.uri, cover)
         }
-        val status = combineFileStatus(TagWriteVerifier.fileStatus(fieldResults), coverStatus)
+        val status = combineFileStatus(textStatus, coverStatus)
         return WroteFile(
             FileWriteReport(
                 songId = content.id,
@@ -308,6 +367,8 @@ class MetadataWriter : KoinComponent {
                 fields = fieldResults,
                 overrides = plan.perSong[content.id].orEmpty(),
                 coverStatus = coverStatus,
+                customTags = customResults,
+                bytesChanged = true,
             ),
             true,
         )
@@ -602,6 +663,10 @@ class MetadataWriter : KoinComponent {
             detail = "cancelled",
             overrides = plan.perSong[content.id].orEmpty(),
             coverStatus = if (coverRequested) CoverWriteStatus.NOT_ATTEMPTED else CoverWriteStatus.KEPT,
+            customTags =
+                filePlan.customTags.map { (name, operation) ->
+                    CustomTagWriteResult(name, operation, FieldWriteStatus.NOT_ATTEMPTED)
+                },
         )
     }
 
@@ -623,6 +688,10 @@ class MetadataWriter : KoinComponent {
             detail = detail,
             overrides = plan.perSong[content.id].orEmpty(),
             coverStatus = if (coverRequested) CoverWriteStatus.NOT_ATTEMPTED else CoverWriteStatus.KEPT,
+            customTags =
+                filePlan.customTags.map { (name, operation) ->
+                    CustomTagWriteResult(name, operation, FieldWriteStatus.NOT_ATTEMPTED)
+                },
         )
     }
 
@@ -660,6 +729,8 @@ class MetadataWriter : KoinComponent {
         val contents: List<EditTarget.Content>,
         val failed: Int = 0,
         val scanned: Int = 0,
+        /** Files whose descriptor was opened for writing, including failed/exception paths. */
+        val touched: List<EditTarget.Content> = emptyList(),
     ) {
         val isSuccess: Boolean
             get() = contents.isNotEmpty() && failed == 0 && scanned == contents.size
@@ -676,7 +747,7 @@ class MetadataWriter : KoinComponent {
         val bytesChanged: Boolean,
     )
 
-    private class WriteResultInternal(
+    private data class WriteResultInternal(
         val content: EditTarget.Content,
         val pictureResult: Result = Result.Failed,
         val propertiesResult: Result = Result.Failed,

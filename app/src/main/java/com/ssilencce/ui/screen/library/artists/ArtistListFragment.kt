@@ -28,12 +28,11 @@ import androidx.recyclerview.widget.GridLayoutManager
 import com.ssilencce.R
 import com.ssilencce.core.model.CategoryInfo
 import com.ssilencce.core.model.GridViewType
-import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.sort.ArtistSortMode
 import com.ssilencce.data.model.Artist
 import com.ssilencce.extensions.navigation.artistDetailArgs
 import com.ssilencce.extensions.navigation.asFragmentExtras
-import com.ssilencce.extensions.showToast
 import com.ssilencce.ui.IArtistCallback
 import com.ssilencce.ui.adapters.artist.ArtistAdapter
 import com.ssilencce.ui.component.base.AbsRecyclerViewCustomGridSizeFragment
@@ -41,7 +40,10 @@ import com.ssilencce.ui.component.base.QuickSearchable
 import com.ssilencce.ui.component.base.matchesQuickSearch
 import com.ssilencce.ui.component.menu.onArtistMenu
 import com.ssilencce.ui.component.menu.onArtistsMenu
+import com.ssilencce.ui.screen.library.LibraryPickContract
 import com.ssilencce.ui.screen.library.ReloadType
+import com.ssilencce.ui.screen.library.isPickMode
+import com.ssilencce.ui.screen.library.pickContext
 import com.ssilencce.util.Preferences
 
 open class ArtistListFragment :
@@ -58,8 +60,6 @@ open class ArtistListFragment :
                 ArtistListKind.Composers -> R.string.composers_label
             }
 
-    override val isShuffleVisible: Boolean = true
-
     override val emptyMessageRes: Int
         get() =
             when (kind) {
@@ -69,6 +69,10 @@ open class ArtistListFragment :
 
     private var allArtists: List<Artist> = emptyList()
     override var quickSearchQuery: String = ""
+
+    /** Pick mode (run-12 fw2): taps toggle the multi-selection instead of navigating. */
+    private val isPickMode: Boolean
+        get() = arguments.isPickMode()
 
     override fun onViewCreated(
         view: View,
@@ -103,27 +107,6 @@ open class ArtistListFragment :
             }
     }
 
-    override fun onShuffleClicked() {
-        super.onShuffleClicked()
-        adapter?.dataSet?.let {
-            playerViewModel
-                .openShuffle(
-                    providers = it,
-                    mode = Preferences.artistShuffleMode,
-                    entity =
-                        when (kind) {
-                            ArtistListKind.Artists -> ShuffleGroupEntity.Artist
-                            ArtistListKind.AlbumArtists -> ShuffleGroupEntity.AlbumArtist
-                            ArtistListKind.Composers -> ShuffleGroupEntity.Composer
-                        },
-                ).observe(viewLifecycleOwner) { success ->
-                    if (success) {
-                        showToast(R.string.artists_shuffle)
-                    }
-                }
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         reloadArtists()
@@ -151,13 +134,48 @@ open class ArtistListFragment :
         val itemLayoutRes = itemLayoutRes
         notifyLayoutResChanged(itemLayoutRes)
         val dataSet: List<Artist> = if (adapter == null) ArrayList() else adapter!!.dataSet
-        return ArtistAdapter(mainActivity, dataSet, itemLayoutRes, ArtistSortMode.AllArtists, this)
+        return ArtistAdapter(
+            mainActivity,
+            dataSet,
+            itemLayoutRes,
+            ArtistSortMode.AllArtists,
+            this,
+            queueSourceType =
+                when (kind) {
+                    ArtistListKind.Artists -> QueueSource.Type.Artist
+                    ArtistListKind.AlbumArtists -> QueueSource.Type.AlbumArtist
+                    ArtistListKind.Composers -> QueueSource.Type.Composer
+                },
+        ).apply {
+            pickMode = isPickMode
+            onPickSelectionChanged = { activity?.invalidateOptionsMenu() }
+        }
+    }
+
+    /** Returns the picked artist names to the caller and pops back. */
+    private fun confirmArtistPick() {
+        val values =
+            adapter
+                ?.pickSelection()
+                ?.map { it.name }
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+        if (values.isEmpty()) return
+        parentFragmentManager.setFragmentResult(
+            LibraryPickContract.RESULT_REQUEST_KEY,
+            LibraryPickContract.pickResult(
+                context = arguments.pickContext(),
+                values = values,
+            ),
+        )
+        findNavController().popBackStack()
     }
 
     override fun artistClick(
         artist: Artist,
         sharedElements: Array<Pair<View, String>>?,
     ) {
+        if (isPickMode) return
         findNavController().navigate(
             R.id.nav_artist_detail,
             artistDetailArgs(artist),
@@ -179,12 +197,21 @@ open class ArtistListFragment :
         artists.onArtistsMenu(this, menuItem)
     }
 
+    override fun onPrepareMenu(menu: Menu) {
+        super.onPrepareMenu(menu)
+        menu.findItem(LibraryPickContract.PICK_CONFIRM_ITEM_ID)?.isEnabled =
+            (adapter?.pickSelection()?.size ?: 0) > 0
+    }
+
     override fun onCreateMenu(
         menu: Menu,
         inflater: MenuInflater,
     ) {
         super.onCreateMenu(menu, inflater)
         ArtistSortMode.AllArtists.createMenu(menu)
+        if (isPickMode) {
+            with(LibraryPickContract) { menu.addPickConfirmItem(getString(R.string.downloads_pick_confirm)) }
+        }
         if (kind == ArtistListKind.Artists && !albumArtistsTabVisible) {
             menu.add(0, R.id.action_album_artist, 0, R.string.show_album_artists).apply {
                 isCheckable = true
@@ -194,6 +221,10 @@ open class ArtistListFragment :
     }
 
     override fun onMenuItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == LibraryPickContract.PICK_CONFIRM_ITEM_ID) {
+            confirmArtistPick()
+            return true
+        }
         if (item.itemId == R.id.action_album_artist && kind == ArtistListKind.Artists) {
             item.isChecked = !item.isChecked
             Preferences.onlyAlbumArtists = item.isChecked
@@ -249,6 +280,10 @@ open class ArtistListFragment :
     override fun onMediaContentChanged() {
         super.onMediaContentChanged()
         reloadArtists()
+    }
+
+    override fun onArtistImageChanged() {
+        adapter?.notifyDataSetChanged()
     }
 
     override fun onPause() {

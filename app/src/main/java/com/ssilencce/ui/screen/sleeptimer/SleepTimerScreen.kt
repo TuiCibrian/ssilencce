@@ -28,7 +28,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -38,7 +37,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,11 +63,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ssilencce.R
 import com.ssilencce.playback.SleepTimerEndTime
 import com.ssilencce.ui.component.compose.BottomSheetDialogSurface
 import com.ssilencce.ui.component.compose.aurora.AuroraUnavailableRow
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.AuroraSheetHeader
 import com.ssilencce.ui.theme.SliderTokens
 import com.ssilencce.util.Preferences
 import kotlin.math.round
@@ -172,9 +171,9 @@ fun SleepTimerBottomSheet(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
 
-            Text(
-                text = stringResource(R.string.action_sleep_timer),
-                style = MaterialTheme.typography.headlineSmallEmphasized,
+            AuroraSheetHeader(
+                title = stringResource(R.string.action_sleep_timer),
+                onBack = null,
             )
 
             Column(
@@ -306,8 +305,9 @@ fun SleepTimerBottomSheet(
 
                         Spacer(Modifier.height(4.dp))
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             OutlinedButton(
@@ -317,16 +317,13 @@ fun SleepTimerBottomSheet(
                                     )
                                     viewModel.setTimerState(value = 15f)
                                 },
-                                shape = ButtonGroupDefaults.connectedLeadingButtonShape,
-                                contentPadding = PaddingValues(8.dp),
+                                shape = ShapeDefaults.Small,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                 enabled = uiState.isRunning.not(),
-                                modifier = Modifier.weight(1f),
                             ) {
                                 Text(
                                     text = stringResource(R.string.sleep_timer_15_mins),
                                     style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
 
@@ -338,15 +335,12 @@ fun SleepTimerBottomSheet(
                                     viewModel.setTimerState(value = 45f)
                                 },
                                 shape = ShapeDefaults.Small,
-                                contentPadding = PaddingValues(8.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                 enabled = uiState.isRunning.not(),
-                                modifier = Modifier.weight(1f),
                             ) {
                                 Text(
                                     text = stringResource(R.string.sleep_timer_45_mins),
                                     style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
 
@@ -358,15 +352,12 @@ fun SleepTimerBottomSheet(
                                     viewModel.setTimerState(value = 60f)
                                 },
                                 shape = ShapeDefaults.Small,
-                                contentPadding = PaddingValues(8.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                 enabled = uiState.isRunning.not(),
-                                modifier = Modifier.weight(1f),
                             ) {
                                 Text(
                                     text = stringResource(R.string.sleep_timer_1_hour),
                                     style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
 
@@ -377,16 +368,13 @@ fun SleepTimerBottomSheet(
                                     )
                                     viewModel.setTimerState(value = 120f)
                                 },
-                                shape = ButtonGroupDefaults.connectedTrailingButtonShape,
-                                contentPadding = PaddingValues(8.dp),
+                                shape = ShapeDefaults.Small,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                 enabled = uiState.isRunning.not(),
-                                modifier = Modifier.weight(1f),
                             ) {
                                 Text(
                                     text = stringResource(R.string.sleep_timer_2_hour),
                                     style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -685,35 +673,18 @@ private fun EndAtTimePickerDialog(
             initialMinute = initialMinute,
             is24Hour = true,
         )
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            tonalElevation = 6.dp,
-            modifier = Modifier.padding(24.dp),
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.sleep_timer_end_at),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                TimeInput(state = timePickerState)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.sleep_timer_cancel_current_timer))
-                    }
-                    TextButton(onClick = { onConfirm(timePickerState.hour, timePickerState.minute) }) {
-                        Text(stringResource(R.string.sleep_timer_set_action))
-                    }
-                }
-            }
-        }
+    AuroraModal(
+        title = stringResource(R.string.sleep_timer_end_at),
+        onDismissRequest = onDismiss,
+        dismissLabel = stringResource(R.string.sleep_timer_cancel_current_timer),
+        confirmLabel = stringResource(R.string.sleep_timer_set_action),
+        onDismiss = onDismiss,
+        onConfirm = { onConfirm(timePickerState.hour, timePickerState.minute) },
+    ) {
+        TimeInput(
+            state = timePickerState,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        )
     }
 }
 
@@ -747,7 +718,7 @@ private fun SwitchButton(
         ) {
             Text(
                 text = text,
-                maxLines = 1,
+                maxLines = 3,
                 style = MaterialTheme.typography.labelLargeEmphasized,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),

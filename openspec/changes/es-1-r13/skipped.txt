@@ -1,0 +1,73 @@
+audio_cutter_format_m4a|identical in both languages (technical format name)
+audio_cutter_format_mp3|identical in both languages (technical format name)
+audio_cutter_format_ogg|identical in both languages (technical format name)
+notification_upcoming_item|identical in both languages (placeholder-only format string)
+batch_tag_editor_field_status|identical in both languages (placeholder-only format string)
+batch_tag_editor_skipped_line|identical in both languages (placeholder-only format string)
+replay_gain_scan_failure_detail|identical in both languages (placeholder-only format string)
+pref_audio_focus_entries|array with only @string references
+pref_audio_focus_values|*_values array (technical preference values)
+pref_decoder_mode_entries|array with only @string references
+pref_decoder_mode_values|*_values array (technical preference values)
+pref_backup_frequency_entries|array with only @string references
+pref_backup_frequency_values|*_values array (technical preference values)
+pref_appbar_mode_entries|array with only @string references
+pref_appbar_mode_values|*_values array (technical preference values)
+pref_song_video_display_mode_entries|array with only @string references
+pref_song_video_display_mode_values|*_values array (technical preference values)
+pref_notification_style_entries|array with only @string references
+pref_notification_style_values|*_values array (technical preference values)
+pref_notification_background_entries|array with only @string references
+pref_notification_background_values|*_values array (technical preference values)
+pref_song_title_mode_entries|array with only @string references
+pref_song_title_mode_values|*_values array (technical preference values)
+pref_hide_website_info_entries|array with only @string references
+pref_hide_website_info_values|*_values array (technical preference values)
+pref_tab_titles_mode_entries|array with only @string references
+pref_tab_titles_mode_values|*_values array (technical preference values)
+widget_small_layout_style_entries|array with only @string references
+widget_small_layout_style_values|*_values array (technical preference values)
+pref_shuffle_behavior_entries|array with only @string references
+pref_shuffle_behavior_values|*_values array (technical preference values)
+pref_repeat_song_end_entries|array with only @string references
+pref_repeat_song_end_values|*_values array (technical preference values)
+pref_repeat_queue_end_entries|array with only @string references
+pref_repeat_queue_end_values|*_values array (technical preference values)
+pref_album_shuffle_mode_entries|array with only @string references
+pref_album_shuffle_mode_values|*_values array (technical preference values)
+pref_artist_shuffle_mode_entries|array with only @string references
+pref_artist_shuffle_mode_values|*_values array (technical preference values)
+pref_shuffle_album_song_order_entries|array with only @string references
+pref_shuffle_album_song_order_values|*_values array (technical preference values)
+pref_shuffle_artist_song_order_entries|array with only @string references
+pref_shuffle_artist_song_order_values|*_values array (technical preference values)
+pref_shuffle_path_song_order_entries|array with only @string references
+pref_shuffle_path_song_order_values|*_values array (technical preference values)
+pref_previous_button_entries|array with only @string references
+pref_previous_button_values|*_values array (technical preference values)
+pref_seek_controls_min_duration_entries|array with only @string references
+pref_seek_controls_min_duration_values|*_values array (technical preference values)
+queue_next_mode_entries|array with only @string references
+queue_next_mode_values|*_values array (technical preference values)
+pref_queue_same_source_entries|array with only @string references
+pref_queue_same_source_values|*_values array (technical preference values)
+pref_image_size_entries|array with only @string references
+pref_image_size_values|*_values array (technical preference values)
+pref_recursive_folder_action_entries|array with only @string references
+pref_recursive_folder_action_values|*_values array (technical preference values)
+pref_album_merge_field_entries|array with only @string references
+pref_album_merge_field_values|*_values array (technical preference values)
+pref_tag_split_separator_entries|array with only @string references
+pref_tag_split_separator_values|*_values array (technical preference values)
+pref_tag_split_separator_default_values|*_values array (technical preference values)
+pref_play_on_startup_entries|array with only @string references
+pref_play_on_startup_values|*_values array (technical preference values)
+pref_lyrics_file_format_entries|array with only @string references
+pref_lyrics_file_format_values|*_values array (technical preference values)
+pref_playlists_cutoff_entries|array with only @string references
+pref_playlists_cutoff_values|*_values array (technical preference values)
+pref_update_mode_titles|array with only @string references
+pref_update_mode_values|*_values array (technical preference values)
+pref_language_codes|technical language codes, identical in both languages
+pref_lock_screen_wallpaper_entries|array with only @string references
+pref_lock_screen_wallpaper_values|*_values array (technical preference values)

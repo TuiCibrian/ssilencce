@@ -21,9 +21,12 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.LayoutRes
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
+import com.ssilencce.R
 import com.ssilencce.coil.DEFAULT_GENRE_IMAGE
 import com.ssilencce.data.model.Genre
+import com.ssilencce.extensions.isActivated
 import com.ssilencce.extensions.loadPaletteImage
 import com.ssilencce.extensions.media.asNumberOfSongs
 import com.ssilencce.extensions.media.asSectionName
@@ -50,6 +53,30 @@ class GenreAdapter(
         notifyDataSetChanged()
     }
 
+    /** Pick mode (run-12 fw2): taps toggle the multi-selection instead of navigating. */
+    var pickMode: Boolean = false
+
+    /** Notified with the selection size whenever the pick selection changes. */
+    var onPickSelectionChanged: ((Int) -> Unit)? = null
+
+    private val pickedGenres = mutableListOf<Genre>()
+
+    /** Currently picked genres, in selection order. */
+    fun pickSelection(): List<Genre> = pickedGenres.toList()
+
+    fun isPickSelected(genre: Genre): Boolean = pickedGenres.any { it.name == genre.name }
+
+    private fun togglePickSelection(
+        genre: Genre,
+        position: Int,
+    ) {
+        if (!pickedGenres.removeAll { it.name == genre.name }) {
+            pickedGenres.add(genre)
+        }
+        if (position >= 0) notifyItemChanged(position)
+        onPickSelectionChanged?.invoke(pickedGenres.size)
+    }
+
     init {
         setHasStableIds(true)
     }
@@ -67,6 +94,13 @@ class GenreAdapter(
         position: Int,
     ) {
         val genre = dataSet[position]
+        if (pickMode) {
+            holder.isActivated = isPickSelected(genre)
+            ViewCompat.setStateDescription(
+                holder.itemView,
+                if (isPickSelected(genre)) holder.itemView.context.getString(R.string.downloads_pick_selected) else null,
+            )
+        }
         holder.title?.text = genre.name
         holder.text?.text = genre.songCount.asNumberOfSongs(holder.itemView.context)
         holder.loadPaletteImage(genre, DEFAULT_GENRE_IMAGE)
@@ -91,7 +125,17 @@ class GenreAdapter(
             get() = dataSet[bindingAdapterPosition]
 
         override fun onClick(view: View) {
-            callback?.genreClick(genre)
+            if (pickMode) {
+                togglePickSelection(genre, bindingAdapterPosition)
+            } else {
+                callback?.genreClick(genre)
+            }
+        }
+
+        override fun onLongClick(view: View): Boolean {
+            if (!pickMode) return super.onLongClick(view)
+            togglePickSelection(genre, bindingAdapterPosition)
+            return true
         }
 
         init {

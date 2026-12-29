@@ -1,0 +1,8 @@
+# avatar-crop-load-fw12f tasks
+
+- [x] Capture and verify the populated emulator baseline (app data tar, DB/WAL/SHM, ordered logical dump, prefs, settings, MediaStore audio/images, raw hashes) before any mutation.
+- [x] Install the baseline debug APK with `-r` (no data clear) and reproduce Profile > Edit profile > Change photo > system photo picker > photo on the emulator; capture logcat showing the real `ImageCropProcessor` failure (`bounds open returned null` on the diagnostic build) and the "Couldn't open the selected image." UI result.
+- [x] Fix the shared launch path (`ImageCropActivity.intent`/onCreate: URI as data/ClipData + FLAG_GRANT_READ_URI_PERMISSION, data-first read) and the shared decode path (`ImageCropProcessor.decodeBounded`: API 28+ bounded `ImageDecoder` with software allocator/sample size, repaired sampled `BitmapFactory` + EXIF fallback, explicit failure logging; failure message kept only for genuinely undecodable files).
+- [x] Build and install the fixed debug APK with `-r`; prove avatar, playlist cover create/edit and artist image crop through the system photo picker with before/after logcat and screenshots/UI evidence.
+- [x] Restore the exact captured baseline (complete raw app data tar, DB/WAL/SHM, prefs, settings/library; remove only owned crop cache), verify raw tree/hash and ordered logical equality, guest sync, graceful stop via own helper copy and confirm actual emulator/qemu exit; write `.orchestra/DEVICE_RELEASED`.
+- [x] Run the shared build gate for `:app:compileGithubDebugKotlin :app:compileFdroidDebugKotlin :app:compilePlaystoreDebugKotlin` (plus own `:app:assembleGithubDebug`), format touched Kotlin files, one focused self-review, write DOCS_DELTA.md / PROGRESS.md / QA_REPORT.md and STATUS.

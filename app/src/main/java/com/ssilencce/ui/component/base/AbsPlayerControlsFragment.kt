@@ -30,8 +30,8 @@ import android.view.ViewConfiguration
 import android.widget.TextView
 import androidx.annotation.CallSuper
 import androidx.annotation.LayoutRes
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
-import androidx.media3.common.Player
 import com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -46,12 +46,18 @@ import com.ssilencce.extensions.getShapeAppearanceModel
 import com.ssilencce.extensions.launchAndRepeatWithViewLifecycle
 import com.ssilencce.extensions.media.asReadableDuration
 import com.ssilencce.extensions.resources.applyColor
+import com.ssilencce.playback.RepeatPolicy
+import com.ssilencce.playback.RepeatUiTab
+import com.ssilencce.playback.basicPreset
 import com.ssilencce.ui.component.preferences.dialog.ExtraInfoPreferenceDialog
 import com.ssilencce.ui.component.views.MusicSlider
 import com.ssilencce.ui.screen.MainActivity
 import com.ssilencce.ui.screen.player.PlayerAnimator
 import com.ssilencce.ui.screen.player.PlayerViewModel
+import com.ssilencce.ui.screen.player.RepeatOptionsDialog
 import com.ssilencce.ui.screen.player.SeekToDialogFragment
+import com.ssilencce.ui.screen.player.repeatIconRes
+import com.ssilencce.ui.screen.player.repeatLabelRes
 import com.ssilencce.util.ANIMATE_PLAYER_CONTROL
 import com.ssilencce.util.DISPLAY_ALBUM_TITLE
 import com.ssilencce.util.DISPLAY_EXTRA_INFO
@@ -86,6 +92,7 @@ abstract class AbsPlayerControlsFragment(
     protected open val playPauseFab: FloatingActionButton? = null
     protected open val musicSlider: MusicSlider? = null
     protected open val repeatButton: MaterialButton? = null
+    protected open val queueRepeatButton: MaterialButton? = null
     protected open val shuffleButton: MaterialButton? = null
     protected open val songTotalTime: TextView? = null
     protected open val songCurrentProgress: TextView? = null
@@ -100,7 +107,17 @@ abstract class AbsPlayerControlsFragment(
         get() = playerViewModel.shuffleModeEnabled
 
     protected val isRepeatModeOn: Boolean
-        get() = playerViewModel.repeatMode != Player.REPEAT_MODE_OFF || playerViewModel.isRepeatLoadNextPauseActive
+        get() {
+            val state = playerViewModel.repeatSettings
+            return if (playerViewModel.repeatUiTab == RepeatUiTab.Advanced || state.basicPreset() == null) {
+                state.songEnd != RepeatPolicy.SongEnd.PlayNext
+            } else {
+                RepeatPolicy.isRepeatActive(state)
+            }
+        }
+
+    protected val isQueueRepeatModeOn: Boolean
+        get() = playerViewModel.repeatSettings.queueEnd == RepeatPolicy.QueueEnd.RepeatQueue
 
     private var lastPlaybackControlsColor: Int = 0
     private var lastDisabledPlaybackControlsColor: Int = 0
@@ -154,13 +171,11 @@ abstract class AbsPlayerControlsFragment(
             }
         }
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
-            playerViewModel.repeatModeFlow.collect { repeatMode ->
-                onUpdateRepeatMode(repeatMode)
-            }
-        }
-        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
-            playerViewModel.repeatLoadNextPauseFlow.collect {
-                onRepeatLoadNextPauseChanged()
+            combine(
+                playerViewModel.repeatSettingsFlow,
+                playerViewModel.repeatUiTabFlow,
+            ) { _, _ -> Unit }.collect {
+                onUpdateRepeatMode()
             }
         }
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
@@ -189,6 +204,8 @@ abstract class AbsPlayerControlsFragment(
     override fun onStart() {
         super.onStart()
         playerAnimator = onCreatePlayerAnimator()
+        repeatButton?.setOnLongClickListener(this)
+        queueRepeatButton?.setOnClickListener(this)
         if (Preferences.circularPlayButton) {
             playPauseFab?.shapeAppearanceModel =
                 requireContext().getShapeAppearanceModel(
@@ -224,6 +241,10 @@ abstract class AbsPlayerControlsFragment(
                 val preferRemainingTime = Preferences.preferRemainingTime
                 Preferences.preferRemainingTime = !preferRemainingTime
             }
+
+            queueRepeatButton -> {
+                showRepeatOptions()
+            }
         }
     }
 
@@ -234,7 +255,16 @@ abstract class AbsPlayerControlsFragment(
                 .show(childFragmentManager, "NOW_PLAYING_EXTRA_INFO")
             return true
         }
+        if (view === repeatButton) {
+            playerViewModel.cycleRepeatSongEnd()
+            return true
+        }
         return false
+    }
+
+    /** Opens the shared repeat modal; every player style routes its repeat button here. */
+    protected fun showRepeatOptions() {
+        RepeatOptionsDialog.show(requireActivity().supportFragmentManager)
     }
 
     override fun onSkipButtonHold(direction: Int) {
@@ -270,14 +300,17 @@ abstract class AbsPlayerControlsFragment(
 
                 override fun onStartTrackingTouch(slider: MusicSlider) {
                     seekStartProgress = playerViewModel.progress.coerceAtLeast(0L)
+                    playerFragment?.onSeekInteraction(true)
                 }
 
                 override fun onStopTrackingTouch(slider: MusicSlider) {
                     playerViewModel.seekTo(slider.value.toLong())
+                    playerFragment?.onSeekInteraction(false)
                 }
 
                 override fun onSeekCancelled(slider: MusicSlider) {
                     onUpdateSlider(seekStartProgress, playerViewModel.duration)
+                    playerFragment?.onSeekInteraction(false)
                 }
             },
         )
@@ -309,25 +342,46 @@ abstract class AbsPlayerControlsFragment(
 
     protected abstract fun onUpdatePlayPause(isPlaying: Boolean)
 
-    open fun onUpdateRepeatMode(repeatMode: Int) {
-        val loadNextPause = playerViewModel.isRepeatLoadNextPauseActive
-        val iconResource =
-            when {
-                loadNextPause -> R.drawable.ic_repeat_pause_24dp
-                repeatMode == Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_one_24dp
-                else -> R.drawable.ic_repeat_24dp
-            }
+    open fun onUpdateRepeatMode() {
+        val state = playerViewModel.repeatSettings
+        val advanced = playerViewModel.repeatUiTab == RepeatUiTab.Advanced
+        queueRepeatButton?.isVisible = advanced
         repeatButton?.let {
-            it.setIconResource(iconResource)
+            it.setIconResource(if (advanced) state.songEnd.repeatIconRes() else state.repeatIconRes())
             it.applyColor(
-                getPlaybackControlsColor(repeatMode != Player.REPEAT_MODE_OFF || loadNextPause),
+                getPlaybackControlsColor(isRepeatModeOn),
                 isIconButton = true,
             )
+            val context = it.context
+            it.contentDescription =
+                if (advanced) {
+                    context.getString(
+                        R.string.repeat_song_end_state,
+                        context.getString(state.songEnd.repeatLabelRes()),
+                    )
+                } else {
+                    context.getString(
+                        R.string.repeat_options_summary,
+                        context.getString(state.songEnd.repeatLabelRes()),
+                        context.getString(state.queueEnd.repeatLabelRes()),
+                    )
+                }
+            it.tooltipText = context.getString(R.string.repeat_options_title)
         }
-    }
-
-    protected open fun onRepeatLoadNextPauseChanged() {
-        onUpdateRepeatMode(playerViewModel.repeatMode)
+        queueRepeatButton?.let {
+            it.setIconResource(state.queueEnd.repeatIconRes())
+            it.applyColor(
+                getPlaybackControlsColor(isQueueRepeatModeOn),
+                isIconButton = true,
+            )
+            val context = it.context
+            it.contentDescription =
+                context.getString(
+                    R.string.repeat_queue_end_state,
+                    context.getString(state.queueEnd.repeatLabelRes()),
+                )
+            it.tooltipText = context.getString(R.string.repeat_queue_end_title)
+        }
     }
 
     open fun onUpdateShuffleMode(
@@ -336,12 +390,24 @@ abstract class AbsPlayerControlsFragment(
     ) {
         shuffleButton?.let {
             it.setIconResource(
-                if (randomize) R.drawable.ic_randomize_24dp else R.drawable.ic_shuffle_24dp,
+                when {
+                    randomize -> R.drawable.ic_randomize_24dp
+                    shuffleModeEnabled -> R.drawable.ic_shuffle_on_24dp
+                    else -> R.drawable.ic_play_in_order_24dp
+                },
             )
             it.applyColor(
                 getPlaybackControlsColor(shuffleModeEnabled),
                 isIconButton = true,
             )
+            it.contentDescription =
+                it.context.getString(
+                    when {
+                        randomize -> R.string.randomize_on
+                        shuffleModeEnabled -> R.string.shuffle_on
+                        else -> R.string.shuffle_off
+                    },
+                )
         }
     }
 

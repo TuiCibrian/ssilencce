@@ -14,7 +14,7 @@
         <menu>
             <item
                 android:id="@+id/action_add_to_playing_queue"
-                android:title="@string/playing_queue_label"/>
+                android:title="@string/queue_label"/>
             <item
                 android:id="@+id/action_add_to_playlist"
                 android:title="@string/playlist_label"/>
@@ -23,6 +23,14 @@
     <item
         android:id="@+id/action_tag_editor"
         android:title="@string/action_tag_editor"/>
+    <item
+        android:id="@+id/action_set_artist_image"
+        android:title="@string/set_artist_image"
+        android:visible="false"/>
+    <item
+        android:id="@+id/action_reset_artist_image"
+        android:title="@string/reset_artist_image"
+        android:visible="false"/>
     <item
         android:id="@+id/action_calculate_replay_gain"
         android:title="@string/action_calculate_replay_gain"/>

@@ -19,6 +19,8 @@
             android:name="com.ssilencce.ui.screen.player.cover.CoverPagerFragment"
             android:layout_width="0dp"
             android:layout_height="0dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="16dp"
             app:layout_constraintDimensionRatio="1:1"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
@@ -62,8 +64,8 @@
                 style="?materialIconButtonStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:contentDescription="@string/playing_queue_label"
-                app:icon="@drawable/ic_queue_music_24dp"
+                android:contentDescription="@string/queue_label"
+                app:icon="@drawable/ic_queue_24dp"
                 app:iconTint="?colorOnSurface"/>
 
             <com.google.android.material.button.MaterialButton

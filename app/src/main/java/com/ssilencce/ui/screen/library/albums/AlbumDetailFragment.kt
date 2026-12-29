@@ -24,6 +24,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import androidx.appcompat.widget.PopupMenu
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.doOnPreDraw
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
@@ -35,7 +36,8 @@ import com.google.android.material.transition.MaterialArcMotion
 import com.google.android.material.transition.MaterialContainerTransform
 import com.ssilencce.R
 import com.ssilencce.coil.albumImage
-import com.ssilencce.core.model.shuffle.OpenShuffleMode
+import com.ssilencce.core.model.library.PlayAllScreenType
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.model.sort.SortKey
 import com.ssilencce.core.sort.AlbumSortMode
 import com.ssilencce.core.sort.SongSortMode
@@ -47,7 +49,6 @@ import com.ssilencce.data.remote.lastfm.model.LastFmAlbum
 import com.ssilencce.databinding.FragmentAlbumDetailBinding
 import com.ssilencce.extensions.applyHorizontalWindowInsets
 import com.ssilencce.extensions.dp
-import com.ssilencce.extensions.isLandscape
 import com.ssilencce.extensions.materialSharedAxis
 import com.ssilencce.extensions.media.asReadableDuration
 import com.ssilencce.extensions.media.displayArtistName
@@ -76,10 +77,13 @@ import com.ssilencce.ui.component.base.AbsMainActivityFragment
 import com.ssilencce.ui.component.base.QuickSearchHost
 import com.ssilencce.ui.component.base.QuickSearchState
 import com.ssilencce.ui.component.base.matchesDetailQuery
+import com.ssilencce.ui.component.compose.library.LibraryPlayAllHeaderSpec
+import com.ssilencce.ui.component.compose.library.bindLibraryPlayAllHeader
 import com.ssilencce.ui.component.menu.onAlbumMenu
 import com.ssilencce.ui.component.menu.onAlbumsMenu
 import com.ssilencce.ui.component.menu.onSongMenu
 import com.ssilencce.ui.component.menu.onSongsMenu
+import com.ssilencce.ui.screen.library.playAllFromHeader
 import com.ssilencce.util.Preferences
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
@@ -116,6 +120,7 @@ class AlbumDetailFragment :
     private var allSongs: List<Song> = emptyList()
     private var quickSearchQuery: String = ""
     private var quickSearchHost: QuickSearchHost? = null
+    private val playAllHeaderState = mutableStateOf<LibraryPlayAllHeaderSpec?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -153,7 +158,6 @@ class AlbumDetailFragment :
                 miniPlayerMargin = libraryViewModel.getMiniPlayerMargin(),
                 barMargin = libraryViewModel.getFabMargin(),
                 navigationHeightProvider = { mainActivity.navigationHeightWithInsets },
-                extraBottomPadding = 16.dp(resources),
                 queryProvider = { quickSearchQuery },
                 onQueryChanged = { query ->
                     quickSearchQuery = query
@@ -174,6 +178,11 @@ class AlbumDetailFragment :
 
     private fun getAlbum(): Album = detailViewModel.getAlbum()
 
+    private fun currentQueueSource(): QueueSource? =
+        getAlbum()
+            .takeUnless { it == Album.empty }
+            ?.let { QueueSource.album(it.id, it.displayName()) }
+
     private fun createSongAdapters() {
         val itemLayoutRes =
             if (Preferences.compactAlbumSongView) {
@@ -193,7 +202,7 @@ class AlbumDetailFragment :
                     layoutRes = itemLayoutRes,
                     sortMode = SongSortMode.AlbumSongs,
                     callback = this,
-                ),
+                ).also { it.queueSource = currentQueueSource() },
             )
         }
     }
@@ -233,13 +242,7 @@ class AlbumDetailFragment :
                         getAlbum().year.takeIf { it > 0 },
                         getAlbum().duration.asReadableDuration(readableFormat = true).takeIf { Preferences.showAlbumDuration },
                     )
-                headerBinding.playAction.setOnClickListener {
-                    playerViewModel.openQueue(visibleSongs(), shuffleMode = OpenShuffleMode.Off)
-                }
-                headerBinding.shuffleAction.setOnClickListener {
-                    playerViewModel.openAndShuffleQueue(visibleSongs())
-                }
-                headerBinding.searchAction?.setOnClickListener { goToSearch() }
+                headerBinding.playAllHeader?.bindLibraryPlayAllHeader(playAllHeaderState)
             }
 
         songHeaderAdapter =
@@ -309,6 +312,7 @@ class AlbumDetailFragment :
         allSongs = album.songs
         createSongAdapters()
         updateConcatAdapter()
+        updatePlayAllHeader()
         applyQuickSearch()
         loadSimilarContent(album)
         loadWiki(album)
@@ -320,6 +324,31 @@ class AlbumDetailFragment :
         } else {
             songAdapters.flatMap { it.dataSet }
         }
+
+    private fun updatePlayAllHeader() {
+        val album = getAlbum()
+        playAllHeaderState.value =
+            if (album == Album.empty || allSongs.isEmpty()) {
+                null
+            } else {
+                LibraryPlayAllHeaderSpec(
+                    songCount = allSongs.size,
+                    sourceName = album.displayName(),
+                    mode = Preferences.playAllMode(PlayAllScreenType.AlbumDetail),
+                    onModeSelected = { mode ->
+                        Preferences.setPlayAllMode(PlayAllScreenType.AlbumDetail, mode)
+                        updatePlayAllHeader()
+                    },
+                    onPlay = {
+                        playerViewModel.playAllFromHeader(
+                            songs = visibleSongs(),
+                            source = currentQueueSource(),
+                            mode = Preferences.playAllMode(PlayAllScreenType.AlbumDetail),
+                        )
+                    },
+                )
+            }
+    }
 
     private fun applyQuickSearch() {
         if (songAdapters.isEmpty()) return
@@ -409,7 +438,7 @@ class AlbumDetailFragment :
         songs: List<Song>,
         menuItem: MenuItem,
     ) {
-        songs.onSongsMenu(this, menuItem)
+        songs.onSongsMenu(this, menuItem, currentQueueSource())
     }
 
     override fun albumClick(
@@ -442,9 +471,6 @@ class AlbumDetailFragment :
         menuInflater: MenuInflater,
     ) {
         menuInflater.inflate(R.menu.menu_album_detail, menu)
-        if (!isLandscape()) {
-            menu.removeItem(R.id.action_search)
-        }
         menu
             .findItem(R.id.action_toggle_compact_song_view)
             ?.isChecked = Preferences.compactAlbumSongView

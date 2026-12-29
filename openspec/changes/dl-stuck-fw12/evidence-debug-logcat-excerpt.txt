@@ -1,0 +1,25 @@
+﻿12-12 11:43:42.762 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:43.311 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:43.821 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:44.367 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:44.931 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:45.479 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:46.041 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:46.574 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:47.113 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:47.644 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:48.176 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:48.703 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:49.279 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:49.839 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:50.391 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:50.936 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:51.497 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:52.029 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:52.540 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:52.549 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:54.082 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:55.877 I/WM-Processor( 5830): Moving WorkSpec (d782fc35-20e3-4a06-b971-9c46d39ea46c) to the foreground
+12-12 11:43:55.928 I/WM-WorkerWrapper( 5830): Worker result SUCCESS for Work [ id=d782fc35-20e3-4a06-b971-9c46d39ea46c, class=com.ssilencce.data.download.DownloadWorker, tags={ com.ssilencce.data.download.DownloadWorker } ]
+12-12 11:44:11.039 D/WM-WorkerWrapper( 2283): Starting work for com.google.apps.tiktok.contrib.work.TikTokListenableWorker
+12-12 11:44:11.066 I/WM-WorkerWrapper( 2283): Worker result SUCCESS for Work [ id=1a0f1073-5e54-4f55-9d22-2bbe3de3fbc6, tags={ com.google.apps.tiktok.contrib.work.TikTokListenableWorker,com.google.apps.tiktok.sync.impl.workmanager.SyncWorker,TikTokWorker#com.google.apps.tiktok.sync.impl.workmanager.SyncWorker } ]

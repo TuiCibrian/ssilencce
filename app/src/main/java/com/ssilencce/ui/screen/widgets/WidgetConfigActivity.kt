@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -45,6 +44,7 @@ import com.ssilencce.core.appwidgets.WallpaperThemeProvider
 import com.ssilencce.core.appwidgets.state.WidgetSettings
 import com.ssilencce.core.appwidgets.state.WidgetSettingsStore
 import com.ssilencce.core.appwidgets.state.WidgetThemeMode
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
 import com.ssilencce.ui.theme.SsilencceTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -165,7 +165,7 @@ private fun WidgetConfigScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CircularProgressIndicator()
+            AuroraLoadingIndicator()
         }
         return
     }

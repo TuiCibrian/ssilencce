@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ssilencce.R
 
@@ -40,7 +41,7 @@ fun TipView(
         ) {
             Icon(
                 painter = icon,
-                contentDescription = "Tip Icon",
+                contentDescription = stringResource(R.string.tip_icon_content_description),
             )
 
             Text(

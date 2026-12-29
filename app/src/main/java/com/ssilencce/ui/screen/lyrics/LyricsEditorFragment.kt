@@ -42,6 +42,7 @@ class LyricsEditorFragment : Fragment() {
                 SsilencceTheme {
                     LyricsEditorScreen(
                         song = song,
+                        startInSync = args.startInSync,
                         onBackClick = {
                             findNavController().navigateUp()
                         },

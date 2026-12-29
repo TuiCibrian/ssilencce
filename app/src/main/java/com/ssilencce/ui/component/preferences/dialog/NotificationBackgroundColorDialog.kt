@@ -17,10 +17,6 @@
 
 package com.ssilencce.ui.component.preferences.dialog
 
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,7 +27,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,9 +34,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -56,55 +51,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.ssilencce.R
 import com.ssilencce.core.model.player.NotificationBackgroundMode
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSheetHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
 import com.ssilencce.util.Preferences
 import java.util.Locale
 import android.graphics.Color as AndroidColor
 
 /**
- * Bottom sheet for the custom notification background color. Selecting a color stores it and
- * switches the background mode to custom.
+ * Sheet for the custom notification background color. Selecting a color stores it and switches
+ * the background mode to custom.
  */
-class NotificationBackgroundColorDialog : BottomSheetDialogFragment() {
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setContent {
-                SsilencceTheme {
-                    NotificationBackgroundColorContent(
-                        currentColor = Preferences.notificationCustomBackgroundColor,
-                        onColorSelected = { color ->
-                            Preferences.notificationCustomBackgroundColor = color
-                            Preferences.notificationBackgroundMode = NotificationBackgroundMode.Custom
-                            dismissAllowingStateLoss()
-                        },
-                        onDismiss = { dismissAllowingStateLoss() },
-                    )
-                }
-            }
-        }
-
-    override fun onStart() {
-        super.onStart()
-        (dialog as? BottomSheetDialog)?.behavior?.apply {
-            state = BottomSheetBehavior.STATE_EXPANDED
-            skipCollapsed = true
-        }
+class NotificationBackgroundColorDialog : AuroraSheetDialogFragment() {
+    @Composable
+    override fun SheetContent() {
+        NotificationBackgroundColorContent(
+            currentColor = Preferences.notificationCustomBackgroundColor,
+            onColorSelected = { color ->
+                Preferences.notificationCustomBackgroundColor = color
+                Preferences.notificationBackgroundMode = NotificationBackgroundMode.Custom
+                dismissAllowingStateLoss()
+            },
+        )
     }
 
     companion object {
@@ -131,11 +106,11 @@ private val presetColors =
         Color(0xFFFFF3E0),
     )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationBackgroundColorContent(
     currentColor: Int,
     onColorSelected: (Int) -> Unit,
-    onDismiss: () -> Unit,
 ) {
     val themeBackground = MaterialTheme.colorScheme.surfaceContainerHigh
     val isCustomColor = currentColor != 0
@@ -158,117 +133,109 @@ private fun NotificationBackgroundColorContent(
         )
     val customHex = String.format(Locale.ROOT, "#%06X", 0xFFFFFF and customColor.toArgb())
 
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 640.dp)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
+    AuroraSheetSurface {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
         ) {
-            Text(
-                text = stringResource(R.string.notification_background_color_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f),
+            BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
+            AuroraSheetHeader(
+                title = stringResource(R.string.notification_background_color_title),
+                onBack = null,
             )
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_close_24dp),
-                    contentDescription = stringResource(R.string.close_action),
-                )
-            }
-        }
-
-        Text(
-            text = stringResource(R.string.notification_background_color_description),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Text(
-            text = stringResource(R.string.notification_background_color_presets),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 16.dp, bottom = 12.dp),
-        )
-
-        presetColors.chunked(5).forEach { rowColors ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(bottom = 12.dp),
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 16.dp),
             ) {
-                rowColors.forEach { color ->
-                    val hex = String.format(Locale.ROOT, "#%06X", 0xFFFFFF and color.toArgb())
-                    BackgroundColorDot(
-                        color = color,
-                        selected = isCustomColor && color.toArgb() == currentColor,
-                        label = stringResource(R.string.notification_background_color_swatch, hex),
-                        onClick = { onColorSelected(color.toArgb()) },
+                Text(
+                    text = stringResource(R.string.notification_background_color_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Text(
+                    text = stringResource(R.string.notification_background_color_presets),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 12.dp),
+                )
+
+                presetColors.chunked(5).forEach { rowColors ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    ) {
+                        rowColors.forEach { color ->
+                            val hex = String.format(Locale.ROOT, "#%06X", 0xFFFFFF and color.toArgb())
+                            BackgroundColorDot(
+                                color = color,
+                                selected = isCustomColor && color.toArgb() == currentColor,
+                                label = stringResource(R.string.notification_background_color_swatch, hex),
+                                onClick = { onColorSelected(color.toArgb()) },
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.notification_background_color_custom_section),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(customColor)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
                     )
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        text = customHex,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                BackgroundColorSlider(
+                    label = stringResource(R.string.notification_background_color_hue),
+                    value = customHue,
+                    valueRange = 0f..360f,
+                    onValueChange = { customHue = it },
+                )
+                BackgroundColorSlider(
+                    label = stringResource(R.string.notification_background_color_saturation),
+                    value = customSaturation,
+                    valueRange = 0f..1f,
+                    onValueChange = { customSaturation = it },
+                )
+                BackgroundColorSlider(
+                    label = stringResource(R.string.notification_background_color_brightness),
+                    value = customBrightness,
+                    valueRange = 0.1f..1f,
+                    onValueChange = { customBrightness = it },
+                )
+
+                Button(
+                    onClick = { onColorSelected(customColor.toArgb()) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) {
+                    Text(stringResource(R.string.notification_background_color_apply))
                 }
             }
         }
-
-        Text(
-            text = stringResource(R.string.notification_background_color_custom_section),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
-        )
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(customColor)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-            )
-            Spacer(Modifier.width(16.dp))
-            Text(
-                text = customHex,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        BackgroundColorSlider(
-            label = stringResource(R.string.notification_background_color_hue),
-            value = customHue,
-            valueRange = 0f..360f,
-            onValueChange = { customHue = it },
-        )
-        BackgroundColorSlider(
-            label = stringResource(R.string.notification_background_color_saturation),
-            value = customSaturation,
-            valueRange = 0f..1f,
-            onValueChange = { customSaturation = it },
-        )
-        BackgroundColorSlider(
-            label = stringResource(R.string.notification_background_color_brightness),
-            value = customBrightness,
-            valueRange = 0.1f..1f,
-            onValueChange = { customBrightness = it },
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Button(
-            onClick = { onColorSelected(customColor.toArgb()) },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.notification_background_color_apply))
-        }
-
-        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -302,19 +269,27 @@ private fun BackgroundColorDot(
     Box(
         modifier =
             Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(color)
-                .border(
-                    width = if (selected) 3.dp else 1.dp,
-                    color =
-                        if (selected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        },
-                    shape = CircleShape,
-                ).clickable(onClick = onClick)
+                .size(48.dp)
+                .clickable(onClick = onClick)
                 .semantics { contentDescription = label },
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(
+                        width = if (selected) 3.dp else 1.dp,
+                        color =
+                            if (selected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                        shape = CircleShape,
+                    ),
+        )
+    }
 }

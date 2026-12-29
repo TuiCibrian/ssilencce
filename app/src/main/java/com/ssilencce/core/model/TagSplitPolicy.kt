@@ -88,6 +88,7 @@ object TagSplitPolicy {
     const val DEFAULT_SEPARATOR_PREFERENCE = "semicolon"
 
     private const val MAX_SPLIT_CACHE_ENTRIES = 20_000
+    private const val MAX_SPLIT_NAME_ENTRIES = 8_192
     private const val ARTIST_ID_OFFSET = 30_000_000_000L
     private const val GENRE_ID_OFFSET = 40_000_000_000L
     private const val SYNTHETIC_ID_RANGE = 0x1_0000_0000L
@@ -146,6 +147,38 @@ object TagSplitPolicy {
         return result
     }
 
+    /**
+     * Joins the split values of [value] with ", " for single-line display (rows, now playing,
+     * notifications). Display-only: the stored tag value is never rewritten from this. Callers
+     * gate on the relevant [TagSplitField] being enabled.
+     */
+    fun joinedForDisplay(
+        value: String?,
+        settings: TagSplitSettings,
+    ): String {
+        val normalized = normalizeName(value) ?: return ""
+        return split(normalized, settings).joinToString(", ")
+    }
+
+    /**
+     * Joins [values] with the first configured separator for writing a single tag value
+     * (e.g. downloads). The semicolon token is written as "; " (the library-wide separator);
+     * when no separator is configured the default is likewise "; ".
+     */
+    fun joinForWriting(
+        values: Collection<String>,
+        settings: TagSplitSettings,
+    ): String {
+        val distinct =
+            values
+                .mapNotNull { normalizeName(it) }
+                .distinctBy { it.lowercase(Locale.ROOT) }
+        if (distinct.isEmpty()) return ""
+        val separator = settings.separators.firstOrNull { it.isNotEmpty() } ?: ";"
+        val writeSeparator = if (separator == ";") "; " else separator
+        return distinct.joinToString(writeSeparator)
+    }
+
     fun sanitizeCustomSeparators(values: Iterable<String>): List<String> {
         val result = mutableListOf<String>()
         val seen = mutableSetOf<String>()
@@ -191,7 +224,11 @@ object TagSplitPolicy {
         id: Long,
         name: String,
     ) {
-        normalizeName(name)?.let { splitArtistNames[id] = it }
+        val normalized = normalizeName(name) ?: return
+        if (splitArtistNames.size >= MAX_SPLIT_NAME_ENTRIES && !splitArtistNames.containsKey(id)) {
+            splitArtistNames.clear()
+        }
+        splitArtistNames[id] = normalized
     }
 
     fun splitArtistName(id: Long): String? = splitArtistNames[id]
@@ -200,7 +237,11 @@ object TagSplitPolicy {
         id: Long,
         name: String,
     ) {
-        normalizeName(name)?.let { splitGenreNames[id] = it }
+        val normalized = normalizeName(name) ?: return
+        if (splitGenreNames.size >= MAX_SPLIT_NAME_ENTRIES && !splitGenreNames.containsKey(id)) {
+            splitGenreNames.clear()
+        }
+        splitGenreNames[id] = normalized
     }
 
     fun splitGenreName(id: Long): String? = splitGenreNames[id]

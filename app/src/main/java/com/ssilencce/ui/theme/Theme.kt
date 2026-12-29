@@ -5,13 +5,23 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.unit.dp
+import androidx.preference.PreferenceManager
 import com.ssilencce.R
 import com.ssilencce.core.model.player.PlayerColorScheme
+import com.ssilencce.core.model.theme.UiThemePreset
+import com.ssilencce.extensions.observeKeyAsState
+import com.ssilencce.util.ACCENT_COLOR
+import com.ssilencce.util.AURORA_AMOLED_BLACK
 import com.ssilencce.util.Preferences
+import com.ssilencce.util.UI_CORNER_RADIUS
+import com.ssilencce.util.UI_TEXT_SCALE
 
 private val lightScheme =
     lightColorScheme(
@@ -98,11 +108,22 @@ fun SsilencceTheme(
     dynamicColor: Boolean = Preferences.isMaterialYouTheme,
     content: @Composable () -> Unit,
 ) {
-    val accentColor = Preferences.accentColor
+    val context = LocalContext.current
+    val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    val accentColor by preferences.observeKeyAsState(ACCENT_COLOR, 0)
+    val amoledBackground by preferences.observeKeyAsState(AURORA_AMOLED_BLACK, false)
+    val cornerRadiusDp by preferences.observeKeyAsState(UI_CORNER_RADIUS, UiThemePreset.DEFAULT_CORNER_RADIUS_DP)
+    val textScale by preferences.observeKeyAsState(UI_TEXT_SCALE, UiThemePreset.DEFAULT_TEXT_SCALE)
+    val auroraAccent =
+        if (Preferences.isAuroraAppearance && accentColor != 0) {
+            remember(accentColor) { AuroraAccent.palette(accentColor) }
+        } else {
+            null
+        }
     var colorScheme =
         when {
             Preferences.isAuroraAppearance -> {
-                AuroraDesign.colors
+                auroraAccent?.let { remember(it) { auroraAccentColorScheme(it) } } ?: AuroraDesign.colors
             }
 
             accentColor != 0 -> {
@@ -112,7 +133,6 @@ fun SsilencceTheme(
             }
 
             dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                val context = LocalContext.current
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }
 
@@ -134,11 +154,26 @@ fun SsilencceTheme(
                 surfaceContainerLow = colorResource(R.color.surfaceContainerLowBlack),
                 surfaceContainerLowest = colorResource(R.color.surfaceContainerLowestBlack),
             )
+    } else if (Preferences.isAuroraAppearance && amoledBackground) {
+        colorScheme =
+            colorScheme.copy(
+                background = Color.Black,
+                surface = Color.Black,
+                surfaceDim = Color.Black,
+                surfaceContainerLowest = Color.Black,
+            )
     }
+
+    SideEffect { AuroraDesign.applyUiCustomization(amoledBackground, cornerRadiusDp.dp) }
+
+    val baseTypography = if (Preferences.isAuroraAppearance && !Preferences.isCustomFont) defaultTypography else customTypography
+    val typography = remember(baseTypography, textScale) { scaledTypography(baseTypography, textScale) }
+    val shapes = remember(cornerRadiusDp) { uiCustomizationShapes(cornerRadiusDp) }
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = if (Preferences.isAuroraAppearance && !Preferences.isCustomFont) defaultTypography else customTypography,
+        typography = typography,
+        shapes = shapes,
     ) {
         if (Preferences.isAuroraAppearance) {
             CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface, content = content)

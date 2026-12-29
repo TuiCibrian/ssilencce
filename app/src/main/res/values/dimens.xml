@@ -10,6 +10,8 @@
 
     <dimen name="fab_margin_top_left_right">16dp</dimen>
     <dimen name="fab_custom_size">56dp</dimen>
+    <!-- Shared floating Aurora glass circle diameter; keep in sync with AuroraDesign.floatingCircleSize. -->
+    <dimen name="aurora_floating_circle_size">56dp</dimen>
     <dimen name="fab_size_padding">96dp</dimen>
     <dimen name="lyrics_text_size">20sp</dimen>
     <dimen name="permission_margin">24dp</dimen>

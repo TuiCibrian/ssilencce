@@ -60,6 +60,7 @@ class FullCoverPlayerFragment :
     private lateinit var controlsFragment: FullCoverPlayerControlsFragment
 
     private var errorDrawable: Drawable? = null
+    private var videoBackdropActive = false
 
     override val colorSchemeMode: PlayerColorSchemeMode
         get() = Preferences.getNowPlayingColorSchemeMode(NowPlayingScreen.FullCover)
@@ -73,6 +74,7 @@ class FullCoverPlayerFragment :
     ) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentFullCoverPlayerBinding.bind(view)
+        applyVideoBackdropMasks()
         errorDrawable = view.context.getPlaceholderDrawable(DEFAULT_SONG_IMAGE)
         setupListeners()
         setupNextSongVisibility()
@@ -98,6 +100,20 @@ class FullCoverPlayerFragment :
     }
 
     override fun onPrepareViewGestures(view: View) {}
+
+    override fun onVideoBackdropChanged(active: Boolean) {
+        super.onVideoBackdropChanged(active)
+        videoBackdropActive = active
+        applyVideoBackdropMasks()
+    }
+
+    /** The full-panel surface masks would double-darken a fullscreen background clip. */
+    private fun applyVideoBackdropMasks() {
+        val binding = _binding ?: return
+        val alpha = if (videoBackdropActive) 0f else 1f
+        binding.mask.alpha = alpha
+        binding.topMask.alpha = alpha
+    }
 
     private fun setupListeners() {
         binding.nextSongText.setOnClickListener(this)

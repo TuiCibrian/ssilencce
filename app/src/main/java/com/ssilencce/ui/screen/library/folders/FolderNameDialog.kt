@@ -19,32 +19,35 @@ package com.ssilencce.ui.screen.library.folders
 
 import android.net.Uri
 import android.os.Bundle
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.fragment.app.DialogFragment
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.ssilencce.R
 import com.ssilencce.extensions.showToast
+import com.ssilencce.ui.component.base.applyImeSafeWindow
+import com.ssilencce.ui.component.compose.container.AuroraModalContent
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
 import com.ssilencce.ui.dialogs.SAFDialog
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.ui.screen.library.ReloadType
-import com.ssilencce.ui.theme.SsilencceTheme
 import com.ssilencce.util.FolderFileOperations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -56,7 +59,7 @@ import org.koin.androidx.viewmodel.ext.android.activityViewModel
  * itself and keeps it across the SAF grant flow, so callers only have to show it.
  */
 class FolderNameDialog :
-    DialogFragment(),
+    AuroraModalDialogFragment(),
     SAFDialog.SAFResultListener {
     private val libraryViewModel: LibraryViewModel by activityViewModel()
 
@@ -73,41 +76,37 @@ class FolderNameDialog :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, 0)
         if (savedInstanceState == null) {
             name = requireArguments().getString(ARG_INITIAL_NAME).orEmpty()
         }
     }
 
-    override fun onCreateView(
-        inflater: android.view.LayoutInflater,
-        container: android.view.ViewGroup?,
-        savedInstanceState: Bundle?,
-    ) = ComposeView(requireContext()).apply {
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        setContent {
-            SsilencceTheme {
-                FolderNameContent(
-                    title =
-                        stringResource(
-                            if (mode == Mode.Create) {
-                                R.string.create_folder_title
-                            } else {
-                                R.string.rename_folder_title
-                            },
-                        ),
-                    name = name,
-                    errorRes = errorRes,
-                    working = working,
-                    onNameChange = {
-                        name = it
-                        errorRes = null
+    override fun onStart() {
+        super.onStart()
+        applyImeSafeWindow()
+    }
+
+    @Composable
+    override fun ModalContent() {
+        FolderNameContent(
+            title =
+                stringResource(
+                    if (mode == Mode.Create) {
+                        R.string.create_folder_title
+                    } else {
+                        R.string.rename_folder_title
                     },
-                    onConfirm = { submit() },
-                    onDismiss = { dismissAllowingStateLoss() },
-                )
-            }
-        }
+                ),
+            name = name,
+            errorRes = errorRes,
+            working = working,
+            onNameChange = {
+                name = it
+                errorRes = null
+            },
+            onConfirm = { submit() },
+            onDismiss = { dismissAllowingStateLoss() },
+        )
     }
 
     override fun onSAFResult(treeUri: Uri?) {
@@ -240,15 +239,27 @@ private fun FolderNameContent(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val keyboard = LocalSoftwareKeyboardController.current
-    AlertDialog(
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+    AuroraModalContent(
+        title = title,
         onDismissRequest = { if (!working) onDismiss() },
-        title = { Text(title) },
-        text = {
+        dismissLabel = stringResource(R.string.action_cancel),
+        confirmLabel =
+            stringResource(
+                if (working) R.string.saving_changes else R.string.save_action,
+            ),
+        confirmEnabled = !working,
+        onDismiss = { if (!working) onDismiss() },
+        onConfirm = onConfirm,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             OutlinedTextField(
                 value = name,
                 onValueChange = onNameChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                 label = { Text(stringResource(R.string.folder_name_label)) },
                 singleLine = true,
                 isError = errorRes != null,
@@ -258,24 +269,8 @@ private fun FolderNameContent(
                         { Text(stringResource(it)) }
                     },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions =
-                    KeyboardActions(
-                        onDone = {
-                            keyboard?.hide()
-                            onConfirm()
-                        },
-                    ),
+                keyboardActions = KeyboardActions(onDone = { onConfirm() }),
             )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !working) {
-                Text(stringResource(if (working) R.string.saving_changes else R.string.save_action))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !working) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+    }
 }

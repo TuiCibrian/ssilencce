@@ -22,6 +22,14 @@
             app:layout="@layout/list_item_view"
             app:key="battery"/>
 
+        <Preference
+            app:icon="@drawable/ic_bug_report_24dp"
+            app:title="@string/playback_diagnostics_title"
+            app:summary="@string/playback_diagnostics_summary"
+            app:persistent="false"
+            app:layout="@layout/list_item_view"
+            app:key="playback_diagnostics"/>
+
     </PreferenceCategory>
 
     <PreferenceCategory

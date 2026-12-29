@@ -6,6 +6,7 @@ import android.os.Process
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -61,8 +62,9 @@ class CrossfadePlayer private constructor(
             val player =
                 ExoPlayer
                     .Builder(context)
-                    // The main player owns the wake lock and audio focus.
-                    .setWakeMode(C.WAKE_MODE_NONE)
+                    // Keep the CPU awake during the overlap too; the main player's wake lock is
+                    // shared policy but the secondary player must never drop it while audible.
+                    .setWakeMode(C.WAKE_MODE_LOCAL)
                     .setAudioAttributes(
                         AudioAttributes
                             .Builder()
@@ -113,6 +115,19 @@ class CrossfadePlayer private constructor(
                 replayGainProcessor = replayGainProcessor,
                 playbackThread = playbackThread,
             )
+        }
+
+        /**
+         * Wake mode for a media item: network URIs also keep the Wi-Fi/network wake lock,
+         * local files only keep the CPU wake lock.
+         */
+        internal fun wakeModeFor(mediaItem: MediaItem?): Int {
+            val scheme = mediaItem?.localConfiguration?.uri?.scheme
+            return if (scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true)) {
+                C.WAKE_MODE_NETWORK
+            } else {
+                C.WAKE_MODE_LOCAL
+            }
         }
     }
 }

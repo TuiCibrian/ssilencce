@@ -23,6 +23,7 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.navigation.fragment.findNavController
@@ -36,7 +37,9 @@ import com.h6ah4i.android.widget.advrecyclerview.draggable.RecyclerViewDragDropM
 import com.h6ah4i.android.widget.advrecyclerview.utils.WrapperAdapterUtils
 import com.ssilencce.R
 import com.ssilencce.coil.playlistImage
-import com.ssilencce.core.model.shuffle.OpenShuffleMode
+import com.ssilencce.core.model.library.PlayAllScreenType
+import com.ssilencce.core.model.queue.QueueSource
+import com.ssilencce.data.local.room.PlaylistEntity
 import com.ssilencce.data.local.room.PlaylistWithSongs
 import com.ssilencce.data.mapper.searchFilter
 import com.ssilencce.data.mapper.toSongEntity
@@ -45,7 +48,6 @@ import com.ssilencce.data.mapper.toSongsEntity
 import com.ssilencce.data.model.Song
 import com.ssilencce.databinding.FragmentPlaylistDetailBinding
 import com.ssilencce.extensions.applyHorizontalWindowInsets
-import com.ssilencce.extensions.isLandscape
 import com.ssilencce.extensions.isNullOrEmpty
 import com.ssilencce.extensions.materialSharedAxis
 import com.ssilencce.extensions.media.isFavorites
@@ -63,10 +65,13 @@ import com.ssilencce.ui.component.base.QuickSearchHost
 import com.ssilencce.ui.component.base.QuickSearchPolicy
 import com.ssilencce.ui.component.base.QuickSearchState
 import com.ssilencce.ui.component.base.matchesDetailQuery
+import com.ssilencce.ui.component.compose.library.LibraryPlayAllHeaderSpec
+import com.ssilencce.ui.component.compose.library.bindLibraryPlayAllHeader
 import com.ssilencce.ui.component.menu.onPlaylistMenu
 import com.ssilencce.ui.component.menu.onSongMenu
 import com.ssilencce.ui.component.menu.onSongsMenu
 import com.ssilencce.ui.dialogs.playlists.RemoveFromPlaylistDialog
+import com.ssilencce.ui.screen.library.playAllFromHeader
 import com.ssilencce.util.GhostMode
 import com.ssilencce.util.Preferences
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -95,6 +100,7 @@ class PlaylistDetailFragment :
     private var songsLoaded = false
     private var quickSearchQuery: String = ""
     private var quickSearchHost: QuickSearchHost? = null
+    private val playAllHeaderState = mutableStateOf<LibraryPlayAllHeaderSpec?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,7 +120,7 @@ class PlaylistDetailFragment :
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentPlaylistDetailBinding.bind(view)
 
-        setupButtons()
+        binding.header.playAllHeader?.bindLibraryPlayAllHeader(playAllHeaderState)
         setupRecyclerView()
 
         materialSharedAxis(view)
@@ -143,6 +149,7 @@ class PlaylistDetailFragment :
 
         detailViewModel.getPlaylist().observe(viewLifecycleOwner) { playlistWithSongs ->
             playlist = playlistWithSongs
+            playlistSongAdapter?.queueSource = currentQueueSource()
             binding.header.title.text = playlist.playlistEntity.playlistName
             val description = playlist.playlistEntity.description
             if (!description.isNullOrEmpty()) {
@@ -156,6 +163,7 @@ class PlaylistDetailFragment :
             val visiblePlaylistSongs = GhostMode.filterSongEntities(playlist.songs)
             binding.header.subtitle.text = GhostMode.filterSongs(playlist.songs.toSongs()).playlistInfo(requireContext())
             binding.header.image.playlistImage(playlist.copy(songs = visiblePlaylistSongs))
+            updatePlayAllHeader()
         }
         detailViewModel.getSongs().observe(viewLifecycleOwner) {
             binding.progressIndicator.hide()
@@ -175,7 +183,10 @@ class PlaylistDetailFragment :
         val visibleSongs = GhostMode.filterSongs(allSongs)
         val hasHiddenSongs = visibleSongs.size != allSongs.size
         if (quickSearchQuery.isBlank()) {
-            adapter.dataSet = visibleSongs
+            // Ghost filtering returns a new list whenever it is active, even when it hides
+            // nothing. Keep the adapter on the exact allSongs instance that onPause persists in
+            // that case; a filtered subset must never be draggable or saved.
+            adapter.dataSet = if (hasHiddenSongs) visibleSongs else allSongs
             adapter.setLockDrag(Preferences.lockedPlaylists || hasHiddenSongs)
         } else {
             recyclerViewDragDropManager?.cancelDrag()
@@ -183,6 +194,7 @@ class PlaylistDetailFragment :
             adapter.dataSet = visibleSongs.filter { it.matchesDetailQuery(quickSearchQuery) }
         }
         updateEmptyState()
+        updatePlayAllHeader()
     }
 
     private fun updateEmptyState() {
@@ -192,23 +204,35 @@ class PlaylistDetailFragment :
         binding.empty.isVisible = visibleCount == 0
     }
 
-    private fun setupButtons() {
-        binding.header.playAction.setOnClickListener {
-            playlistSongAdapter?.dataSet?.let {
-                playerViewModel.openQueue(it, shuffleMode = OpenShuffleMode.Off)
+    private fun currentQueueSource(): QueueSource? =
+        playlist.playlistEntity
+            .takeUnless { it == PlaylistEntity.Empty }
+            ?.let { QueueSource.playlist(it.playListId, it.playlistName) }
+
+    private fun updatePlayAllHeader() {
+        val entity = playlist.playlistEntity
+        val visibleSongs = GhostMode.filterSongs(allSongs)
+        playAllHeaderState.value =
+            if (entity == PlaylistEntity.Empty || visibleSongs.isEmpty()) {
+                null
+            } else {
+                LibraryPlayAllHeaderSpec(
+                    songCount = visibleSongs.size,
+                    sourceName = entity.playlistName,
+                    mode = Preferences.playAllMode(PlayAllScreenType.PlaylistDetail),
+                    onModeSelected = { mode ->
+                        Preferences.setPlayAllMode(PlayAllScreenType.PlaylistDetail, mode)
+                        updatePlayAllHeader()
+                    },
+                    onPlay = {
+                        playerViewModel.playAllFromHeader(
+                            songs = playlistSongAdapter?.dataSet.orEmpty(),
+                            source = currentQueueSource(),
+                            mode = Preferences.playAllMode(PlayAllScreenType.PlaylistDetail),
+                        )
+                    },
+                )
             }
-        }
-        binding.header.shuffleAction.setOnClickListener {
-            playlistSongAdapter?.dataSet?.let {
-                playerViewModel.openAndShuffleQueue(it)
-            }
-        }
-        binding.header.searchAction?.setOnClickListener {
-            findNavController().navigate(
-                R.id.nav_search,
-                searchArgs(playlist.playlistEntity.searchFilter(requireContext())),
-            )
-        }
     }
 
     private fun setupRecyclerView() {
@@ -261,9 +285,6 @@ class PlaylistDetailFragment :
                 .findItem(R.id.action_lock)
                 ?.setIcon(R.drawable.ic_lock_open_24dp)
         }
-        if (!isLandscape()) {
-            menu.removeItem(R.id.action_search)
-        }
     }
 
     override fun onMenuItemSelected(menuItem: MenuItem): Boolean =
@@ -292,7 +313,9 @@ class PlaylistDetailFragment :
                     showToast(R.string.playlist_unlocked)
                 }
                 playlistSongAdapter?.setLockDrag(
-                    lockedPlaylists || quickSearchQuery.isNotBlank(),
+                    lockedPlaylists ||
+                        quickSearchQuery.isNotBlank() ||
+                        GhostMode.filterSongs(allSongs).size != allSongs.size,
                 )
                 true
             }
@@ -332,7 +355,7 @@ class PlaylistDetailFragment :
             }
 
             else -> {
-                songs.onSongsMenu(this, menuItem)
+                songs.onSongsMenu(this, menuItem, currentQueueSource())
             }
         }
     }

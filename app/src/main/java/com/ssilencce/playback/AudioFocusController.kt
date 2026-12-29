@@ -41,6 +41,8 @@ class AudioFocusController(
     private val volumeController: PlaybackVolumeController,
     private val onPendingAskChanged: (String?) -> Unit,
     private val onPlaybackStart: () -> Unit = {},
+    private val onPauseCause: (String) -> Unit = {},
+    private val onPlaybackIntentRevoked: (String) -> Unit = {},
 ) {
     private val audioManager = requireNotNull(context.getSystemService<AudioManager>())
     private val audioAttributes =
@@ -69,6 +71,10 @@ class AudioFocusController(
     val isInTransientLoss: Boolean
         get() = transientLoss
 
+    /** True only while a transient loss is expected to auto-resume when focus returns. */
+    val isResumeArmedAfterTransientLoss: Boolean
+        get() = transientLoss && resumeOnGain
+
     fun onPlayWhenReadyChanged(
         playWhenReady: Boolean,
         reason: Int,
@@ -90,18 +96,23 @@ class AudioFocusController(
         }
     }
 
-    fun onUserPause() {
+    fun onUserPause(cause: String = "user_request") {
         resumeOnGain = false
         internalFocusPause = false
         clearPendingAsk()
         // An already-paused player emits no playWhenReady callback, so explicit no-op pause
-        // must release focus itself when no automatic resume remains armed.
-        if (!player.playWhenReady) abandonFocus()
+        // must release focus and notify the service to revoke its stale playback intent.
+        if (!player.playWhenReady) {
+            abandonFocus()
+            onPlaybackIntentRevoked(cause)
+        }
     }
 
     fun onPlaybackIntent(playWhenReady: Boolean): Boolean {
         if (!playWhenReady) onUserPause()
-        if (playWhenReady && transientLoss) resumeOnGain = false
+        if (playWhenReady && transientLoss) {
+            resumeOnGain = Preferences.audioFocusMode != AudioFocusMode.Ignore
+        }
         // A repeated play keeps the original request alive, including queued controller plays.
         return !playWhenReady || !pendingAsk
     }
@@ -121,6 +132,7 @@ class AudioFocusController(
         if (requestId != pendingAskId) return false
         clearPendingAsk()
         resumeOnGain = false
+        if (player.playWhenReady) onPauseCause("audio_focus_ask_cancelled")
         player.pause()
         return true
     }
@@ -151,19 +163,28 @@ class AudioFocusController(
             // A queued user play must not bypass the existing confirmation or produce a second
             // prompt. Keep playback paused until the original Ask is confirmed or cancelled.
             if (player.playWhenReady) {
+                internalFocusPause = true
+                onPauseCause("audio_focus_ask_pending")
                 player.pause()
+                if (player.playWhenReady) internalFocusPause = false
             }
             return
         }
         if (hasFocus && !transientLoss) return
         if (mode == AudioFocusMode.Ask && audioManager.isMusicActive()) {
             pendingAskId = UUID.randomUUID().toString()
+            internalFocusPause = true
+            onPauseCause("audio_focus_ask")
             player.pause()
+            if (player.playWhenReady) internalFocusPause = false
             onPendingAskChanged(pendingAskId)
             return
         }
         if (!requestFocus()) {
+            internalFocusPause = true
+            onPauseCause("audio_focus_request_denied")
             player.pause()
+            if (player.playWhenReady) internalFocusPause = false
         }
     }
 
@@ -174,9 +195,8 @@ class AudioFocusController(
         hasFocus = granted
         if (granted) {
             transientLoss = false
-        } else {
-            resumeOnGain = false
         }
+        resumeOnGain = false
         return granted
     }
 
@@ -202,6 +222,11 @@ class AudioFocusController(
     private fun onFocusChanged(change: Int) {
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
+                PlaybackDiagnostics.record(
+                    event = "AUDIO_FOCUS_GAIN",
+                    cause = "focus_gain",
+                    detail = "mode=${Preferences.audioFocusMode} resume=$resumeOnGain",
+                )
                 hasFocus = true
                 transientLoss = false
                 restoreVolume()
@@ -213,20 +238,46 @@ class AudioFocusController(
             }
 
             AudioManager.AUDIOFOCUS_LOSS -> {
+                PlaybackDiagnostics.record(
+                    event = "AUDIO_FOCUS_LOSS",
+                    cause = "permanent_focus_loss",
+                    detail = "mode=${Preferences.audioFocusMode} playWhenReady=${player.playWhenReady}",
+                )
+                val wasPlayWhenReady = player.playWhenReady
                 hasFocus = false
                 transientLoss = false
                 resumeOnGain = false
                 restoreVolume()
+                onPauseCause("audio_focus_loss")
                 player.pause()
+                if (!wasPlayWhenReady) {
+                    // Permanent loss while already paused (for example during a transient pause)
+                    // emits no playWhenReady callback; revoke the pending resume intent directly.
+                    onPlaybackIntentRevoked("audio_focus_loss")
+                }
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                transientLoss = true
+                PlaybackDiagnostics.record(
+                    event = "AUDIO_FOCUS_LOSS_TRANSIENT",
+                    cause = "transient_focus_loss",
+                    detail = "mode=${Preferences.audioFocusMode} playWhenReady=${player.playWhenReady}",
+                )
                 val mode = Preferences.audioFocusMode
                 val wasPlayWhenReady = player.playWhenReady
-                resumeOnGain = wasPlayWhenReady && mode != AudioFocusMode.Ignore
+                val shouldResume =
+                    if (transientLoss) {
+                        // Repeated transient losses while already paused must not lose the
+                        // resume intent accumulated for the original loss.
+                        resumeOnGain
+                    } else {
+                        wasPlayWhenReady && mode != AudioFocusMode.Ignore
+                    }
+                transientLoss = true
+                resumeOnGain = shouldResume
                 if (wasPlayWhenReady) {
                     internalFocusPause = true
+                    onPauseCause("audio_focus_loss_transient")
                     player.pause()
                     // No state change means no callback will consume the marker.
                     if (player.playWhenReady) {
@@ -236,6 +287,11 @@ class AudioFocusController(
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                PlaybackDiagnostics.record(
+                    event = "AUDIO_FOCUS_LOSS_TRANSIENT_CAN_DUCK",
+                    cause = "duck_focus_loss",
+                    detail = "mode=${Preferences.audioFocusMode} playWhenReady=${player.playWhenReady}",
+                )
                 if (!ducked) {
                     ducked = true
                     volumeController.setDucked(true)

@@ -24,6 +24,7 @@ package com.ssilencce.util
 enum class RestoreEntryKind {
     Settings,
     Lyrics,
+    LyricsTranslations,
     ArtistImages,
     Playlists,
     Favorites,
@@ -31,6 +32,11 @@ enum class RestoreEntryKind {
     Queues,
     PerFileSettings,
     SongPlaybackParams,
+    SongAppearance,
+    Profile,
+    ProfilePhoto,
+    UiCustomization,
+    SongVideos,
     Notes,
     Unrecognized,
 }

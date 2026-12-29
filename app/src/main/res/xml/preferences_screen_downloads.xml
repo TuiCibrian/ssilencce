@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.preference.PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <SwitchPreferenceCompat
+        app:icon="@drawable/ic_network_wifi_24dp"
+        app:title="@string/downloads_wifi_only_title"
+        app:summary="@string/downloads_wifi_only_summary"
+        app:defaultValue="true"
+        app:layout="@layout/list_item_view"
+        app:widgetLayout="@layout/preference_switch"
+        app:key="downloads_wifi_only"/>
+
+    <SwitchPreferenceCompat
+        app:icon="@drawable/ic_folder_24dp"
+        app:title="@string/downloads_artist_folder"
+        app:summary="@string/downloads_artist_folder_summary"
+        app:defaultValue="true"
+        app:layout="@layout/list_item_view"
+        app:widgetLayout="@layout/preference_switch"
+        app:key="downloads_create_artist_folder"/>
+
+    <SwitchPreferenceCompat
+        app:icon="@drawable/ic_folder_24dp"
+        app:title="@string/downloads_album_folder"
+        app:summary="@string/downloads_album_folder_summary"
+        app:defaultValue="true"
+        app:layout="@layout/list_item_view"
+        app:widgetLayout="@layout/preference_switch"
+        app:key="downloads_create_album_folder"/>
+
+    <Preference
+        app:icon="@drawable/ic_download_24dp"
+        app:title="@string/downloads_simultaneous_title"
+        app:summary="@string/downloads_simultaneous_summary"
+        app:layout="@layout/list_item_view"
+        app:selectable="false"
+        app:key="downloads_simultaneous"/>
+
+    <Preference
+        app:icon="@drawable/ic_info_24dp"
+        app:title="@string/downloads_notice_reset_title"
+        app:summary="@string/downloads_notice_reset_summary"
+        app:layout="@layout/list_item_view"
+        app:key="downloads_reset_notice"/>
+
+</androidx.preference.PreferenceScreen>

@@ -22,6 +22,7 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.isVisible
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
@@ -29,8 +30,9 @@ import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.ssilencce.R
+import com.ssilencce.core.model.library.PlayAllScreenType
 import com.ssilencce.core.model.menu.MenuCustomizationGroup
-import com.ssilencce.core.model.shuffle.OpenShuffleMode
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.sort.SongSortMode
 import com.ssilencce.data.mapper.searchFilter
 import com.ssilencce.data.model.ReleaseYear
@@ -50,9 +52,13 @@ import com.ssilencce.ui.component.base.QuickSearchHost
 import com.ssilencce.ui.component.base.QuickSearchPolicy
 import com.ssilencce.ui.component.base.QuickSearchState
 import com.ssilencce.ui.component.base.matchesDetailQuery
+import com.ssilencce.ui.component.compose.library.LibraryPlayAllHeaderSpec
+import com.ssilencce.ui.component.compose.library.bindLibraryPlayAllHeader
 import com.ssilencce.ui.component.menu.MenuCustomizationFilter
 import com.ssilencce.ui.component.menu.onSongMenu
 import com.ssilencce.ui.component.menu.onSongsMenu
+import com.ssilencce.ui.screen.library.playAllFromHeader
+import com.ssilencce.util.Preferences
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
 
@@ -71,6 +77,7 @@ class YearDetailFragment :
     private var allSongs: List<Song> = emptyList()
     private var quickSearchQuery: String = ""
     private var quickSearchHost: QuickSearchHost? = null
+    private val playAllHeaderState = mutableStateOf<LibraryPlayAllHeaderSpec?>(null)
 
     private val year: ReleaseYear
         get() = detailViewModel.getYear().value ?: ReleaseYear.Empty
@@ -86,7 +93,7 @@ class YearDetailFragment :
         materialSharedAxis(view)
         view.applyHorizontalWindowInsets()
 
-        setupButtons()
+        setupPlayAllHeader()
         setupRecyclerView()
 
         quickSearchQuery = QuickSearchState.restore(savedInstanceState)
@@ -106,23 +113,55 @@ class YearDetailFragment :
             ).also { it.setup() }
 
         detailViewModel.getYear().observe(viewLifecycleOwner) { year ->
+            songAdapter.queueSource = currentQueueSource()
             binding.collapsingAppBarLayout.title = year.name
             binding.title.text = year.name
             songs(year.songs)
         }
     }
 
-    private fun setupButtons() {
-        binding.playAction.setOnClickListener {
-            playerViewModel.openQueue(songAdapter.dataSet, shuffleMode = OpenShuffleMode.Off)
-        }
-        binding.shuffleAction.setOnClickListener {
-            playerViewModel.openAndShuffleQueue(songAdapter.dataSet)
+    private fun setupPlayAllHeader() {
+        binding.actions.isVisible = false
+        binding.playAllHeader?.apply {
+            isVisible = true
+            bindLibraryPlayAllHeader(playAllHeaderState)
         }
     }
 
+    private fun updatePlayAllHeader() {
+        val currentYear = year
+        playAllHeaderState.value =
+            if (currentYear == ReleaseYear.Empty || allSongs.isEmpty()) {
+                null
+            } else {
+                LibraryPlayAllHeaderSpec(
+                    songCount = allSongs.size,
+                    sourceName = currentYear.name,
+                    mode = Preferences.playAllMode(PlayAllScreenType.YearDetail),
+                    onModeSelected = { mode ->
+                        Preferences.setPlayAllMode(PlayAllScreenType.YearDetail, mode)
+                        updatePlayAllHeader()
+                    },
+                    onPlay = {
+                        playerViewModel.playAllFromHeader(
+                            songs = songAdapter.dataSet,
+                            source = currentQueueSource(),
+                            mode = Preferences.playAllMode(PlayAllScreenType.YearDetail),
+                        )
+                    },
+                )
+            }
+    }
+
+    private fun currentQueueSource(): QueueSource? =
+        year
+            .takeUnless { it == ReleaseYear.Empty }
+            ?.let { QueueSource.year(it.year, it.name) }
+
     private fun setupRecyclerView() {
-        songAdapter = SongAdapter(requireActivity(), ArrayList(), R.layout.item_list, callback = this)
+        songAdapter =
+            SongAdapter(requireActivity(), ArrayList(), R.layout.item_list, callback = this)
+                .also { it.queueSource = currentQueueSource() }
         binding.recyclerView.apply {
             itemAnimator = DefaultItemAnimator()
             layoutManager = LinearLayoutManager(requireContext())
@@ -146,6 +185,7 @@ class YearDetailFragment :
             findNavController().navigateUp()
             return
         }
+        updatePlayAllHeader()
         applyQuickSearch()
     }
 
@@ -171,7 +211,7 @@ class YearDetailFragment :
         songs: List<Song>,
         menuItem: MenuItem,
     ) {
-        songs.onSongsMenu(this, menuItem)
+        songs.onSongsMenu(this, menuItem, currentQueueSource())
     }
 
     override fun onCreateMenu(
@@ -200,7 +240,7 @@ class YearDetailFragment :
                 }
 
                 else -> {
-                    songAdapter.dataSet.onSongsMenu(this, item)
+                    songAdapter.dataSet.onSongsMenu(this, item, currentQueueSource())
                 }
             }
         }

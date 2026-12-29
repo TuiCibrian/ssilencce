@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,15 +51,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,7 +65,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,7 +92,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ShareCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ssilencce.R
-import com.ssilencce.core.model.LibraryMargin
 import com.ssilencce.core.model.audiodevice.AudioDevice
 import com.ssilencce.core.model.audiodevice.AudioDeviceType
 import com.ssilencce.core.model.equalizer.EqBand
@@ -120,8 +112,6 @@ import com.ssilencce.ui.component.compose.ButtonGroup
 import com.ssilencce.ui.component.compose.CollapsibleAppBarScaffold
 import com.ssilencce.ui.component.compose.ConfirmDialog
 import com.ssilencce.ui.component.compose.DialogCheckBox
-import com.ssilencce.ui.component.compose.DialogListItemWithCheckBox
-import com.ssilencce.ui.component.compose.DialogListItemWithRadio
 import com.ssilencce.ui.component.compose.EmptyView
 import com.ssilencce.ui.component.compose.EqualizerWaveform
 import com.ssilencce.ui.component.compose.InputDialog
@@ -130,9 +120,12 @@ import com.ssilencce.ui.component.compose.ShapedText
 import com.ssilencce.ui.component.compose.SwitchCard
 import com.ssilencce.ui.component.compose.TipView
 import com.ssilencce.ui.component.compose.TitledCard
+import com.ssilencce.ui.component.compose.container.AuroraChoiceRow
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.AuroraSheet
 import com.ssilencce.ui.component.compose.menu.MenuItem
 import com.ssilencce.ui.component.compose.menu.TopAppBarMenu
-import com.ssilencce.ui.screen.library.LibraryViewModel
+import com.ssilencce.ui.component.feedback.AuroraFeedback
 import com.ssilencce.ui.theme.AuroraDesign
 import com.ssilencce.util.Preferences
 import java.util.Locale
@@ -149,7 +142,6 @@ private enum class ProfilesMode(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EqualizerScreen(
-    libraryViewModel: LibraryViewModel,
     eqViewModel: EqualizerViewModel,
     onBackClick: () -> Unit,
 ) {
@@ -196,7 +188,7 @@ fun EqualizerScreen(
                 context.showToast(R.string.select_a_file_containing_ssilencce_eq_profiles)
             }
         } catch (_: ActivityNotFoundException) {
-            context.showToast("File picker not found")
+            context.showToast(R.string.file_picker_not_found)
         }
     }
 
@@ -215,10 +207,6 @@ fun EqualizerScreen(
         } catch (_: ActivityNotFoundException) {
         }
     }
-
-    val miniPlayerMargin by libraryViewModel.getMiniPlayerMargin().observeAsState(LibraryMargin(0))
-
-    val snackbarHostState = remember { SnackbarHostState() }
 
     val eqState by eqViewModel.eqState.collectAsState()
     val eqCurrentProfile by eqViewModel.currentProfile.collectAsState()
@@ -259,25 +247,14 @@ fun EqualizerScreen(
 
     var shareProfileState by remember { mutableStateOf<Pair<Uri, String>?>(null) }
     LaunchedEffect(shareProfileState) {
-        val currentData = shareProfileState
-        if (currentData != null) {
-            val (data, mimeType) = currentData
-            val result =
-                snackbarHostState.showSnackbar(
-                    message = context.getString(R.string.profiles_exported_successfully),
-                    actionLabel = context.getString(R.string.action_share),
-                    duration = SnackbarDuration.Long,
-                )
-            when (result) {
-                SnackbarResult.Dismissed -> {
-                    shareProfileState = null
-                }
-
-                SnackbarResult.ActionPerformed -> {
-                    shareConfiguration(data, mimeType)
-                    shareProfileState = null
-                }
-            }
+        val currentData = shareProfileState ?: return@LaunchedEffect
+        shareProfileState = null
+        val (data, mimeType) = currentData
+        AuroraFeedback.showAction(
+            messageRes = R.string.profiles_exported_successfully,
+            actionLabelRes = R.string.action_share,
+        ) {
+            shareConfiguration(data, mimeType)
         }
     }
 
@@ -379,7 +356,7 @@ fun EqualizerScreen(
                     context.showToast(R.string.select_a_file_to_save_the_exported_profiles)
                 } catch (_: ActivityNotFoundException) {
                     exportableContent = null
-                    context.showToast("File picker not found")
+                    context.showToast(R.string.file_picker_not_found)
                 }
             } else {
                 context.showToast(it.messageRes)
@@ -663,8 +640,6 @@ fun EqualizerScreen(
                     ),
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        miniPlayerMargin = miniPlayerMargin.totalMarginWithNavigation,
         onBackClick = onBackClick,
     ) { contentPadding ->
         Column(Modifier.fillMaxSize().padding(contentPadding)) {
@@ -1502,19 +1477,13 @@ private fun ProfileSelectorDialog(
 ) {
     var profilesMode by remember { mutableStateOf(ProfilesMode.EQ) }
 
-    ModalBottomSheet(
+    AuroraSheet(
         onDismissRequest = onDismiss,
+        title = stringResource(R.string.select_profile),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 24.dp),
+            modifier = Modifier.padding(horizontal = 20.dp),
         ) {
-            Text(
-                text = stringResource(R.string.select_profile),
-                style = MaterialTheme.typography.headlineSmallEmphasized,
-            )
-
-            Spacer(Modifier.height(16.dp))
-
             ButtonGroup(
                 onSelected = { profilesMode = it },
                 buttonItems = ProfilesMode.entries,
@@ -1728,60 +1697,39 @@ private fun ProfileCheckDialog(
                 .apply { addAll(profiles.filterNot { it.isCustom }) }
         }
 
-    AlertDialog(
-        icon = {
-            Icon(
-                painter = icon,
-                contentDescription = null,
-            )
-        },
-        title = { Text(title) },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-
-                LazyColumn {
-                    items(profiles, key = { it.name }) { profile ->
-                        if (profile.isCustom.not()) {
-                            val isChecked = selectedProfiles.contains(profile)
-                            DialogListItemWithCheckBox(
-                                title = profile.name,
-                                onClick = {
-                                    if (isChecked) {
-                                        selectedProfiles.remove(profile)
-                                    } else {
-                                        selectedProfiles.add(profile)
-                                    }
-                                },
-                                isSelected = isChecked,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-                                modifier = Modifier.clip(RoundedCornerShape(8.dp)),
-                            )
-                        }
-                    }
+    AuroraModal(
+        title = title,
+        icon = icon,
+        supportingText = message,
+        onDismissRequest = onDismiss,
+        dismissLabel = stringResource(android.R.string.cancel),
+        confirmLabel = confirmButton,
+        confirmEnabled = selectedProfiles.isNotEmpty(),
+        onDismiss = onDismiss,
+        onConfirm = { onConfirm(selectedProfiles) },
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            items(profiles, key = { it.name }) { profile ->
+                if (profile.isCustom.not()) {
+                    val isChecked = selectedProfiles.contains(profile)
+                    AuroraChoiceRow(
+                        label = profile.name,
+                        selected = isChecked,
+                        multiSelect = true,
+                        onClick = {
+                            if (isChecked) {
+                                selectedProfiles.remove(profile)
+                            } else {
+                                selectedProfiles.add(profile)
+                            }
+                        },
+                    )
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(selectedProfiles) },
-                enabled = selectedProfiles.isNotEmpty(),
-            ) {
-                Text(confirmButton)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
-        onDismissRequest = onDismiss,
-    )
+        }
+    }
 }
 
 @Composable
@@ -1985,13 +1933,13 @@ private fun EqualizerProfileItem(
                     IconButton(onClick = onEditClick) {
                         Icon(
                             painter = painterResource(R.drawable.ic_edit_24dp),
-                            contentDescription = "Edit profile ${profile.getName(LocalContext.current)}",
+                            contentDescription = stringResource(R.string.equalizer_profile_edit, profile.getName(LocalContext.current)),
                         )
                     }
                     IconButton(onClick = onDeleteClick) {
                         Icon(
                             painter = painterResource(R.drawable.ic_delete_24dp),
-                            contentDescription = "Delete profile ${profile.getName(LocalContext.current)}",
+                            contentDescription = stringResource(R.string.equalizer_profile_delete, profile.getName(LocalContext.current)),
                         )
                     }
                 }
@@ -2043,7 +1991,7 @@ private fun AutoEqProfileItem(
             IconButton(onClick = onDeleteClick) {
                 Icon(
                     painter = painterResource(R.drawable.ic_delete_24dp),
-                    contentDescription = "Delete profile ${profile.name}",
+                    contentDescription = stringResource(R.string.equalizer_profile_delete, profile.name),
                 )
             }
         },
@@ -2077,51 +2025,32 @@ private fun EngineSelectorDialog(
             }
         }
 
-    AlertDialog(
-        icon = {
-            Icon(
-                painter = painterResource(R.drawable.ic_equalizer_24dp),
-                contentDescription = null,
-            )
-        },
-        title = { Text(stringResource(R.string.set_eq_engine_title)) },
-        text = {
-            LazyColumn {
-                items(selectableEngines) { mode ->
-                    DialogListItemWithRadio(
-                        onClick = { selectedMode = mode },
-                        isSelected = mode == selectedMode,
-                        title = stringResource(mode.titleRes),
-                        subtitle = stringResource(mode.descriptionRes),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)),
-                    )
-                }
-
-                item {
-                    Spacer(Modifier.height(16.dp))
-                }
-
-                item {
-                    TipView(
-                        text = stringResource(R.string.set_eq_engine_reset_warning),
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(selectedMode) }) {
-                Text(stringResource(android.R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
+    AuroraModal(
+        title = stringResource(R.string.set_eq_engine_title),
+        icon = painterResource(R.drawable.ic_equalizer_24dp),
         onDismissRequest = onDismiss,
-    )
+        dismissLabel = stringResource(android.R.string.cancel),
+        confirmLabel = stringResource(android.R.string.ok),
+        onDismiss = onDismiss,
+        onConfirm = { onConfirm(selectedMode) },
+    ) {
+        selectableEngines.forEach { mode ->
+            AuroraChoiceRow(
+                label = stringResource(mode.titleRes),
+                summary = stringResource(mode.descriptionRes),
+                selected = mode == selectedMode,
+                onClick = { selectedMode = mode },
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        TipView(
+            text = stringResource(R.string.set_eq_engine_reset_warning),
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+    }
 }
 
 @Composable

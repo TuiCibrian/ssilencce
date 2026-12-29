@@ -50,7 +50,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,6 +90,7 @@ import com.ssilencce.extensions.toChooser
 import com.ssilencce.extensions.tryStartActivity
 import com.ssilencce.ui.component.compose.CollapsibleAppBarScaffold
 import com.ssilencce.ui.component.compose.ShapedText
+import com.ssilencce.ui.component.compose.container.AuroraSheet
 import com.ssilencce.util.Constants.APP_GITHUB_URL
 import com.ssilencce.util.Constants.AUTHOR_GITHUB_URL
 import com.ssilencce.util.Constants.COMMUNITY_LINK
@@ -142,7 +142,10 @@ fun AboutScreen(
     }
 
     if (showTranslatorsDialog) {
-        ModalBottomSheet(onDismissRequest = { showTranslatorsDialog = false }) {
+        AuroraSheet(
+            onDismissRequest = { showTranslatorsDialog = false },
+            title = stringResource(R.string.translators_title),
+        ) {
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -162,7 +165,10 @@ fun AboutScreen(
     var showLicensesDialog by remember { mutableStateOf(false) }
     val libraries by produceLibraries(R.raw.aboutlibraries)
     if (showLicensesDialog) {
-        ModalBottomSheet(onDismissRequest = { showLicensesDialog = false }) {
+        AuroraSheet(
+            onDismissRequest = { showLicensesDialog = false },
+            title = stringResource(R.string.licenses),
+        ) {
             Box(
                 modifier =
                     Modifier
@@ -320,7 +326,7 @@ private fun AppHeader(version: String) {
             )
 
             AboutHeaderButton(
-                icon = R.drawable.ic_language_24dp,
+                icon = R.drawable.ic_open_in_new_24dp,
                 label = stringResource(R.string.website),
                 modifier = Modifier.weight(1f),
                 onClick = { context.openUrl(WEBSITE_LINK) },
@@ -401,7 +407,7 @@ private fun AuthorSection(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_github_circle_24dp),
-                        contentDescription = "GitHub profile",
+                        contentDescription = stringResource(R.string.view_profile_on_github),
                     )
                 }
 
@@ -411,7 +417,7 @@ private fun AuthorSection(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_email_24dp),
-                        contentDescription = "Write an email",
+                        contentDescription = stringResource(R.string.write_an_email),
                     )
                 }
             }

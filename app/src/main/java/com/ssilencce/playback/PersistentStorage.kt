@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
+import com.ssilencce.core.SsilencceDatabase
 import com.ssilencce.core.model.shuffle.ShuffleBehavior
 import com.ssilencce.core.model.shuffle.ShuffleModeState
 import com.ssilencce.data.local.repository.Repository
@@ -20,20 +21,18 @@ import com.ssilencce.playback.ImprovedShuffleOrder.SerializedOrder
 import com.ssilencce.playback.notification.NotificationArtworkPolicy
 import com.ssilencce.util.ACTIVE_NAMED_QUEUE_ID
 import com.ssilencce.util.Preferences
-import kotlinx.coroutines.CancellationException
+import com.ssilencce.util.REPEAT_LOAD_NEXT_AND_PAUSE_ACTIVE
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -51,24 +50,29 @@ class PersistentStorage(
 
     private val queueDao: QueueDao by inject()
     private val namedQueueDao: NamedQueueDao by inject()
+    private val database: SsilencceDatabase by inject()
+    private val legacyQueueMigration: LegacyPlayingQueueMigration by inject()
     private val repository: Repository by inject()
     private val appPreferences: android.content.SharedPreferences by inject()
     private val preferences = context.getSharedPreferences(PREFERENCE_NAME, Context.MODE_PRIVATE)
 
-    // Tracks the latest save operation to prevent overlapping writes
-    private var saveJob: Job? = null
+    // A main-loop turn coalesces all player changes it produces into one immediate commit.
+    private var scheduledPersistJob: Job? = null
     private var pendingPlaylistSave = false
     private var finished = false
-
-    // Guards the persisted play/pause flag against an older debounced save completing after a
-    // user pause. The generation changes synchronously on pause.
-    private val stateGeneration = AtomicLong(0)
 
     // Set when a named-queue switch starts. Saves that still see the old timeline are skipped
     // instead of being attributed to the newly bound queue.
     private var expectedNamedQueueMediaIds: List<String>? = null
     private var expectedNamedQueueId: String? = null
     private var expectedNamedQueueTimelineApplied = false
+
+    /**
+     * The service's playback intent (true from an active play through buffering and transient
+     * audio-focus loss), so session recovery never mistakes a buffering/focus gap for a user pause
+     * and never auto-resumes a deliberate pause. Falls back to the live player state.
+     */
+    var playbackIntentActive: (() -> Boolean)? = null
 
     private val simpleListeners = LinkedHashSet<Runnable>()
     private val mediaItemsListeners = LinkedHashSet<RestorationListener>()
@@ -165,39 +169,92 @@ class PersistentStorage(
     fun restoreState(callback: RestorationListener) =
         coroutineScope.launch(Dispatchers.IO) {
             try {
+                // Drain queued snapshots before reading or migrating anything durable.
                 PlaybackStateWriter.awaitPendingWrites()
+                legacyQueueMigration.migrateIfNeeded()
                 // Ensure player is empty before restoring
                 val emptyTimeline = withContext(Dispatchers.Main) { player.currentTimeline.isEmpty }
 
                 // Only one restoration allowed
                 val movedToRestoringState = state.compareAndSet(RestorationState.Awaiting, RestorationState.Restoring)
                 if (movedToRestoringState && emptyTimeline) {
-                    var startPosition = preferences.getInt(LAST_INDEX, C.INDEX_UNSET)
-                    var startPositionMs = preferences.getLong(POSITION_IN_TRACK, C.TIME_UNSET)
+                    val activeNamedQueueId = appPreferences.getString(ACTIVE_NAMED_QUEUE_ID, null)
+                    val activeNamedQueue = activeNamedQueueId?.let { namedQueueDao.queue(it) }
+                    if (activeNamedQueueId != null && activeNamedQueue == null) {
+                        // A stale binding must never pair an old timeline with a missing queue id.
+                        appPreferences.edit(commit = true) { remove(ACTIVE_NAMED_QUEUE_ID) }
+                    }
+                    // The active named queue is the authoritative snapshot shown by the app. The
+                    // legacy QueueEntity table is only the fallback when no named queue is bound.
+                    val savedQueueItems =
+                        if (activeNamedQueue != null) {
+                            namedQueueDao
+                                .items(activeNamedQueue.id)
+                                .sortedBy { it.order }
+                                .map { it.mediaId to it.order }
+                        } else {
+                            queueDao.savedItems().map { it.id to it.order }
+                        }
+                    var startPosition =
+                        if (activeNamedQueue != null) {
+                            activeNamedQueue.resumeIndex
+                        } else {
+                            preferences.getInt(LAST_INDEX, C.INDEX_UNSET)
+                        }
+                    var startPositionMs =
+                        if (activeNamedQueue != null) {
+                            activeNamedQueue.resumePositionMs.coerceAtLeast(0L)
+                        } else {
+                            preferences.getLong(POSITION_IN_TRACK, C.TIME_UNSET)
+                        }
+                    val repeatMode =
+                        if (activeNamedQueue != null) {
+                            activeNamedQueue.repeatMode
+                        } else {
+                            preferences.getInt(REPEAT_MODE, Player.REPEAT_MODE_OFF)
+                        }
+                    val queueScopedPrefsMatch =
+                        !preferences.contains(PLAYBACK_STATE_QUEUE_ID) ||
+                            preferences.getString(PLAYBACK_STATE_QUEUE_ID, null) == activeNamedQueueId
+                    val shuffleState =
+                        if (activeNamedQueue != null && !queueScopedPrefsMatch) {
+                            if (activeNamedQueue.shuffleEnabled) {
+                                ShuffleModeState.Shuffle
+                            } else {
+                                ShuffleModeState.Off
+                            }
+                        } else {
+                            ShuffleModeState.fromValue(preferences.getString(SHUFFLE_STATE, null))
+                                ?: if (preferences.getBoolean(SHUFFLE_MODE, false)) {
+                                    ShuffleModeState.Shuffle
+                                } else {
+                                    ShuffleModeState.Off
+                                }
+                        }
 
-                    // Load saved queue from database
+                    // Load saved queue rows
                     val savedMediaItems =
-                        queueDao.savedItems().map {
+                        savedQueueItems.map { (mediaId, order) ->
                             MediaItem
                                 .Builder()
-                                .setMediaId(it.id)
+                                .setMediaId(mediaId)
                                 .setMediaMetadata(
                                     MediaMetadata
                                         .Builder()
                                         .setExtras(
                                             Bundle().apply {
-                                                putInt("original_index", it.order)
+                                                putInt("original_index", order)
                                             },
                                         ).build(),
                                 ).build()
                         }
 
                     // Resolve valid items from repository
-                    val (restoredMediaItems) =
+                    val restoredMediaItems =
                         repository
                             .songsByMediaItems(savedMediaItems)
-                            .let { (songs, missingMediaItems) ->
-                                NotificationArtworkPolicy.apply(songs.toMediaItems()) to missingMediaItems
+                            .let { (songs, _) ->
+                                NotificationArtworkPolicy.apply(songs.toMediaItems())
                             }
 
                     // Restored items keep saved order minus unresolved entries. Map every
@@ -249,28 +306,21 @@ class PersistentStorage(
                             )
                         }
 
-                    val repeatMode = preferences.getInt(REPEAT_MODE, Player.REPEAT_MODE_OFF)
-                    val shuffleState =
-                        ShuffleModeState.fromValue(preferences.getString(SHUFFLE_STATE, null))
-                            ?: if (preferences.getBoolean(SHUFFLE_MODE, false)) {
-                                ShuffleModeState.Shuffle
-                            } else {
-                                ShuffleModeState.Off
-                            }
-
-                    // Load serialized shuffle order
+                    // Load serialized shuffle order. A global key from another queue (mismatched
+                    // scoped queue id) is never applied to this snapshot.
                     var shuffleOrderDecodeFailed = false
                     val serializedOrder =
-                        preferences.getString(SHUFFLE_ORDER, null)?.let {
-                            try {
-                                SerializedOrder.serializedFromJson(it)
-                            } catch (e: SerializationException) {
-                                Log.e(TAG, "Couldn't deserialize saved shuffle order: $it", e)
-                                shuffleOrderDecodeFailed = true
-                                preferences.edit(commit = true) { putString(SHUFFLE_ORDER, null) }
-                                null
+                        (if (queueScopedPrefsMatch) preferences.getString(SHUFFLE_ORDER, null) else null)
+                            ?.let {
+                                try {
+                                    SerializedOrder.serializedFromJson(it)
+                                } catch (e: SerializationException) {
+                                    Log.e(TAG, "Couldn't deserialize saved shuffle order: $it", e)
+                                    shuffleOrderDecodeFailed = true
+                                    preferences.edit(commit = true) { putString(SHUFFLE_ORDER, null) }
+                                    null
+                                }
                             }
-                        }
 
                     val shuffleOrder =
                         if (shuffleState == ShuffleModeState.Randomize) {
@@ -285,40 +335,48 @@ class PersistentStorage(
                                 belowCurrentOnly = Preferences.shuffleBehavior == ShuffleBehavior.BelowCurrent,
                             )
                         } else if (shuffleState == ShuffleModeState.Shuffle) {
-                            if (shuffleOrderDecodeFailed) {
-                                null
-                            } else if (items.mediaItems.isEmpty()) {
-                                // Preserve the previous empty-queue behavior: no saved order or an
-                                // empty saved order keeps shuffle enabled instead of resetting it.
-                                if (serializedOrder == null) {
-                                    ShuffleOrder.UnshuffledShuffleOrder(0)
-                                } else if (serializedOrder.data != null && serializedOrder.data.isEmpty()) {
-                                    serializedOrder.toShuffleOrder()
-                                } else {
-                                    null
-                                }
-                            } else if (serializedOrder == null) {
-                                ShuffleOrder.UnshuffledShuffleOrder(items.mediaItems.size)
-                            } else {
-                                val remappedOrder =
-                                    if (serializedOrder.data == null) {
+                            val restoredOrder =
+                                when {
+                                    shuffleOrderDecodeFailed -> {
+                                        null
+                                    }
+
+                                    items.mediaItems.isEmpty() -> {
+                                        // Preserve the previous empty-queue behavior: no saved order
+                                        // or an empty saved order keeps shuffle enabled.
+                                        if (serializedOrder == null) {
+                                            ShuffleOrder.UnshuffledShuffleOrder(0)
+                                        } else if (serializedOrder.data != null && serializedOrder.data.isEmpty()) {
+                                            serializedOrder.toShuffleOrder()
+                                        } else {
+                                            null
+                                        }
+                                    }
+
+                                    serializedOrder == null -> {
+                                        ShuffleOrder.UnshuffledShuffleOrder(items.mediaItems.size)
+                                    }
+
+                                    serializedOrder.data == null -> {
                                         serializedOrder.toShuffleOrder(
                                             firstIndex = items.startIndex,
                                             length = items.mediaItems.size,
                                         )
-                                    } else if (mappingComplete &&
-                                        serializedOrder.data.size == savedMediaItems.size
-                                    ) {
+                                    }
+
+                                    serializedOrder.data.size == savedMediaItems.size -> {
                                         serializedOrder.remap(savedToRestored)?.toShuffleOrder()
-                                    } else {
+                                    }
+
+                                    else -> {
                                         null
                                     }
-                                if (remappedOrder == null) {
-                                    Log.e(TAG, "Previous shuffle order is no longer valid")
-                                    preferences.edit(commit = true) { putString(SHUFFLE_ORDER, null) }
                                 }
-                                remappedOrder
+                            if (restoredOrder == null && !shuffleOrderDecodeFailed) {
+                                Log.e(TAG, "Previous shuffle order is no longer valid")
+                                preferences.edit(commit = true) { putString(SHUFFLE_ORDER, null) }
                             }
+                            restoredOrder
                         } else {
                             if (serializedOrder != null) {
                                 Log.e(TAG, "Found orphan shuffle order")
@@ -328,8 +386,17 @@ class PersistentStorage(
                         }
 
                     withContext(Dispatchers.Main) {
+                        // The old single repeat mode is migrated once into the two-axis settings;
+                        // afterwards the pair is the only source of truth for the engine mode.
+                        // The legacy load-next flag lived in the main preferences file, while the
+                        // legacy Media3 mode lived in this playback-state file.
+                        Preferences.initializeRepeatSettings(
+                            legacyRepeatMode = repeatMode.takeIf { preferences.contains(REPEAT_MODE) },
+                            legacyLoadNextAndPause =
+                                appPreferences.getBoolean(REPEAT_LOAD_NEXT_AND_PAUSE_ACTIVE, false),
+                        )
                         // Apply repeat/shuffle modes on main thread
-                        player.repeatMode = repeatMode
+                        player.repeatMode = RepeatPolicy.media3RepeatMode(Preferences.repeatState)
                         player.shuffleModeEnabled = shuffleState.isEnabled && shuffleOrder != null
 
                         dispatchItems(callback, items, shuffleOrder)
@@ -349,10 +416,9 @@ class PersistentStorage(
         }
 
     /**
-     * Saves the current playback state to disk.
-     * Optionally persists the playlist order when [savePlaylist] is true.
-     *
-     * This operation is debounced to avoid writing too frequently.
+     * Saves the current playback state to disk on the next main-loop turn. No timer sits between
+     * a user commit and persistence, while every player event produced in the same commit (bulk
+     * moves, shuffle + timeline) still collapses into one write. Drag frames never call this.
      */
     fun saveState(savePlaylist: Boolean = false) {
         // Avoid writing while restoring
@@ -360,73 +426,73 @@ class PersistentStorage(
             return
         }
         pendingPlaylistSave = pendingPlaylistSave || savePlaylist
-
-        // Save playlist requests have higher priority
-        if (!savePlaylist && saveJob?.isActive == true) {
-            return
-        }
-
-        saveJob?.cancel()
-        saveJob =
+        if (scheduledPersistJob?.isActive == true) return
+        scheduledPersistJob =
             coroutineScope.launch {
-                try {
-                    // Small delay to prevent race conditions (e.g. fast track changes)
-                    delay(500)
-
-                    if (isActive && !finished) persistCurrentState(pendingPlaylistSave)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (e: Throwable) {
-                    Log.e(TAG, "Failed to write current state to disk", e)
+                if (!finished && restorationState != RestorationState.Restoring) {
+                    persistCurrentState(pendingPlaylistSave)
                 }
             }
     }
 
     /**
-     * Persists the inactive state without waiting for the debounced save. A service can be
-     * destroyed immediately after a pause, in which case cancelling [coroutineScope] would
-     * otherwise leave a stale WAS_PLAYING=true value and let session recovery resume a queue the
-     * user paused.
+     * Marks the in-memory paused flag false immediately; the following snapshot (or [finish])
+     * commits WAS_PLAYING=false durably. A pause must not leave a queued debounce that could
+     * resume a paused queue after service death.
      */
     fun markNotPlaying() {
         if (finished) return
-        saveJob?.cancel()
-        saveJob = null
-        stateGeneration.incrementAndGet()
-        // Apply on Main so this marker is ordered after any snapshot already applied there. The
-        // generation guard drops a delayed save superseded by this pause; no disk commit is made
-        // on Main and the preference write is not repeated from an IO job.
         preferences.edit {
             putBoolean(WAS_PLAYING, false)
         }
-        // A pause must not discard the queue edit that was waiting for the debounce.
+        // A pause must not discard a queue edit whose coalesced save has not run yet.
         if (pendingPlaylistSave && restorationState != RestorationState.Restoring) {
-            persistCurrentState(savePlaylist = true)
+            saveState(savePlaylist = true)
         }
     }
 
     /**
-     * Writes the current snapshot immediately instead of waiting for the debounced save. Used
+     * Writes the current snapshot immediately instead of waiting for the coalesced save. Used
      * when a user closes playback from the notification and the started service may stop right
-     * after, so queue/position do not depend on a debounce that might not get to run.
+     * after, so queue/position do not depend on a pending main-loop turn.
      */
     fun persistStateNow() {
         if (finished || restorationState == RestorationState.Restoring) return
-        saveJob?.cancel()
-        saveJob = null
+        scheduledPersistJob?.cancel()
+        scheduledPersistJob = null
+        pendingPlaylistSave = false
         persistCurrentState(savePlaylist = true)
+    }
+
+    /**
+     * Captures the live player state synchronously (call on Main) and returns the durable writer
+     * completion. Explicit queue commands await it before reporting success.
+     */
+    fun persistStateNowAsync(savePlaylist: Boolean = true): Deferred<Unit> {
+        if (finished || restorationState == RestorationState.Restoring) {
+            return CompletableDeferred(Unit).also { it.complete(Unit) }
+        }
+        scheduledPersistJob?.cancel()
+        scheduledPersistJob = null
+        pendingPlaylistSave = false
+        return persistCurrentState(savePlaylist)
     }
 
     fun finish() {
         if (finished) return
-        saveJob?.cancel()
-        saveJob = null
-        if (restorationState.isRestored || pendingPlaylistSave) persistCurrentState(savePlaylist = true)
+        scheduledPersistJob?.cancel()
+        scheduledPersistJob = null
+        if (restorationState.isRestored || pendingPlaylistSave) {
+            pendingPlaylistSave = false
+            if (restorationState != RestorationState.Restoring) {
+                persistCurrentState(savePlaylist = true)
+            }
+        }
         finished = true
     }
 
-    private fun persistCurrentState(savePlaylist: Boolean) {
-        val generation = stateGeneration.get()
+    private fun persistCurrentState(savePlaylist: Boolean): Deferred<Unit> {
+        if (savePlaylist) pendingPlaylistSave = false
         val activeNamedQueueId = appPreferences.getString(ACTIVE_NAMED_QUEUE_ID, null)
         val mediaIds = player.mediaItems.map { it.mediaId }
         val expectedIds = expectedNamedQueueMediaIds
@@ -456,24 +522,34 @@ class PersistentStorage(
                 savePlaylist = savePlaylist,
                 updatedAt = System.currentTimeMillis(),
             )
-        val wasPlaying = player.isPlaying
+        val shuffleState = currentShuffleState()
         val shuffleOrder =
-            (player.exoPlayer.shuffleOrder as? ImprovedShuffleOrder)?.let {
-                SerializedOrder.serializedFromOrder(it).toString()
+            if (shuffleState == ShuffleModeState.Shuffle) {
+                (player.exoPlayer.shuffleOrder as? ImprovedShuffleOrder)?.let {
+                    SerializedOrder.serializedFromOrder(it).toString()
+                }
+            } else {
+                null
             }
-        if (generation == stateGeneration.get()) {
-            preferences.edit {
-                putInt(REPEAT_MODE, snapshot.repeatMode)
-                putBoolean(SHUFFLE_MODE, snapshot.shuffleEnabled)
-                putString(SHUFFLE_STATE, currentShuffleState().value)
-                putString(SHUFFLE_ORDER, shuffleOrder)
-                putInt(LAST_INDEX, snapshot.resumeIndex)
-                putLong(POSITION_IN_TRACK, snapshot.resumePositionMs)
-                putBoolean(WAS_PLAYING, wasPlaying)
-            }
-        }
-        PlaybackStateWriter.persist(queueDao, namedQueueDao, snapshot)
-        if (savePlaylist) pendingPlaylistSave = false
+        val playbackState =
+            PlaybackStatePreferences(
+                repeatMode = snapshot.repeatMode,
+                shuffleEnabled = snapshot.shuffleEnabled,
+                shuffleState = shuffleState.value,
+                shuffleOrder = shuffleOrder,
+                lastIndex = snapshot.resumeIndex,
+                positionInTrack = snapshot.resumePositionMs,
+                wasPlaying = playbackIntentActive?.invoke() ?: player.isPlaying,
+                queueId = snapshot.namedQueueId,
+            )
+        return PlaybackStateWriter.persist(
+            queueDao = queueDao,
+            namedQueueDao = namedQueueDao,
+            database = database,
+            snapshot = snapshot,
+            playbackPreferences = preferences,
+            playbackState = playbackState,
+        )
     }
 
     /**
@@ -509,7 +585,7 @@ class PersistentStorage(
 
     companion object {
         private const val TAG = "PersistentStorage"
-        private const val PREFERENCE_NAME = "playback_state"
+        const val PREFERENCE_NAME = "playback_state"
 
         const val REPEAT_MODE = "repeat_mode"
         const val SHUFFLE_MODE = "shuffle_mode"
@@ -518,5 +594,6 @@ class PersistentStorage(
         const val POSITION_IN_TRACK = "position_in_track"
         const val LAST_INDEX = "last_index"
         const val WAS_PLAYING = "was_playing"
+        const val PLAYBACK_STATE_QUEUE_ID = "queue_id"
     }
 }

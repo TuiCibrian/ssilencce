@@ -19,7 +19,7 @@ data class DeezerTrack(
         val track = data.firstOrNull() ?: return null
         val image =
             when (requestedImageSize) {
-                ImageSize.LARGE -> track.album.largeImage
+                ImageSize.LARGE -> track.album.xlImage ?: track.album.largeImage
                 ImageSize.SMALL -> track.album.smallImage
                 else -> track.album.mediumImage
             } ?: track.album.image
@@ -41,6 +41,8 @@ data class DeezerTrack(
             val mediumImage: String?,
             @SerialName("cover_big")
             val largeImage: String?,
+            @SerialName("cover_xl")
+            val xlImage: String? = null,
         )
     }
 }

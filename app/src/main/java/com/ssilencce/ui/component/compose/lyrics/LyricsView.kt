@@ -13,7 +13,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -77,6 +76,7 @@ import com.ssilencce.extensions.hasS
 import com.ssilencce.extensions.utilities.isRtl
 import com.ssilencce.ui.component.compose.decoration.FadingEdges
 import com.ssilencce.ui.component.compose.decoration.fadingEdges
+import com.ssilencce.util.Preferences
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -89,10 +89,10 @@ fun LyricsView(
     fadingEdges: FadingEdges,
     contentColor: Color,
     isPowerSaveMode: Boolean,
-    hasBackgroundEffects: Boolean,
     inactiveTextAlpha: Float = .4f,
     selectionMode: Boolean = false,
     selectedLineIds: Set<Long> = emptySet(),
+    manualTranslations: List<String?> = emptyList(),
     modifier: Modifier = Modifier,
     onSeekTo: (Long) -> Unit,
     onLineLongPress: ((SyncedLyrics.Line) -> Unit)? = null,
@@ -100,6 +100,8 @@ fun LyricsView(
 ) {
     val density = LocalDensity.current
     val textStyle = settings.syncedStyle
+    val currentLineColor = if (Preferences.isAuroraAppearance) MaterialTheme.colorScheme.primary else contentColor
+    val selectionColor = rememberLyricsSelectionColor()
 
     val listState = rememberLazyListState()
     val isScrollInProgress = listState.isScrollInProgress
@@ -107,7 +109,7 @@ fun LyricsView(
 
     val lineSpacing = settings.lineSpacing.dp
 
-    val disableAdvancedEffects = isPowerSaveMode || hasBackgroundEffects.not()
+    val disableAdvancedEffects = isPowerSaveMode
     var disableBlurEffect by remember { mutableStateOf(disableAdvancedEffects) }
     if (isInDragGesture) {
         disableBlurEffect = true
@@ -197,28 +199,30 @@ fun LyricsView(
                 showTransliteration = settings.showTransliteration,
                 enableBlurEffect = settings.blurEffect && disableBlurEffect.not(),
                 enableShadowEffect = settings.shadowEffect && disableAdvancedEffects.not(),
-                contentColor = contentColor,
+                contentColor = if (index == state.currentLineIndex) currentLineColor else contentColor,
                 inactiveTextAlpha = inactiveTextAlpha,
                 progressMillis = state.position,
                 line = line,
+                manualTranslation = manualTranslations.getOrNull(index),
                 textStyle = textStyle,
                 lineSpacing = lineSpacing,
                 selectionMode = selectionMode,
                 selectionSelected = selectionMode && line.id in selectedLineIds,
+                selectionColor = selectionColor,
                 modifier =
                     Modifier
                         .animateItem(placementSpec = tween(durationMillis = 500)),
                 onClick = {
                     if (selectionMode) {
-                        onLineSelectionToggle(line)
+                        if (!line.isEmpty) {
+                            onLineSelectionToggle(line)
+                        }
                     } else {
                         onSeekTo(line.start - (state.lyrics?.offset ?: 0))
                     }
                 },
                 onLongClick = {
-                    if (selectionMode) {
-                        onLineSelectionToggle(line)
-                    } else {
+                    if (!line.isEmpty) {
                         onLineLongPress?.invoke(line)
                     }
                 },
@@ -263,10 +267,12 @@ private fun LyricsLineView(
     inactiveTextAlpha: Float = .4f,
     progressMillis: Long,
     line: SyncedLyrics.Line,
+    manualTranslation: String? = null,
     textStyle: TextStyle,
     lineSpacing: Dp,
     selectionMode: Boolean = false,
     selectionSelected: Boolean = false,
+    selectionColor: Color = Color.White,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
@@ -311,25 +317,23 @@ private fun LyricsLineView(
             else -> PaddingValues(horizontal = 32.dp)
         }
 
+    // A saved manual/cache translation wins per line; the embedded source translation is only
+    // the fallback where no manual line is available, so the two are never drawn together.
+    val manualText = manualTranslation?.takeIf { it.isNotBlank() }
+    val showEmbeddedTranslation = showTranslation && manualText == null
+
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         Box(
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .background(
-                        color =
-                            if (selectionSelected) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = .14f)
-                            } else {
-                                Color.Transparent
-                            },
-                        shape = MaterialTheme.shapes.small,
-                    ).combinedClickable(
+                    .lyricsSelectionHighlight(selectionSelected, selectionColor)
+                    .combinedClickable(
                         indication = null,
                         interactionSource = null,
                         onClick = onClick,
-                        onLongClickLabel = if (selectionMode) null else stringResource(R.string.ab_repeat),
+                        onLongClickLabel = if (selectionMode) null else stringResource(R.string.lyrics_select_line),
                         onLongClick = onLongClick,
                     ).then(
                         if (selectionMode) {
@@ -378,7 +382,7 @@ private fun LyricsLineView(
                         index = index,
                         selectedIndex = selectedIndex,
                         content = line.content,
-                        translatedContent = if (showTranslation) line.translation else null,
+                        translatedContent = if (showEmbeddedTranslation) line.translation else null,
                         transliterationContent = if (showTransliteration) line.transliteration else null,
                         backgroundContent = false,
                         enableSyllable = enableSyllable,
@@ -397,14 +401,14 @@ private fun LyricsLineView(
                     )
 
                     if (line.content.hasBackgroundSyllables) {
-                        if (line.translation?.isEmpty == false) {
+                        if (showEmbeddedTranslation && line.translation?.isEmpty == false) {
                             Spacer(modifier = Modifier.height(lineSpacing))
                         }
                         LyricsLineContentView(
                             index = index,
                             selectedIndex = selectedIndex,
                             content = line.content,
-                            translatedContent = if (showTranslation) line.translation else null,
+                            translatedContent = if (showEmbeddedTranslation) line.translation else null,
                             transliterationContent = if (showTransliteration) line.transliteration else null,
                             backgroundContent = true,
                             enableSyllable = enableSyllable,
@@ -424,6 +428,22 @@ private fun LyricsLineView(
                                     fontWeight = FontWeight.Normal,
                                 ),
                             align = textAlign,
+                        )
+                    }
+
+                    // Manual/automatic translation: smaller and dimmer under the original line;
+                    // karaoke highlighting stays on the original content only.
+                    if (showTranslation && manualText != null) {
+                        Text(
+                            text = manualText,
+                            color = contentColor.copy(alpha = inactiveTextAlpha * .85f),
+                            textAlign = textAlign,
+                            style =
+                                textStyle.copy(
+                                    fontSize = textStyle.fontSize / 1.45f,
+                                    fontWeight = FontWeight.Normal,
+                                ),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
@@ -488,6 +508,12 @@ fun LyricsLineContentView(
 
     val mainSyllables = content.getSyllables(backgroundContent)
     val mainText = content.getText(backgroundContent)
+    val lineStyle =
+        if (selectedLine && (style.fontWeight?.weight ?: FontWeight.Normal.weight) < FontWeight.SemiBold.weight) {
+            style.copy(fontWeight = FontWeight.SemiBold)
+        } else {
+            style
+        }
 
     LineTextView(
         plainText = mainText,
@@ -502,7 +528,7 @@ fun LyricsLineContentView(
         effectDuration = effectDuration,
         progressFraction = progressFraction,
         progressMillis = progressMillis,
-        style = style,
+        style = lineStyle,
         align = align,
         modifier =
             modifier.graphicsLayer {

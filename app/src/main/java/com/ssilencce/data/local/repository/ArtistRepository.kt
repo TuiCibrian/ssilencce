@@ -34,7 +34,6 @@ import com.ssilencce.data.local.MediaQueryDispatcher
 import com.ssilencce.data.model.Album
 import com.ssilencce.data.model.Artist
 import com.ssilencce.data.model.Song
-import com.ssilencce.extensions.utilities.collapseSpaces
 import com.ssilencce.util.Preferences
 import java.util.concurrent.ConcurrentHashMap
 
@@ -172,16 +171,22 @@ class RealArtistRepository(
             } else {
                 arrayOf("%$query%")
             }
-        val songs =
+        val mediaSongs =
             songRepository.songs(
                 songRepository.makeSongCursor(selection, selectionValues, DEFAULT_SORT_ORDER),
             )
+        val sortSongs = songRepository.songsBySortMatch(query)
+        val sortMatchedIds = sortSongs.mapTo(HashSet()) { it.id }
+        val songs = (mediaSongs + sortSongs).distinctBy { it.id }
         val artists = splitIntoArtists(albumRepository.splitIntoAlbums(songs))
         val filterByQuery =
             useAlbumArtistFallback || Preferences.tagSplitSettings.isEnabled(TagSplitField.Artist)
         val matchingArtists =
             if (filterByQuery) {
-                artists.filter { it.name.contains(query, ignoreCase = true) }
+                artists.filter { artist ->
+                    artist.name.contains(query, ignoreCase = true) ||
+                        artist.songs.any { it.id in sortMatchedIds }
+                }
             } else {
                 artists
             }
@@ -267,27 +272,36 @@ class RealArtistRepository(
             return Artist(Artist.VARIOUS_ARTISTS_ID, albums, filterSingles, isAlbumArtist = true)
         }
 
+        val targetKey = TagSplitPolicy.key(artistName) ?: return Artist.empty
         val songs =
-            songRepository.songs(
-                songRepository.makeSongCursor(
-                    "lower(${AudioColumns.ALBUM_ARTIST})=?",
-                    arrayOf(artistName.lowercase()),
-                    DEFAULT_SORT_ORDER,
-                ),
+            songRepository
+                .songs(
+                    songRepository.makeSongCursor(
+                        "${AudioColumns.ALBUM_ARTIST} IS NOT NULL AND ${AudioColumns.ALBUM_ARTIST} != ''",
+                        null,
+                        DEFAULT_SORT_ORDER,
+                    ),
+                ).filter { song -> TagSplitPolicy.key(song.albumArtistName) == targetKey }
+        val albums =
+            albumRepository.splitIntoAlbums(
+                songs = songs,
+                sortMode = AlbumSortMode.ArtistAlbums,
             )
+        if (albums.isEmpty()) return Artist.empty
+        val id =
+            Artist.albumArtistFallbackId(artistName).also { syntheticId ->
+                splitAlbumArtistNames[syntheticId] = TagSplitPolicy.normalizeName(artistName) ?: artistName
+            }
         return Artist(
-            artistName = artistName,
-            albums =
-                albumRepository.splitIntoAlbums(
-                    songs = songs,
-                    sortMode = AlbumSortMode.ArtistAlbums,
-                ),
+            id = id,
+            albums = albums,
             filterSingles = filterSingles,
+            isAlbumArtist = true,
         )
     }
 
     override fun albumArtists(query: String): List<Artist> {
-        val songs =
+        val mediaSongs =
             songRepository.songs(
                 songRepository.makeSongCursor(
                     "${AudioColumns.ALBUM_ARTIST} LIKE ?",
@@ -295,10 +309,16 @@ class RealArtistRepository(
                     DEFAULT_SORT_ORDER,
                 ),
             )
+        val sortSongs = songRepository.songsBySortMatch(query)
+        val sortMatchedIds = sortSongs.mapTo(HashSet()) { it.id }
+        val songs = (mediaSongs + sortSongs).distinctBy { it.id }
         val artists = splitIntoAlbumArtists(albumRepository.splitIntoAlbums(songs))
         return sortArtists(
             if (Preferences.tagSplitSettings.isEnabled(TagSplitField.AlbumArtist)) {
-                artists.filter { it.name.contains(query, ignoreCase = true) }
+                artists.filter { artist ->
+                    artist.name.contains(query, ignoreCase = true) ||
+                        artist.songs.any { it.id in sortMatchedIds }
+                }
             } else {
                 artists
             },
@@ -455,13 +475,19 @@ class RealArtistRepository(
             val groupKey = TagSplitPolicy.key(group.name)
             val isUntouchedValue =
                 group.songs.all { song ->
-                    TagSplitPolicy.key(
-                        ArtistNamePolicy.resolve(
-                            artistName = song.artistName,
-                            albumArtistName = song.albumArtistName,
-                            useAlbumArtistFallback = useAlbumArtistFallback,
-                        ),
-                    ) == groupKey
+                    val rawKey = TagSplitPolicy.key(song.artistName)
+                    val resolvedKey =
+                        TagSplitPolicy.key(
+                            ArtistNamePolicy.resolve(
+                                artistName = song.artistName,
+                                albumArtistName = song.albumArtistName,
+                                useAlbumArtistFallback = useAlbumArtistFallback,
+                            ),
+                        )
+                    // Only a single stored artist value owns the MediaStore id. Names resolved from
+                    // the album-artist fallback or split from multi-value tags share the raw
+                    // MediaStore artist id and must use their own synthetic id instead.
+                    rawKey == groupKey && resolvedKey == groupKey
                 }
             if (isUntouchedValue) return singleId
         }
@@ -565,7 +591,9 @@ class RealArtistRepository(
             if (Artist.VARIOUS_ARTISTS_DISPLAY_NAME.equals(displayName, ignoreCase = true)) {
                 Artist.VARIOUS_ARTISTS_ID
             } else {
-                albums.first().artistId
+                Artist.albumArtistFallbackId(displayName).also { syntheticId ->
+                    splitAlbumArtistNames[syntheticId] = displayName
+                }
             }
         return Artist(
             id = id,
@@ -594,65 +622,50 @@ class RealArtistRepository(
         val settings = Preferences.tagSplitSettings
         if (!settings.isEnabled(TagSplitField.AlbumArtist)) {
             return albums
-                .groupBy { it.albumArtistName?.collapseSpaces()?.lowercase() }
+                .groupBy { TagSplitPolicy.key(it.albumArtistName) }
                 .filterNot {
                     it.key.isNullOrEmpty()
-                }.map { entry ->
+                }.mapNotNull { entry ->
                     val currentAlbums = entry.value
-                    if (currentAlbums.isNotEmpty()) {
-                        val artistName = currentAlbums[0].albumArtistName?.collapseSpaces()
-                        val sortedAlbums = with(AlbumSortMode.ArtistAlbums) { currentAlbums.sorted() }
+                    val artistName = TagSplitPolicy.normalizeName(currentAlbums[0].albumArtistName) ?: return@mapNotNull null
+                    val sortedAlbums = with(AlbumSortMode.ArtistAlbums) { currentAlbums.sorted() }
+                    val id =
                         if (Artist.VARIOUS_ARTISTS_DISPLAY_NAME.equals(artistName, ignoreCase = true)) {
-                            Artist(Artist.VARIOUS_ARTISTS_ID, sortedAlbums, filterSingles, isAlbumArtist = true)
+                            Artist.VARIOUS_ARTISTS_ID
                         } else {
-                            Artist(currentAlbums[0].artistId, sortedAlbums, filterSingles, isAlbumArtist = true)
+                            Artist.albumArtistFallbackId(artistName).also { syntheticId ->
+                                splitAlbumArtistNames[syntheticId] = artistName
+                            }
                         }
-                    } else {
-                        Artist.empty
-                    }
+                    Artist(id, sortedAlbums, filterSingles, isAlbumArtist = true)
                 }
         }
 
         val groups = LinkedHashMap<String, SplitAlbumArtistGroup>()
         albums.forEach { album ->
-            val rawKey = TagSplitPolicy.key(album.albumArtistName)
             album.songs
                 .flatMap { song -> TagSplitResolver.albumArtistNames(song, settings) }
                 .distinctBy { TagSplitPolicy.key(it) }
                 .forEach { name ->
                     val key = TagSplitPolicy.key(name) ?: return@forEach
-                    val group =
-                        groups.getOrPut(key) {
+                    groups
+                        .getOrPut(key) {
                             SplitAlbumArtistGroup(TagSplitPolicy.normalizeName(name) ?: name)
-                        }
-                    if (rawKey != key) {
-                        group.untouched = false
-                    }
-                    group.albums.add(album)
+                        }.albums
+                        .add(album)
                 }
         }
         return groups.map { (_, group) ->
             val sortedAlbums = with(AlbumSortMode.ArtistAlbums) { group.albums.sorted() }
-            val singleArtistId =
-                group.albums
-                    .map { it.artistId }
-                    .distinct()
-                    .singleOrNull()
             val id =
-                when {
-                    Artist.VARIOUS_ARTISTS_DISPLAY_NAME.equals(group.name, ignoreCase = true) -> {
-                        Artist.VARIOUS_ARTISTS_ID
-                    }
-
-                    group.untouched && singleArtistId != null && singleArtistId >= 0 -> {
-                        singleArtistId
-                    }
-
-                    else -> {
-                        // Synthetic id so split groups cannot clash in adapters/shortcuts.
-                        Artist.albumArtistFallbackId(group.name).also { id ->
-                            splitAlbumArtistNames[id] = group.name
-                        }
+                if (Artist.VARIOUS_ARTISTS_DISPLAY_NAME.equals(group.name, ignoreCase = true)) {
+                    Artist.VARIOUS_ARTISTS_ID
+                } else {
+                    // Album artist ids must not reuse Album.artistId: that is the track artist's
+                    // MediaStore id and collides between different album-artist groups. A
+                    // deterministic name-based synthetic id stays unique and stable across reloads.
+                    Artist.albumArtistFallbackId(group.name).also { syntheticId ->
+                        splitAlbumArtistNames[syntheticId] = group.name
                     }
                 }
             Artist(
@@ -687,5 +700,4 @@ private class SplitAlbumArtistGroup(
     val name: String,
 ) {
     val albums = mutableListOf<Album>()
-    var untouched = true
 }

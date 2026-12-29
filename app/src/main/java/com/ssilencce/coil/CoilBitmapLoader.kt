@@ -12,6 +12,13 @@ import androidx.media3.common.util.Util
 import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.allowRgb565
+import coil3.request.bitmapConfig
+import coil3.request.crossfade
+import coil3.size.Precision
+import coil3.size.Scale
+import coil3.size.Size
 import coil3.toBitmap
 import com.google.common.util.concurrent.ListenableFuture
 import com.ssilencce.ui.component.views.getPlaceholderDrawable
@@ -52,7 +59,13 @@ class CoilBitmapLoader(
                                 completer.set(it.toBitmap())
                             },
                         ).memoryCachePolicy(CachePolicy.DISABLED)
-                        .size(MAX_BITMAP_SIZE)
+                        .size(Size(MAX_BITMAP_SIZE, MAX_BITMAP_SIZE))
+                        .precision(Precision.EXACT)
+                        .scale(Scale.FIT)
+                        .allowHardware(false)
+                        .allowRgb565(false)
+                        .bitmapConfig(Bitmap.Config.ARGB_8888)
+                        .crossfade(false)
                         .build(),
                 ).also {
                     completer.addCancellationListener(

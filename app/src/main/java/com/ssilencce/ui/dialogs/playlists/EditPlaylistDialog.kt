@@ -17,26 +17,26 @@
 
 package com.ssilencce.ui.dialogs.playlists
 
-import android.app.Dialog
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
-import androidx.fragment.app.DialogFragment
-import coil3.load
-import coil3.size.Precision
-import coil3.size.Scale
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
-import com.ssilencce.coil.DEFAULT_PLAYLIST_IMAGE
-import com.ssilencce.coil.placeholderDrawableRes
 import com.ssilencce.data.local.room.PlaylistEntity
-import com.ssilencce.databinding.DialogCreatePlaylistBinding
 import com.ssilencce.extensions.extraNotNull
 import com.ssilencce.extensions.media.isFavorites
 import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.withArgs
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
+import com.ssilencce.ui.screen.imagecrop.ImageCropContract
+import com.ssilencce.ui.screen.imagecrop.ImageCropPresets
+import com.ssilencce.ui.screen.imagecrop.ImageCropRequest
+import com.ssilencce.ui.screen.imagecrop.ImageCropResult
 import com.ssilencce.ui.screen.library.LibraryViewModel
 import com.ssilencce.ui.screen.library.ReloadType
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
@@ -44,81 +44,98 @@ import org.koin.androidx.viewmodel.ext.android.activityViewModel
 /**
  * @author SifouByte
  */
-class EditPlaylistDialog : DialogFragment() {
+class EditPlaylistDialog : AuroraModalDialogFragment() {
     private val libraryViewModel: LibraryViewModel by activityViewModel()
     private val playlistEntity: PlaylistEntity by extraNotNull(EXTRA_PLAYLIST)
 
-    private var _binding: DialogCreatePlaylistBinding? = null
-    private val binding get() = _binding!!
+    private var playlistName by mutableStateOf("")
+    private var playlistDescription by mutableStateOf("")
+    private var selectedImageUri: String? by mutableStateOf(null)
+    private var nameError: String? by mutableStateOf(null)
+    private var coverActionsVisible by mutableStateOf(false)
 
-    private var selectedImageUri: String? = null
+    private val favorites: Boolean
+        get() = playlistEntity.isFavorites(requireContext())
 
+    private val imageCropLauncher =
+        registerForActivityResult(ImageCropContract()) { result ->
+            when (result) {
+                is ImageCropResult.Success -> selectedImageUri = result.uri.toString()
+                ImageCropResult.LoadFailed -> showToast(R.string.image_crop_load_failed)
+                ImageCropResult.Cancelled -> Unit
+            }
+        }
     private val pickMedia =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             uri?.let {
-                selectedImageUri = it.toString()
-                loadImage(it)
+                imageCropLauncher.launch(ImageCropRequest(it, ImageCropPresets.PlaylistCover))
             }
         }
 
-    private fun loadImage(uri: Uri?) {
-        binding.playlistCoverImage.load(uri) {
-            placeholderDrawableRes(binding.playlistCoverImage.context, DEFAULT_PLAYLIST_IMAGE)
-            precision(Precision.INEXACT)
-            scale(Scale.FILL)
-        }
-    }
-
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        _binding = DialogCreatePlaylistBinding.inflate(layoutInflater)
-
-        // Pre-fill existing data
-        binding.playlistNameEditText.isEnabled = !playlistEntity.isFavorites(requireContext())
-        binding.playlistNameEditText.setText(playlistEntity.playlistName)
-        binding.playlistDescriptionEditText.setText(playlistEntity.description ?: "")
-
-        // Set initial image
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        playlistName = playlistEntity.playlistName
+        playlistDescription = playlistEntity.description.orEmpty()
         selectedImageUri = playlistEntity.customCoverUri
-        loadImage(selectedImageUri?.toUri())
-
-        binding.selectCoverFab.setOnClickListener {
-            pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        parentFragmentManager.setFragmentResultListener(AlbumCoverPickerDialog.REQUEST_KEY, this) { _, result ->
+            result.getString(AlbumCoverPickerDialog.EXTRA_COVER_URI)?.let { coverUri ->
+                selectedImageUri = coverUri
+            }
         }
-
-        return MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.action_edit_playlist)
-            .setView(binding.root)
-            .setPositiveButton(R.string.action_save) { _, _ ->
-                val playlistName =
-                    binding.playlistNameEditText.text
-                        ?.toString()
-                        ?.trim()
-                val description =
-                    binding.playlistDescriptionEditText.text
-                        ?.toString()
-                        ?.trim()
-
-                if (playlistName.isNullOrEmpty()) {
-                    showToast(R.string.playlist_name_cannot_be_empty)
-                    return@setPositiveButton
-                }
-
-                libraryViewModel.updatePlaylist(
-                    playlist = playlistEntity,
-                    newName = playlistName,
-                    newImageUri = selectedImageUri,
-                    newDescription = description?.ifEmpty { null },
-                )
-
-                libraryViewModel.forceReload(ReloadType.Playlists)
-                showToast(R.string.playlist_updated)
-            }.setNegativeButton(android.R.string.cancel, null)
-            .create()
     }
 
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
+    @Composable
+    override fun ModalContent() {
+        val isFavorites = favorites
+        PlaylistEditorModal(
+            title = stringResource(R.string.action_edit_playlist),
+            message = null,
+            name = playlistName,
+            onNameChange = {
+                playlistName = it
+                nameError = null
+            },
+            nameEnabled = !isFavorites,
+            nameError = nameError,
+            description = playlistDescription,
+            onDescriptionChange = { playlistDescription = it },
+            coverModel =
+                selectedImageUri
+                    ?: if (isFavorites) R.drawable.playlist_cover_favorites else null,
+            onCoverClick = { coverActionsVisible = true },
+            confirmLabel = stringResource(R.string.action_save),
+            onConfirm = { save() },
+            onDismiss = { dismissAllowingStateLoss() },
+        )
+        if (coverActionsVisible) {
+            PlaylistCoverActionModal(
+                hasCustomImage = !selectedImageUri.isNullOrEmpty(),
+                onChooseImage = {
+                    pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onUseAlbumCover = { AlbumCoverPickerDialog.show(this) },
+                onRemoveCover = { selectedImageUri = null },
+                onDismiss = { coverActionsVisible = false },
+            )
+        }
+    }
+
+    private fun save() {
+        val name = playlistName.trim()
+        if (name.isEmpty()) {
+            nameError = getString(R.string.playlist_name_cannot_be_empty)
+            return
+        }
+        val description = playlistDescription.trim()
+        libraryViewModel.updatePlaylist(
+            playlist = playlistEntity,
+            newName = name,
+            newImageUri = selectedImageUri,
+            newDescription = description.ifEmpty { null },
+        )
+        libraryViewModel.forceReload(ReloadType.Playlists)
+        showToast(R.string.playlist_updated)
+        dismissAllowingStateLoss()
     }
 
     companion object {

@@ -40,7 +40,7 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="end|bottom"
                 android:layout_margin="8dp"
-                android:importantForAccessibility="no"
+                android:contentDescription="@string/playlist_cover_options"
                 app:icon="@drawable/ic_image_24dp" />
 
         </FrameLayout>

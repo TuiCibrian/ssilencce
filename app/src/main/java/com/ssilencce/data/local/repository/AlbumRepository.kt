@@ -73,7 +73,7 @@ class RealAlbumRepository(
     }
 
     override fun albums(query: String): List<Album> {
-        val songs =
+        val mediaSongs =
             songRepository.songs(
                 songRepository.makeSongCursor(
                     selection = "${AudioColumns.ALBUM} LIKE ? OR ${AudioColumns.ALBUM_ARTIST} LIKE ?",
@@ -81,6 +81,9 @@ class RealAlbumRepository(
                     sortOrder = DEFAULT_SORT_ORDER,
                 ),
             )
+        val songs =
+            (mediaSongs + songRepository.songsBySortMatch(query))
+                .distinctBy { it.id }
         return splitIntoAlbums(
             with(SongSortMode.AlbumSongs) {
                 songs.sorted()

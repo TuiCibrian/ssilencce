@@ -15,7 +15,7 @@ enum class QueueClearingBehavior(
         summaryRes = R.string.on_clear_queue_remove_all_songs_summary,
     ),
     RemoveAllSongsExceptCurrentlyPlaying(
-        iconRes = R.drawable.ic_queue_music_24dp,
+        iconRes = R.drawable.ic_queue_24dp,
         titleRes = R.string.on_clear_queue_remove_all_songs_except_current_title,
         summaryRes = R.string.on_clear_queue_remove_all_songs_except_current_summary,
     ),

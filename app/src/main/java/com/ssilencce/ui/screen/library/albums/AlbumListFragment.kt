@@ -30,25 +30,31 @@ import com.ssilencce.core.model.ComposerNamePolicy
 import com.ssilencce.core.model.GridViewType
 import com.ssilencce.core.model.TagSplitField
 import com.ssilencce.core.model.TagSplitPolicy
-import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
+import com.ssilencce.core.model.library.PlayAllScreenType
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.sort.AlbumSortMode
 import com.ssilencce.core.sort.SortField
 import com.ssilencce.core.sort.sortedByName
+import com.ssilencce.data.local.repository.TagSplitResolver
 import com.ssilencce.data.model.Album
 import com.ssilencce.extensions.hasR
 import com.ssilencce.extensions.navigation.albumDetailArgs
 import com.ssilencce.extensions.navigation.asFragmentExtras
-import com.ssilencce.extensions.showToast
 import com.ssilencce.ui.IAlbumCallback
 import com.ssilencce.ui.adapters.album.AlbumAdapter
 import com.ssilencce.ui.component.base.AbsRecyclerViewCustomGridSizeFragment
 import com.ssilencce.ui.component.base.QuickSearchable
 import com.ssilencce.ui.component.base.matchesQuickSearch
+import com.ssilencce.ui.component.compose.library.LibraryPlayAllHeaderSpec
 import com.ssilencce.ui.component.menu.onAlbumMenu
 import com.ssilencce.ui.component.menu.onAlbumsMenu
 import com.ssilencce.ui.dialogs.ComposeChoiceDialogFragment
 import com.ssilencce.ui.dialogs.showComposeChoice
+import com.ssilencce.ui.screen.library.LibraryPickContract
 import com.ssilencce.ui.screen.library.ReloadType
+import com.ssilencce.ui.screen.library.isPickMode
+import com.ssilencce.ui.screen.library.pickContext
+import com.ssilencce.ui.screen.library.playAllFromHeader
 import com.ssilencce.util.Preferences
 
 class AlbumListFragment :
@@ -56,9 +62,39 @@ class AlbumListFragment :
     IAlbumCallback,
     QuickSearchable {
     override val titleRes: Int = R.string.albums_label
-    override val isShuffleVisible: Boolean = true
+    override val supportsPlayAllHeader: Boolean = true
     override val emptyMessageRes: Int
         get() = R.string.no_albums_label
+
+    /** Pick mode (run-12 fw2): the play-all header (and its Play action) stays hidden while picking. */
+    private val isPickMode: Boolean
+        get() = arguments.isPickMode()
+
+    override val playAllHeaderSpec: LibraryPlayAllHeaderSpec?
+        get() =
+            if (isPickMode) {
+                null
+            } else {
+                adapter?.dataSet?.takeIf { it.isNotEmpty() }?.let { albums ->
+                    val songs = albums.flatMap { it.songs }
+                    LibraryPlayAllHeaderSpec(
+                        songCount = songs.size,
+                        sourceName = getString(R.string.albums_label),
+                        mode = Preferences.playAllMode(PlayAllScreenType.AlbumsList),
+                        onModeSelected = { mode ->
+                            Preferences.setPlayAllMode(PlayAllScreenType.AlbumsList, mode)
+                            refreshPlayAllHeader()
+                        },
+                        onPlay = {
+                            playerViewModel.playAllFromHeader(
+                                songs = songs,
+                                source = QueueSource.allSongs(getString(R.string.queue_source_all_songs)),
+                                mode = Preferences.playAllMode(PlayAllScreenType.AlbumsList),
+                            )
+                        },
+                    )
+                }
+            }
 
     private var allAlbums: List<Album> = emptyList()
     private var composerNames: List<String> = emptyList()
@@ -159,22 +195,6 @@ class AlbumListFragment :
         )
     }
 
-    override fun onShuffleClicked() {
-        super.onShuffleClicked()
-        adapter?.dataSet?.let {
-            playerViewModel
-                .openShuffle(
-                    providers = it,
-                    mode = Preferences.albumShuffleMode,
-                    entity = ShuffleGroupEntity.Album,
-                ).observe(viewLifecycleOwner) { success ->
-                    if (success) {
-                        showToast(R.string.albums_shuffle)
-                    }
-                }
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         libraryViewModel.forceReload(ReloadType.Albums)
@@ -197,13 +217,49 @@ class AlbumListFragment :
             itemLayoutRes = itemLayoutRes,
             sortMode = AlbumSortMode.AllAlbums,
             callback = this,
+        ).apply {
+            pickMode = isPickMode
+            onPickSelectionChanged = { activity?.invalidateOptionsMenu() }
+        }
+    }
+
+    /** Returns the picked album (with its library fields/cover) to the caller and pops back. */
+    private fun confirmAlbumPick() {
+        val album = adapter?.pickSelection()?.firstOrNull() ?: return
+        val settings = Preferences.tagSplitSettings
+        val splitGenres = settings.isEnabled(TagSplitField.Genre)
+        val genre =
+            album.songs
+                .flatMap { song ->
+                    if (splitGenres) {
+                        TagSplitResolver.genreNames(song, settings)
+                    } else {
+                        listOfNotNull(song.genreName?.takeIf { name -> name.isNotBlank() })
+                    }
+                }.groupingBy { it }
+                .eachCount()
+                .maxByOrNull { it.value }
+                ?.key
+        parentFragmentManager.setFragmentResult(
+            LibraryPickContract.RESULT_REQUEST_KEY,
+            LibraryPickContract.pickResult(
+                context = arguments.pickContext(),
+                values = listOf(album.name).filter { it.isNotBlank() },
+                albumId = album.id,
+                albumArtist = album.albumArtistName ?: album.artistName.takeIf { it.isNotBlank() },
+                albumYear = album.year,
+                albumGenre = genre,
+                albumCoverUri = album.albumCover.toString(),
+            ),
         )
+        findNavController().popBackStack()
     }
 
     override fun albumClick(
         album: Album,
         sharedElements: Array<Pair<View, String>>?,
     ) {
+        if (isPickMode) return
         findNavController().navigate(
             R.id.nav_album_detail,
             albumDetailArgs(album.id),
@@ -251,6 +307,8 @@ class AlbumListFragment :
     override fun onPrepareMenu(menu: Menu) {
         super.onPrepareMenu(menu)
         menu.findItem(R.id.action_filter_composer)?.isVisible = hasR() && composerNames.isNotEmpty()
+        menu.findItem(LibraryPickContract.PICK_CONFIRM_ITEM_ID)?.isEnabled =
+            (adapter?.pickSelection()?.size ?: 0) > 0
     }
 
     override fun onCreateMenu(
@@ -260,9 +318,16 @@ class AlbumListFragment :
         super.onCreateMenu(menu, inflater)
         menu.findItem(R.id.action_filter_composer)?.isVisible = hasR() && composerNames.isNotEmpty()
         AlbumSortMode.AllAlbums.createMenu(menu)
+        if (isPickMode) {
+            with(LibraryPickContract) { menu.addPickConfirmItem(getString(R.string.downloads_pick_confirm)) }
+        }
     }
 
     override fun onMenuItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == LibraryPickContract.PICK_CONFIRM_ITEM_ID) {
+            confirmAlbumPick()
+            return true
+        }
         if (item.itemId == R.id.action_filter_composer) {
             showComposerChoice()
             return true

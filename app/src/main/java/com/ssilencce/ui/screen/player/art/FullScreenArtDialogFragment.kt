@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -58,6 +57,8 @@ import com.ssilencce.extensions.EXTRA_SONG
 import com.ssilencce.extensions.media.nowPlayingTitle
 import com.ssilencce.extensions.showToast
 import com.ssilencce.extensions.withArgs
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
+import com.ssilencce.ui.component.feedback.feedbackBottomChromeAnchor
 import com.ssilencce.ui.screen.player.art.ArtworkStore.WallpaperTarget
 import com.ssilencce.ui.theme.SsilencceTheme
 import com.ssilencce.util.TagWebsiteFilter
@@ -164,7 +165,7 @@ private fun FullScreenArtScreen(
                         }.transformable(transformableState),
             )
         } else if (loading) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+            AuroraLoadingIndicator(modifier = Modifier.align(Alignment.Center), color = Color.White)
         }
 
         Row(
@@ -209,6 +210,7 @@ private fun FullScreenArtScreen(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .feedbackBottomChromeAnchor()
                     .background(Color.Black.copy(alpha = .42f))
                     .navigationBarsPadding()
                     .padding(vertical = 8.dp),

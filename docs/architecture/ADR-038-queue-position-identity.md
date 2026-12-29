@@ -23,6 +23,8 @@ The queue is fundamentally an ordered list of positions, not a set of songs; ide
 ## Consequences
 
 - Duplicated songs (A, B, A) now round-trip through save/restore unchanged; queue positions are preserved after restart.
-- Every save rewrites the whole table (still debounced at 500 ms by `PersistentStorage`). The previous collapse/prune behaviour is gone; the rewrite is simpler and always consistent with the live queue.
+- Every save rewrites the whole table (coalesced per main-loop turn by `PersistentStorage` with
+  no debounce timer, ADR-088). The previous collapse/prune behaviour is gone; the rewrite is
+  simpler and always consistent with the live queue.
 - Anything that implicitly assumed one row per media id (for example mapping a song id back to a saved row) must account for duplicates.
 - The migration is in place and lossless for existing installs; no data is dropped from the persisted queue.

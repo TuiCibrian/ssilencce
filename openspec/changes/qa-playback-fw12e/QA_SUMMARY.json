@@ -1,0 +1,19 @@
+{
+  "overall": "FAIL",
+  "caseCount": 5,
+  "failedItems": [
+    "Case 1 (Background + screen off >=10 min with deviceidle force-idle, make-uid-idle and restricted standby bucket): playback did not continue and notification/FGS did not stay. Natural queue-end NextQueue switch at 19:17:31 under background/screen-off/deep-idle produced FGS_START_DENIED (ForegroundServiceStartNotAllowedException, mAllowStartForeground false), notification lost FOREGROUND_SERVICE (uid 4 -> 10), then ActivityManager stopped PlaybackService due to app idle at 19:18:38 (SERVICE_TEARDOWN cause=service_destroyed playback_active=true); playback stopped 4m12s after screen off and remained stopped for the rest of the 10m30s window."
+  ],
+  "blockedCriticalItems": [],
+  "userChecksOnPoco": [
+    "Case 1 retest after fix on HyperOS: background screen-off/deep-idle playback across natural queue-end NextQueue switch must keep FOREGROUND_SERVICE, foreground service and audio >=10-15 min; also check whether HyperOS honors restricted standby bucket while FGS is active (Android 16 emulator pinned bucket=10 active).",
+    "Audible ducking with a navigation/voice prompt or second player on POCO: volume lowers, playback continues and restores; check whether app diagnostics receives AUDIO_FOCUS_LOSS_TRANSIENT_CAN_DUCK (emulator Android 16 ducked AudioTrack via VolumeShaper without notifying app listener).",
+    "Real wired/Bluetooth active-output loss on POCO: pause after grace with OUTPUT_DISCONNECTED + PAUSE (not simulable on ssilencce-mcp AVD, which exposes only speaker output and no route injection), while unrelated speaker route flaps stay ignored.",
+    "Actual HyperOS process kill/reclaim while playing in background then relaunch: PROCESS_RESTARTED + SESSION_RECOVERY resumes active intent and stays paused after deliberate pause (emulator used root SIGKILL because am kill does not kill a foreground-service process).",
+    "Zero-volume/mute policy on POCO with real volume changes: screen-off two-confirmation MUTE_POLICY_PAUSE and resume on volume rise; prevent-playback-when-muted PLAY_BLOCKED_MUTED; no unmuting was performed on the silent emulator.",
+    "Visual feel on POCO of Settings > Advanced > Playback diagnostics modal (scroll of up to 200 monospace lines, Copy/Share/Clear/snackbar placement) and one-time 'Playback stopped in the background' battery prompt wording/layout."
+  ],
+  "dataRestored": true,
+  "emulatorExited": true,
+  "apkSha256": "3B117337CF3404F17CFCFD092A69B89AEF223CC5284435EFFDBD106FBE9761BD"
+}

@@ -1,0 +1,20 @@
+{
+  "overall": "FAIL",
+  "caseCount": 5,
+  "failedItems": [
+    "Case 1 (drag matrix): true multi-select block drag pickup top (active Music queue, 2 selected rows) had a first compact frame anchored at 0.0 px (y=496 vs pointer 496) but the selected block transiently overshot downward up to +54 px during the 180 ms compaction/anchor animation (frames 39-57: y 496->504->535->550->526->509->504->502->501->500->496) while the finger was stationary, then settled back; verified in c1-block2-top.mp4 / analysis-c1-block2-top.json / sheet-c1-block2-top.png. Single-row pickups (active and shown non-active, top/middle/bottom, handle and 700 ms long-press) stayed within 0.0-1.0 px with no missing compact frames; drop/autoscroll/commit-once/reveal, zero-move, top clamp, cancel/queue-switch/selection reset passed."
+  ],
+  "blockedCriticalItems": [
+    "Case 1 variants not separately verified due to bounded gesture-injection attempts: true multi-select block pickup middle and bottom (one long-press selection attempt did not enter selection; earlier block-named captures were single-row because selection was inactive) and separate block-drag drop/reveal."
+  ],
+  "userChecksOnPoco": [
+    "Multi-select block drag on POCO: confirm whether the measured up-to-+54 px transient downward bounce during compaction before settling back is visible/acceptable and whether a separate fixer is needed.",
+    "True multi-select block drag pickup middle/bottom and block-drag drop/reveal with real fingers (bounded emulator automation did not enter selection reliably for those positions).",
+    "Single-row handle/long-press pickup feel on real hardware, especially bottom-edge held autoscroll (emulator screenrecord dropped frames during the anchor scroll; first compact frame remained 0.0 px).",
+    "Shown non-active saved-queue row tap no-reorder-flash feel on POCO and smart Favorites queue label 'Favorites (2)' dedupe naming.",
+    "Case 2-5 visual feel on POCO: playlist tap transitions, queue manager sheet, playlists list, Profile listening stats layout; confirm no device-only crash/ANR."
+  ],
+  "dataRestored": true,
+  "emulatorExited": true,
+  "apkSha256": "419117FCE53205E3D8DC6332E4A76414CD2F999CB79BCC57741345E692C94EA4"
+}

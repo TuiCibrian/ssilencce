@@ -116,7 +116,7 @@ class CardWidget : GlanceAppWidget() {
                     ControlIconGlance(
                         resId = R.drawable.ic_previous_24dp,
                         tint = GlanceTheme.colors.onSurface,
-                        contentDescription = "Previous",
+                        contentDescription = context.getString(R.string.action_previous),
                         iconSize = 24.dp,
                         modifier =
                             GlanceModifier
@@ -136,7 +136,7 @@ class CardWidget : GlanceAppWidget() {
                         size = 48.dp,
                         iconTint = GlanceTheme.colors.onPrimary,
                         backgroundTint = GlanceTheme.colors.primary,
-                        contentDescription = "Play/Pause",
+                        contentDescription = context.getString(R.string.action_play_pause),
                         onClick =
                             GlanceModifier
                                 .clickable(playbackAction(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)),
@@ -148,7 +148,7 @@ class CardWidget : GlanceAppWidget() {
                     ControlIconGlance(
                         resId = R.drawable.ic_next_24dp,
                         tint = GlanceTheme.colors.onSurface,
-                        contentDescription = "Next",
+                        contentDescription = context.getString(R.string.action_next),
                         iconSize = 24.dp,
                         modifier =
                             GlanceModifier

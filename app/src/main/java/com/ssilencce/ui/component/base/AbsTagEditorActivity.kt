@@ -1,8 +1,6 @@
 package com.ssilencce.ui.component.base
 
 import android.annotation.SuppressLint
-import android.app.Dialog
-import android.content.DialogInterface
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -29,7 +27,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.target.Target
 import coil3.toBitmap
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.ssilencce.core.model.tag.CustomTagOperation
 import com.ssilencce.core.sort.SortField
 import com.ssilencce.core.sort.sortedByName
 import com.ssilencce.data.local.EditTarget
@@ -37,6 +35,13 @@ import com.ssilencce.databinding.ActivityTagEditorBinding
 import com.ssilencce.extensions.*
 import com.ssilencce.extensions.resources.setupStatusBarForeground
 import com.ssilencce.ui.component.compose.aurora.AuroraRibbon
+import com.ssilencce.ui.component.feedback.attachViewFeedbackAnchor
+import com.ssilencce.ui.dialogs.ComposeChoiceDialogFragment
+import com.ssilencce.ui.screen.imagecrop.ImageCropContract
+import com.ssilencce.ui.screen.imagecrop.ImageCropPresets
+import com.ssilencce.ui.screen.imagecrop.ImageCropRequest
+import com.ssilencce.ui.screen.imagecrop.ImageCropResult
+import com.ssilencce.ui.screen.imagecrop.ImageCropSpec
 import com.ssilencce.ui.screen.tageditor.TagEditorViewModel
 import com.ssilencce.ui.theme.styleAuroraHierarchy
 import com.ssilencce.util.Preferences
@@ -51,8 +56,12 @@ abstract class AbsTagEditorActivity :
     protected abstract val viewModel: TagEditorViewModel
 
     protected lateinit var binding: ActivityTagEditorBinding
+    private lateinit var cropImageLauncher: ActivityResultLauncher<ImageCropRequest>
     private lateinit var imagePickerLauncher: ActivityResultLauncher<PickVisualMediaRequest>
     private lateinit var writeRequestLauncher: ActivityResultLauncher<IntentSenderRequest>
+
+    protected open val imageCropSpec: ImageCropSpec
+        get() = ImageCropPresets.TagCover
 
     protected fun getEditTarget() = IntentCompat.getParcelableExtra(intent, EXTRA_TARGET, EditTarget::class.java) ?: EditTarget.Companion.Empty
 
@@ -61,10 +70,18 @@ abstract class AbsTagEditorActivity :
     @SuppressLint("InlinedApi")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cropImageLauncher =
+            registerForActivityResult(ImageCropContract()) { result ->
+                when (result) {
+                    is ImageCropResult.Success -> loadImageFromFile(result.uri)
+                    ImageCropResult.LoadFailed -> showToast(com.ssilencce.R.string.image_crop_load_failed)
+                    ImageCropResult.Cancelled -> Unit
+                }
+            }
         imagePickerLauncher =
             registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { result ->
                 if (result != null) {
-                    loadImageFromFile(result)
+                    cropImageLauncher.launch(ImageCropRequest(result, imageCropSpec))
                 }
             }
         writeRequestLauncher =
@@ -73,14 +90,23 @@ abstract class AbsTagEditorActivity :
                     writeTags()
                 }
             }
+        supportFragmentManager.setFragmentResultListener(IMAGE_ACTION_REQUEST_KEY, this) { _, result ->
+            onImageAction(result.getInt(ComposeChoiceDialogFragment.RESULT_SELECTED_INDEX, -1))
+        }
+        supportFragmentManager.setFragmentResultListener(GENRE_REQUEST_KEY, this) { _, result ->
+            val index = result.getInt(ComposeChoiceDialogFragment.RESULT_SELECTED_INDEX, -1)
+            defaultGenreTitles.getOrNull(index)?.let(::onDefaultGenreSelection)
+        }
 
         binding = ActivityTagEditorBinding.inflate(layoutInflater)
         onWrapFieldViews(layoutInflater, binding.editorFieldContainer)
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)
+        feedbackAnchorDetach = attachViewFeedbackAnchor(binding.actionSave)
 
-        binding.root.applyScrollableContentInsets(binding.container)
-        binding.actionSave.applyBottomWindowInsets()
+        binding.root.applyHorizontalWindowInsets()
+        binding.container.applyImeScrollableInsets()
+        binding.actionSave.applyBottomWindowInsets(ime = true)
 
         binding.image.setOnClickListener(this@AbsTagEditorActivity)
         binding.actionSave.setOnClickListener(this@AbsTagEditorActivity)
@@ -99,7 +125,11 @@ abstract class AbsTagEditorActivity :
         }
     }
 
+    private var feedbackAnchorDetach: (() -> Unit)? = null
+
     override fun onDestroy() {
+        feedbackAnchorDetach?.invoke()
+        feedbackAnchorDetach = null
         binding.image.dispose()
         super.onDestroy()
     }
@@ -137,25 +167,40 @@ abstract class AbsTagEditorActivity :
     }
 
     protected open fun selectImage() {
-        val items =
-            arrayOf(
+        ComposeChoiceDialogFragment
+            .newInstance(
+                title = getString(com.ssilencce.R.string.update_image),
+                options = imageActions,
+                selectedIndex = -1,
+                resultKey = IMAGE_ACTION_REQUEST_KEY,
+            ).show(supportFragmentManager, "TAG_EDITOR_IMAGE_ACTIONS")
+    }
+
+    private fun onImageAction(which: Int) {
+        when (which) {
+            0 -> downloadOnlineImage()
+            1 -> startImagePicker()
+            2 -> searchOnlineImage()
+            3 -> restoreImage()
+            4 -> deleteImage()
+        }
+    }
+
+    private val imageActions: List<String>
+        get() =
+            listOf(
                 getString(com.ssilencce.R.string.download_image),
                 getString(com.ssilencce.R.string.pick_from_local_storage),
                 getString(com.ssilencce.R.string.web_search),
                 getString(com.ssilencce.R.string.restore_default),
                 getString(com.ssilencce.R.string.remove_cover),
             )
-        MaterialAlertDialogBuilder(this)
-            .setTitle(com.ssilencce.R.string.update_image)
-            .setItems(items) { _: DialogInterface, which: Int ->
-                when (which) {
-                    0 -> downloadOnlineImage()
-                    1 -> startImagePicker()
-                    2 -> searchOnlineImage()
-                    3 -> restoreImage()
-                    4 -> deleteImage()
-                }
-            }.show()
+
+    private val defaultGenreTitles: List<String> by lazy {
+        GenreTypes
+            .getInstanceOf()
+            .idToValueMap.values
+            .sortedByName(SortField.Genre) { it }
     }
 
     protected open fun deleteImage() {
@@ -226,7 +271,7 @@ abstract class AbsTagEditorActivity :
     }
 
     private fun writeTags() {
-        viewModel.write(this, propertyMap).observe(this) { result ->
+        viewModel.write(this, propertyMap, customTagOperations()).observe(this) { result ->
             if (result.isLoading) {
                 binding.actionSave.hide()
                 showToast(com.ssilencce.R.string.saving_changes)
@@ -243,25 +288,22 @@ abstract class AbsTagEditorActivity :
 
     protected abstract val propertyMap: Map<String, String?>
 
-    private val defaultGenreSelector: Dialog by lazy {
-        val titles =
-            GenreTypes
-                .getInstanceOf()
-                .idToValueMap.values
-                .sortedByName(SortField.Genre) { it }
-                .toTypedArray()
-
-        MaterialAlertDialogBuilder(this)
-            .setItems(titles) { _: DialogInterface, i: Int -> onDefaultGenreSelection(titles[i]) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-    }
+    /** Custom tag operations requested by the editor; verified by read-back after writing. */
+    protected open fun customTagOperations(): Map<String, CustomTagOperation> = emptyMap()
 
     protected fun selectDefaultGenre() {
-        defaultGenreSelector.show()
+        ComposeChoiceDialogFragment
+            .newInstance(
+                title = getString(com.ssilencce.R.string.genre),
+                options = defaultGenreTitles,
+                selectedIndex = -1,
+                resultKey = GENRE_REQUEST_KEY,
+            ).show(supportFragmentManager, "TAG_EDITOR_DEFAULT_GENRE")
     }
 
     companion object {
         const val EXTRA_TARGET = "extra_target"
+        private const val IMAGE_ACTION_REQUEST_KEY = "tag_editor_image_action"
+        private const val GENRE_REQUEST_KEY = "tag_editor_default_genre"
     }
 }

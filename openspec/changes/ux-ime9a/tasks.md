@@ -1,0 +1,21 @@
+# ux-ime9a tasks
+
+- [x] Inventory every search entry and record before/after in `DOCS_DELTA.md`.
+- [x] Add shared `SearchBackCallback` (IME → query → origin) with a resumed-screen guard.
+- [x] Publish `imeBottomInset` / `searchFieldBottomInset` from `AbsSlidingMusicPanelActivity`.
+- [x] Fix `nav_search` navigation: push on top of the origin instead of `popUpTo(start){saveState}`.
+- [x] Keep tab navigation (non-search) on its existing popUpTo/restoreState behaviour.
+- [x] Top-bar Search screen: IME-aware list padding + Back order; toolbar arrow still navigates up.
+- [x] Library bottom search pill: raise above IME and add list scroll room in Aurora and legacy.
+- [x] Detail-screen inline quick search (`QuickSearchHost`): same IME target, list padding and Back reset.
+- [x] Ghost search: `imePadding` on content and PIN gate; Back hides IME then clears query then pops.
+- [x] Settings search bottom sheet: IME padding + resize; dismiss behaviour unchanged.
+- [x] Queue search: pill above IME, list scroll room, Back hides IME/clears query then closes queue.
+- [x] Add-to-playlist search: IME padding + resize; picker dismiss behaviour unchanged.
+- [x] Tag editor MusicBrainz search dialog: keyboard-safe dialog window.
+- [x] Lyrics search dialog: IME padding with non-fitting dialog decoration.
+- [x] Manifest: `adjustResize` on MainActivity and SongTagEditorActivity.
+- [x] Compile gate green (`:app:compileGithubDebugKotlin`).
+- [x] Focused diff self-review; no inherited wave-1 changes modified.
+- [x] Write exact ux-ime9b handoff in `DOCS_DELTA.md`.
+- [x] Write `STATUS` = `DONE` (parent ux-ime-nav intentionally not marked complete).

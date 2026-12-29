@@ -17,36 +17,23 @@
 
 package com.ssilencce.ui.screen.settings.statistics
 
-import android.app.Dialog
 import android.content.Context
 import android.net.Uri
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -55,21 +42,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.ssilencce.R
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraChoiceRow
+import com.ssilencce.ui.component.compose.container.AuroraModalButtonRow
+import com.ssilencce.ui.component.compose.container.AuroraSectionHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSheetHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
+import com.ssilencce.ui.component.compose.container.AuroraSwitchRow
 import com.ssilencce.util.statistics.StatisticsCsvCadence
 import com.ssilencce.util.statistics.StatisticsCsvController
 import com.ssilencce.util.statistics.StatisticsCsvFailure
@@ -77,39 +62,23 @@ import com.ssilencce.util.statistics.StatisticsCsvLastResult
 import java.text.DateFormat
 import java.util.Date
 
-class StatisticsCsvDialogFragment : BottomSheetDialogFragment() {
+class StatisticsCsvDialogFragment : AuroraSheetDialogFragment() {
     private val controller by lazy { StatisticsCsvController(requireContext()) }
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val dialog = super.onCreateDialog(savedInstanceState)
-        (dialog as? BottomSheetDialog)?.let {
-            it.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        }
-        return dialog
+    @Composable
+    override fun SheetContent() {
+        StatisticsCsvSheet(
+            controller = controller,
+            onDismiss = { dismissAllowingStateLoss() },
+        )
     }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    StatisticsCsvSheet(
-                        controller = controller,
-                        onDismiss = { dismissAllowingStateLoss() },
-                    )
-                }
-            }
-        }
 
     companion object {
         const val TAG = "StatisticsCsvDialog"
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StatisticsCsvSheet(
     controller: StatisticsCsvController,
@@ -137,135 +106,92 @@ private fun StatisticsCsvSheet(
             }
         }
 
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.automatic_statistics_csv_title),
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = stringResource(R.string.automatic_statistics_csv_description),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.stats_history_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(20.dp))
-        Row(
+    AuroraSheetSurface {
+        Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .toggleable(
-                        value = enabled,
-                        role = Role.Switch,
-                        onValueChange = {
-                            enabled = it
-                            error = null
-                        },
-                    ).semantics(mergeDescendants = true) {},
-            verticalAlignment = Alignment.CenterVertically,
+                    .navigationBarsPadding(),
         ) {
-            Column(Modifier.weight(1f)) {
+            BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
+            AuroraSheetHeader(
+                title = stringResource(R.string.automatic_statistics_csv_title),
+                onBack = null,
+            )
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+            ) {
                 Text(
-                    text = stringResource(R.string.automatic_statistics_csv_title),
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = stringResource(R.string.automatic_statistics_csv_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = stringResource(R.string.automatic_statistics_csv_summary),
+                    text = stringResource(R.string.stats_history_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            Switch(
-                checked = enabled,
-                onCheckedChange = null,
-                modifier = Modifier.clearAndSetSemantics {},
-            )
-        }
 
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = stringResource(R.string.automatic_statistics_csv_frequency_title),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Column(Modifier.selectableGroup()) {
-            StatisticsCsvCadence.entries.forEach { option ->
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .selectable(
-                                selected = cadence == option,
-                                onClick = { cadence = option },
-                                role = Role.RadioButton,
-                            ).padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Spacer(Modifier.height(12.dp))
+                AuroraSwitchRow(
+                    title = stringResource(R.string.automatic_statistics_csv_title),
+                    summary = stringResource(R.string.automatic_statistics_csv_summary),
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        error = null
+                    },
+                )
+
+                Spacer(Modifier.height(12.dp))
+                AuroraSectionHeader(stringResource(R.string.automatic_statistics_csv_frequency_title))
+                StatisticsCsvCadence.entries.forEach { option ->
+                    AuroraChoiceRow(
+                        label = stringResource(option.labelRes()),
+                        selected = cadence == option,
+                        onClick = { cadence = option },
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+                AuroraSectionHeader(stringResource(R.string.automatic_statistics_csv_folder_title))
+                Text(
+                    text = destinationName ?: stringResource(R.string.automatic_statistics_csv_folder_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                OutlinedButton(
+                    onClick = { folderPicker.launch(null) },
+                    modifier = Modifier.padding(top = 8.dp),
                 ) {
-                    RadioButton(selected = cadence == option, onClick = null)
+                    Text(stringResource(R.string.automatic_statistics_csv_choose_folder))
+                }
+
+                Spacer(Modifier.height(12.dp))
+                LastRunStatus(state.lastAttemptAt, state.lastResult, state.lastError)
+
+                error?.let { message ->
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        text = stringResource(option.labelRes()),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(start = 8.dp),
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = stringResource(R.string.automatic_statistics_csv_folder_title),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Text(
-            text = destinationName ?: stringResource(R.string.automatic_statistics_csv_folder_none),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        OutlinedButton(
-            onClick = { folderPicker.launch(null) },
-            modifier = Modifier.padding(top = 8.dp),
-        ) {
-            Text(stringResource(R.string.automatic_statistics_csv_choose_folder))
-        }
-
-        Spacer(Modifier.height(20.dp))
-        LastRunStatus(state.lastAttemptAt, state.lastResult, state.lastError)
-
-        error?.let { message ->
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-            Button(
-                onClick = {
+            AuroraModalButtonRow(
+                dismissLabel = stringResource(R.string.action_cancel),
+                confirmLabel = stringResource(R.string.action_save),
+                onDismiss = onDismiss,
+                onConfirm = {
                     error = null
                     when (controller.configure(enabled, cadence, destination)) {
                         StatisticsCsvController.ConfigureResult.Success -> onDismiss()
@@ -273,10 +199,7 @@ private fun StatisticsCsvSheet(
                         StatisticsCsvController.ConfigureResult.PermissionDenied -> error = failureMessage
                     }
                 },
-                modifier = Modifier.padding(start = 8.dp),
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
+            )
         }
     }
 }

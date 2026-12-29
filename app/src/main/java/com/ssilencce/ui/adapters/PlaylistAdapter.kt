@@ -21,12 +21,19 @@ import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.annotation.DrawableRes
 import androidx.annotation.LayoutRes
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isGone
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
 import com.ssilencce.R
 import com.ssilencce.coil.playlistImage
 import com.ssilencce.data.local.room.PlaylistWithSongs
+import com.ssilencce.data.model.ContentType
 import com.ssilencce.extensions.media.asNumberOfSongs
 import com.ssilencce.ui.IPlaylistCallback
 import com.ssilencce.ui.component.base.AbsMultiSelectAdapter
@@ -35,6 +42,20 @@ import com.ssilencce.ui.component.menu.OnClickMenu
 import com.ssilencce.ui.screen.player.PlayerViewModel
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
+
+/** Shortcut rows shown above the user playlists on the Playlists tab. */
+enum class PlaylistHeaderItem(
+    @param:StringRes val titleRes: Int,
+    @param:DrawableRes val iconRes: Int,
+    val contentType: ContentType? = null,
+) {
+    AllSongs(R.string.all_songs_label, R.drawable.ic_music_note_24dp),
+    Favorites(R.string.favorites_label, R.drawable.ic_favorite_24dp, ContentType.Favorites),
+    RecentlyAdded(R.string.recently_added_label, R.drawable.ic_library_add_24dp, ContentType.RecentSongs),
+    RecentlyPlayed(R.string.recently_played_label, R.drawable.ic_history_24dp, ContentType.History),
+    MostPlayed(R.string.most_played_label, R.drawable.ic_trending_up_24dp, ContentType.TopTracks),
+    NotPlayed(R.string.not_played_label, R.drawable.ic_not_played_24dp, ContentType.NotRecentlyPlayed),
+}
 
 /**
  * @author Christians M. A. (mardous)
@@ -45,30 +66,69 @@ class PlaylistAdapter(
     @LayoutRes
     private val itemLayoutRes: Int,
     private val callback: IPlaylistCallback? = null,
-) : AbsMultiSelectAdapter<PlaylistAdapter.ViewHolder, PlaylistWithSongs>(activity, R.menu.menu_playlists_selection) {
+    private val onHeaderClick: (PlaylistHeaderItem) -> Unit = {},
+    private val onNewPlaylist: () -> Unit = {},
+) : AbsMultiSelectAdapter<RecyclerView.ViewHolder, PlaylistWithSongs>(activity, R.menu.menu_playlists_selection) {
     var dataSet by Delegates.observable(dataSet) { _: KProperty<*>, _: List<Any>, _: List<Any> ->
         notifyDataSetChanged()
     }
+
+    /** Shows the "no playlists" row only when the library itself has no user playlists. */
+    var showEmptyState: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            notifyDataSetChanged()
+        }
+
+    private val headerItemCount: Int
+        get() = PlaylistHeaderItem.entries.size + 2 + if (showEmptyState) 1 else 0
+
+    fun isHeaderPosition(position: Int): Boolean = position < headerItemCount
 
     init {
         setHasStableIds(true)
     }
 
+    override fun getItemViewType(position: Int): Int =
+        when {
+            position < PlaylistHeaderItem.entries.size -> TYPE_HEADER_ACTION
+            position == PlaylistHeaderItem.entries.size -> TYPE_SECTION
+            position == PlaylistHeaderItem.entries.size + 1 -> TYPE_NEW_PLAYLIST
+            showEmptyState && position == PlaylistHeaderItem.entries.size + 2 -> TYPE_EMPTY
+            else -> TYPE_PLAYLIST
+        }
+
     override fun onCreateViewHolder(
         parent: ViewGroup,
         viewType: Int,
-    ): ViewHolder =
-        LayoutInflater.from(parent.context).inflate(itemLayoutRes, parent, false).let { itemView ->
-            createViewHolder(itemView)
+    ): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return when (viewType) {
+            TYPE_HEADER_ACTION -> HeaderActionViewHolder(inflater.inflate(R.layout.item_playlist_action, parent, false))
+            TYPE_SECTION -> StaticViewHolder(inflater.inflate(R.layout.item_playlist_section, parent, false))
+            TYPE_NEW_PLAYLIST -> NewPlaylistViewHolder(inflater.inflate(R.layout.item_playlist_new, parent, false))
+            TYPE_EMPTY -> StaticViewHolder(inflater.inflate(R.layout.item_playlist_empty, parent, false))
+            else -> PlaylistViewHolder(inflater.inflate(itemLayoutRes, parent, false))
         }
-
-    private fun createViewHolder(view: View): ViewHolder = ViewHolder(view)
+    }
 
     override fun onBindViewHolder(
-        holder: ViewHolder,
+        holder: RecyclerView.ViewHolder,
         position: Int,
     ) {
-        val playlist = dataSet[position]
+        when (holder) {
+            is HeaderActionViewHolder -> holder.bind(PlaylistHeaderItem.entries[position])
+            is NewPlaylistViewHolder -> holder.bind()
+            is PlaylistViewHolder -> bindPlaylist(holder, position - headerItemCount)
+        }
+    }
+
+    private fun bindPlaylist(
+        holder: PlaylistViewHolder,
+        position: Int,
+    ) {
+        val playlist = dataSet.getOrNull(position) ?: return
         val isChecked = isChecked(playlist)
         holder.itemView.isActivated = isChecked
         holder.menu?.isGone = isChecked
@@ -84,11 +144,16 @@ class PlaylistAdapter(
         holder.image?.playlistImage(playlist)
     }
 
-    override fun getItemId(position: Int): Long = dataSet[position].playlistEntity.playListId
+    override fun getItemId(position: Int): Long =
+        if (isHeaderPosition(position)) {
+            -position.toLong() - 1
+        } else {
+            dataSet[position - headerItemCount].playlistEntity.playListId
+        }
 
-    override fun getItemCount(): Int = dataSet.size
+    override fun getItemCount(): Int = headerItemCount + dataSet.size
 
-    override fun getIdentifier(position: Int): PlaylistWithSongs = dataSet[position]
+    override fun getIdentifier(position: Int): PlaylistWithSongs? = if (isHeaderPosition(position)) null else dataSet.getOrNull(position - headerItemCount)
 
     override fun getName(item: PlaylistWithSongs): String = item.playlistEntity.playlistName
 
@@ -99,7 +164,34 @@ class PlaylistAdapter(
         callback?.playlistsMenuItemClick(selection, menuItem)
     }
 
-    inner class ViewHolder(
+    private inner class HeaderActionViewHolder(
+        itemView: View,
+    ) : RecyclerView.ViewHolder(itemView) {
+        private val icon: ImageView = itemView.findViewById(R.id.header_icon)
+        private val title: TextView = itemView.findViewById(R.id.header_title)
+
+        fun bind(item: PlaylistHeaderItem) {
+            icon.setImageResource(item.iconRes)
+            title.setText(item.titleRes)
+            itemView.setOnClickListener { onHeaderClick(item) }
+        }
+    }
+
+    private inner class NewPlaylistViewHolder(
+        itemView: View,
+    ) : RecyclerView.ViewHolder(itemView) {
+        private val button: MaterialButton = itemView.findViewById(R.id.new_playlist)
+
+        fun bind() {
+            button.setOnClickListener { onNewPlaylist() }
+        }
+    }
+
+    private class StaticViewHolder(
+        itemView: View,
+    ) : RecyclerView.ViewHolder(itemView)
+
+    inner class PlaylistViewHolder(
         itemView: View,
     ) : MediaEntryViewHolder(itemView) {
         init {
@@ -108,18 +200,24 @@ class PlaylistAdapter(
                     override val popupMenuRes: Int
                         get() = R.menu.menu_item_playlist
 
-                    override fun onMenuItemClick(item: MenuItem): Boolean = callback?.playlistMenuItemClick(playlist, item) ?: false
+                    override fun onMenuItemClick(item: MenuItem): Boolean {
+                        val playlist = playlist ?: return false
+                        return callback?.playlistMenuItemClick(playlist, item) ?: false
+                    }
                 },
             )
             play?.setOnClickListener {
-                getViewModel<PlayerViewModel>()?.openPlaylist(playlist.playlistEntity)
+                playlist?.let { playlist ->
+                    getViewModel<PlayerViewModel>()?.openPlaylist(playlist.playlistEntity)
+                }
             }
         }
 
-        private val playlist: PlaylistWithSongs
-            get() = dataSet[bindingAdapterPosition]
+        private val playlist: PlaylistWithSongs?
+            get() = getIdentifier(bindingAdapterPosition)
 
         override fun onClick(view: View) {
+            val playlist = getIdentifier(bindingAdapterPosition) ?: return
             if (isInQuickSelectMode) {
                 toggleChecked(bindingAdapterPosition)
             } else {
@@ -127,6 +225,14 @@ class PlaylistAdapter(
             }
         }
 
-        override fun onLongClick(view: View): Boolean = toggleChecked(bindingAdapterPosition)
+        override fun onLongClick(view: View): Boolean = getIdentifier(bindingAdapterPosition) != null && toggleChecked(bindingAdapterPosition)
+    }
+
+    companion object {
+        private const val TYPE_HEADER_ACTION = 0
+        private const val TYPE_SECTION = 1
+        private const val TYPE_NEW_PLAYLIST = 2
+        private const val TYPE_EMPTY = 3
+        private const val TYPE_PLAYLIST = 4
     }
 }

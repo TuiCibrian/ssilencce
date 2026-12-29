@@ -34,8 +34,10 @@ import com.ssilencce.coil.DEFAULT_SONG_IMAGE
 import com.ssilencce.core.model.action.SongClickBehavior
 import com.ssilencce.core.model.list.SongListDisplayPolicy
 import com.ssilencce.core.model.list.SongListInfoField
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.model.sort.SortKey
 import com.ssilencce.core.sort.SongSortMode
+import com.ssilencce.data.local.video.SongVideoStore
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.isActivated
 import com.ssilencce.extensions.loadPaletteImage
@@ -73,6 +75,9 @@ open class SongAdapter(
             field = value
             notifyDataSetChanged()
         }
+
+    /** Library list these rows were loaded from; used to create/continue its named queue. */
+    var queueSource: QueueSource? = null
 
     protected open fun createViewHolder(
         view: View,
@@ -201,13 +206,28 @@ open class SongAdapter(
                 .findItem(R.id.action_play)
                 ?.isVisible = !songClickBehavior.isAbleToPlay || Preferences.playOptionAlwaysVisible
             menu.findItem(R.id.action_remove_from_history)?.isVisible = historyMode
+            val hasVideo = SongVideoStore.hasVideo(activity, song.id)
+            menu.findItem(R.id.action_remove_song_video)?.isVisible = hasVideo
+            menu.findItem(R.id.action_song_video_visibility)?.apply {
+                isVisible = hasVideo
+                if (hasVideo && SongVideoStore.isConfigLoaded()) {
+                    setTitle(
+                        if (SongVideoStore.config(activity, song.id).showVideo) {
+                            R.string.action_song_video_show_cover
+                        } else {
+                            R.string.action_song_video_show_video
+                        },
+                    )
+                }
+            }
+            menu.findItem(R.id.action_song_video_adjust)?.isVisible = hasVideo
         }
 
         protected open fun onSongMenuItemClick(item: MenuItem): Boolean {
             if (item.itemId == R.id.action_play) {
                 val playerViewModel = activity.getViewModel<PlayerViewModel>()
                 val playOptionBehavior = Preferences.playOptionClickBehavior
-                playerViewModel.openSongs(bindingAdapterPosition, dataSet, playOptionBehavior)
+                playerViewModel.openSongs(bindingAdapterPosition, dataSet, playOptionBehavior, queueSource)
                 return true
             }
             return callback?.songMenuItemClick(song, item, sharedElements) ?: false
@@ -219,7 +239,7 @@ open class SongAdapter(
             } else {
                 val songClickBehavior = Preferences.songClickAction
                 val playerViewModel = activity.getViewModel<PlayerViewModel>()
-                playerViewModel.openSongs(bindingAdapterPosition, dataSet, songClickBehavior)
+                playerViewModel.openSongs(bindingAdapterPosition, dataSet, songClickBehavior, queueSource)
                 if (!songClickBehavior.isAbleToPlay) {
                     activity.showToast(R.string.added_title_to_playing_queue)
                 }

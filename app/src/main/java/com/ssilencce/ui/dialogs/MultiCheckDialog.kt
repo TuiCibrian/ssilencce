@@ -17,94 +17,126 @@
 
 package com.ssilencce.ui.dialogs
 
-import android.app.Dialog
 import android.content.Context
 import android.content.DialogInterface
 import android.os.Bundle
 import android.os.Parcelable
-import android.view.View
-import android.widget.CheckBox
-import androidx.fragment.app.DialogFragment
-import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.ssilencce.R
-import com.ssilencce.databinding.DialogMultiCheckBinding
-import com.ssilencce.extensions.create
 import com.ssilencce.extensions.extraNotNull
-import com.ssilencce.extensions.resources.hide
 import com.ssilencce.extensions.withArgs
-import com.ssilencce.ui.adapters.SimpleItemAdapter
+import com.ssilencce.ui.component.compose.container.AuroraChoiceRow
+import com.ssilencce.ui.component.compose.container.AuroraModalButtonRow
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSheetHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
 import kotlinx.parcelize.Parcelize
 import kotlin.properties.Delegates
 
 typealias MultiCheckCallback2 = (DialogInterface, List<Int>, List<String>) -> Boolean
 
 /**
- * @author Christians M. A. (mardous)
+ * Multi-select list hosted in the shared Aurora sheet. Rows use the shared checkbox style and the
+ * caller still receives the checked positions and labels when the primary button is pressed.
  */
-open class MultiCheckDialog :
-    DialogFragment(),
-    SimpleItemAdapter.Callback<String> {
+@OptIn(ExperimentalMaterial3Api::class)
+open class MultiCheckDialog : AuroraSheetDialogFragment() {
     private val extraConfig: MultiCheckConfig by extraNotNull(EXTRA_MULTI_CHECK_CONFIG)
 
-    private var _binding: DialogMultiCheckBinding? = null
-    private val binding get() = _binding!!
-
-    private var checkedPositions = arrayListOf<Int>()
-    private var adapter: SimpleItemAdapter<String>? = null
     private var callback: MultiCheckCallback2? = null
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        _binding = DialogMultiCheckBinding.inflate(layoutInflater)
-        val actualConfig = multiCheckConfig()
-        if (actualConfig.message.isNullOrBlank()) {
-            binding.message.hide()
-        } else {
-            binding.message.text = actualConfig.message
-        }
-        adapter =
-            SimpleItemAdapter(
-                R.layout.item_checkable,
-                items = actualConfig.items,
-                callback = this,
-            )
-        binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        binding.recyclerView.adapter = adapter
-        return MaterialAlertDialogBuilder(requireContext())
-            .setTitle(actualConfig.title)
-            .setView(binding.root)
-            .setPositiveButton(actualConfig.positiveText, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create { dialog ->
-                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                    val checkedItems =
-                        adapter!!.items.filterIndexed { index, _ ->
-                            checkedPositions.contains(index)
-                        }
-                    if (processMultiCheck(dialog, checkedPositions, checkedItems)) {
-                        dialog.dismiss()
+    @Composable
+    override fun SheetContent() {
+        val config = extraConfig
+        val checkedPositions =
+            rememberSaveable(
+                saver =
+                    listSaver<SnapshotStateList<Int>, Int>(
+                        save = { positions -> positions.toList() },
+                        restore = { positions -> positions.toMutableStateList() },
+                    ),
+            ) {
+                mutableListOf<Int>().toMutableStateList()
+            }
+        AuroraSheetSurface {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
+            ) {
+                BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
+                AuroraSheetHeader(title = config.title, onBack = null)
+                if (!config.message.isNullOrBlank()) {
+                    Text(
+                        text = config.message.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                }
+                LazyColumn(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 440.dp),
+                ) {
+                    itemsIndexed(config.items) { index, item ->
+                        AuroraChoiceRow(
+                            label = item,
+                            selected = checkedPositions.contains(index),
+                            multiSelect = true,
+                            onClick = {
+                                if (checkedPositions.contains(index)) {
+                                    checkedPositions.remove(index)
+                                } else {
+                                    checkedPositions.add(index)
+                                }
+                            },
+                        )
                     }
                 }
+                AuroraModalButtonRow(
+                    dismissLabel = stringResource(android.R.string.cancel),
+                    confirmLabel = config.positiveText,
+                    onDismiss = { dismissAllowingStateLoss() },
+                    onConfirm = { submit(checkedPositions, config) },
+                )
             }
-    }
-
-    override fun itemClick(
-        itemView: View,
-        position: Int,
-        item: String,
-    ) {
-        val checkBox = itemView.findViewById<CheckBox>(android.R.id.checkbox)
-        checkBox.toggle()
-        if (checkBox.isChecked) {
-            checkedPositions.add(position)
-        } else {
-            checkedPositions.remove(position)
         }
     }
 
-    override fun onDestroy() {
-        _binding = null
-        super.onDestroy()
+    private fun submit(
+        checkedPositions: List<Int>,
+        config: MultiCheckConfig,
+    ) {
+        val checkedItems =
+            config.items.filterIndexed { index, _ ->
+                checkedPositions.contains(index)
+            }
+        val dialog = dialog ?: return
+        if (processMultiCheck(dialog, checkedPositions, checkedItems)) {
+            dismissAllowingStateLoss()
+        }
     }
 
     protected open fun processMultiCheck(
@@ -112,8 +144,6 @@ open class MultiCheckDialog :
         whichPos: List<Int>,
         whichItems: List<String>,
     ) = callback?.invoke(dialog, whichPos, whichItems) == true
-
-    protected open fun multiCheckConfig() = extraConfig
 
     @Parcelize
     class MultiCheckConfig internal constructor(

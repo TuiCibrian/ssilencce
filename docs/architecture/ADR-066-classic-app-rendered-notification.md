@@ -4,7 +4,9 @@
 
 Accepted. Partially supersedes ADR-065: the System media style is no longer the default, and the
 Classic default is not subject to the Android 13+ custom-layout replacement. The Small/Big custom
-styles and the System option remain as ADR-065 described.
+styles and the System option remain as ADR-065 described. Partially superseded by ADR-072: System
+is the default again and the app-visibility lifecycle governs when any style is posted; the
+Classic layout and close behavior below remain in force.
 
 ## Context
 

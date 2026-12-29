@@ -230,7 +230,7 @@ class FullWidget : GlanceAppWidget() {
                                     R.drawable.ic_favorite_outline_24dp
                                 },
                             tint = onScrimColor,
-                            contentDescription = "Toggle favorite",
+                            contentDescription = context.getString(R.string.action_toggle_favorite),
                             iconSize = 28.dp,
                             modifier = GlanceModifier.clickable(toggleFavoriteAction(context)),
                         )
@@ -265,14 +265,9 @@ class FullWidget : GlanceAppWidget() {
                 ) {
                     // Shuffle
                     ControlIconGlance(
-                        resId =
-                            if (playbackState.isShuffleMode) {
-                                R.drawable.ic_shuffle_on_24dp
-                            } else {
-                                R.drawable.ic_shuffle_24dp
-                            },
+                        resId = playbackState.shuffleIconRes(),
                         tint = controlsColor,
-                        contentDescription = "Toggle shuffle mode",
+                        contentDescription = context.getString(R.string.action_toggle_shuffle),
                         iconSize = 24.dp,
                         modifier = GlanceModifier.clickable(toggleShuffleAction(context)),
                     )
@@ -288,7 +283,7 @@ class FullWidget : GlanceAppWidget() {
                                 else -> R.drawable.ic_repeat_24dp
                             },
                         tint = controlsColor,
-                        contentDescription = "Cycle repeat mode",
+                        contentDescription = context.getString(R.string.action_cycle_repeat),
                         iconSize = 24.dp,
                         modifier = GlanceModifier.clickable(cycleRepeatAction(context)),
                     )
@@ -307,7 +302,7 @@ class FullWidget : GlanceAppWidget() {
                     ControlIconGlance(
                         resId = R.drawable.ic_previous_24dp,
                         tint = controlsColor,
-                        contentDescription = "Previous",
+                        contentDescription = context.getString(R.string.action_previous),
                         iconSize = 32.dp,
                         modifier = GlanceModifier.clickable(playbackAction(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)),
                     )
@@ -324,7 +319,7 @@ class FullWidget : GlanceAppWidget() {
                             R.drawable.ic_play_24dp
                         },
                     size = if (compactHeight) 48.dp else 56.dp,
-                    contentDescription = "Play/Pause",
+                    contentDescription = context.getString(R.string.action_play_pause),
                     onClick =
                         GlanceModifier
                             .clickable(playbackAction(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)),
@@ -337,7 +332,7 @@ class FullWidget : GlanceAppWidget() {
                     ControlIconGlance(
                         resId = R.drawable.ic_next_24dp,
                         tint = controlsColor,
-                        contentDescription = "Next",
+                        contentDescription = context.getString(R.string.action_next),
                         iconSize = 32.dp,
                         modifier = GlanceModifier.clickable(playbackAction(context, KeyEvent.KEYCODE_MEDIA_NEXT)),
                     )

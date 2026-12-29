@@ -21,6 +21,10 @@ import com.ssilencce.extensions.hasR
 import com.ssilencce.extensions.hasT
 import com.ssilencce.extensions.showToast
 import com.ssilencce.ui.component.base.AbsBaseActivity
+import com.ssilencce.ui.screen.imagecrop.ImageCropContract
+import com.ssilencce.ui.screen.imagecrop.ImageCropPresets
+import com.ssilencce.ui.screen.imagecrop.ImageCropRequest
+import com.ssilencce.ui.screen.imagecrop.ImageCropResult
 import com.ssilencce.ui.theme.SsilencceTheme
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
@@ -39,10 +43,18 @@ class BatchTagEditorActivity : AbsBaseActivity() {
         UNDO,
     }
 
+    private val cropCoverLauncher =
+        registerForActivityResult(ImageCropContract()) { result ->
+            when (result) {
+                is ImageCropResult.Success -> viewModel.setCoverImage(this, result.uri)
+                ImageCropResult.LoadFailed -> showToast(R.string.image_crop_load_failed)
+                ImageCropResult.Cancelled -> Unit
+            }
+        }
     private val imagePickerLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
-                viewModel.setCoverImage(this, uri)
+                cropCoverLauncher.launch(ImageCropRequest(uri, ImageCropPresets.TagCover))
             }
         }
 
@@ -103,6 +115,11 @@ class BatchTagEditorActivity : AbsBaseActivity() {
                     onPickCover = ::pickCover,
                     onDeleteCover = viewModel::deleteCover,
                     onKeepCover = viewModel::keepCover,
+                    onAddCustomTag = viewModel::addCustomTag,
+                    onCustomTagNameChange = viewModel::updateCustomTagName,
+                    onCustomTagValueChange = viewModel::updateCustomTagValue,
+                    onRemoveCustomTag = viewModel::removeCustomTag,
+                    onRestoreCustomTag = viewModel::restoreCustomTag,
                     onSave = ::requestSave,
                     onStop = viewModel::stopWriting,
                     onUndo = ::requestUndo,

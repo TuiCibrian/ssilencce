@@ -1,0 +1,45 @@
+DONE
+
+SCOPE
+R9-F1-T1 / R9-F3-4 only (Settings > Appearance > Library categories and the Extra info
+picker). No shared sheet host, player, lyrics, folders, preferences, Room, version,
+dependency or test-config change. No integration/assemble/export, no device access.
+
+ACTUAL CAUSE
+The Viewport/scroll-range hypothesis is disproved by the saved evidence: the category list
+draws its own scrollbar with a thumb shorter than the track (non-zero scroll range), it is
+clipped at the sheet content area, and taps reach the rows (the Genres tap shows the
+five-category snackbar). The failure is the vertical gesture: AuroraSheetDialogFragment wraps
+every sheet in SheetSwipeToDismiss, whose Compose `draggable`/`nestedScroll` wrapper owns the
+gesture. The embedded `AndroidView(RecyclerView)` participates through AndroidViewHolder
+(pointer-interop + NestedScrollingParent3), so upward drags are claimed by the sheet drag
+detector (upward offsets clamp to 0) instead of scrolling the native list. The integrated
+`isNestedScrollingEnabled = true` only configures the View-level nested-scrolling child; it
+cannot arbitrate against the Compose pointer system above the AndroidView, which is why all
+four gestures left the screens pixel-identical on the 6F5F4C0E...45CD APK. Details:
+`openspec/changes/fixer-picker-scroll9b/DIAGNOSIS.md`.
+
+FIX
+Both pickers now use the shared Compose `PreferenceReorderRow` checklist inside
+`PreferenceSheetScaffold` (scrollable content), matching the other settings editors that
+already scroll. Native RecyclerView/ItemTouchHelper state was replaced by a mutable Compose
+state list; reset, max-5/at-least-one toasts, labels, order, Done persistence and
+`onSaveInstanceState` keys are preserved. Reordering uses the shared up/down rows instead of
+the removed drag handle. The shared sheet gestures are untouched.
+
+EDITED FILES
+- app/src/main/java/com/ssilencce/ui/component/preferences/dialog/CategoriesPreferenceDialog.kt
+- app/src/main/java/com/ssilencce/ui/component/preferences/dialog/ExtraInfoPreferenceDialog.kt
+- openspec/changes/fixer-picker-scroll9b/{proposal.md,tasks.md,DIAGNOSIS.md,DOCS_DELTA.md,STATUS}
+
+COMPILE
+compilePASS: `powershell -NoProfile -ExecutionPolicy Bypass -File .orchestra\build-gate.ps1`
+exit=0, `:app:compileGithubDebugKotlin` BUILD SUCCESSFUL in 1m 26s (log
+`...\ssilencce-orchestra\logs\fixer-picker-scroll9b.log`). `scripts/ktlint.ps1 check` clean on
+both edited files.
+
+RUNTIME
+Runtime failed case retest still required: R9-F3-4a/R9-F3-4b list scroll (Categories to
+Queues/Composers; Extra info to Format/Bitrate/SampleRate) plus the existing header-drag /
+Back / scrim / checkbox+Done checks, on the next gated APK. This worker had no emulator/adb
+access and did not assemble or integrate the APK.

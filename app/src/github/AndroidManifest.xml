@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- github flavor manifest: cast meta-data plus the run-12 downloads entries.
+     This flavor merges a single manifest file (the last manifest.srcFile call wins,
+     verified in the merged manifest), so the share alias and the pipeline dataSync
+     permission/receiver all live here for github; fdroid uses
+     src/downloads/AndroidManifest.xml (same alias + receiver) and playstore keeps
+     src/cast only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <application>
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.ssilencce.playback.cast.SsilencceCastOptionsProvider" />
+        <meta-data
+            android:name="com.google.android.gms.version"
+            android:value="@integer/google_play_services_version" />
+
+        <!-- WorkManager foreground host: dataSync type must be declared here or
+             API 34+ rejects startForeground with the dataSync type (run-12 wiring). -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".data.download.DownloadActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.ssilencce.action.DOWNLOADS_PAUSE" />
+                <action android:name="com.ssilencce.action.DOWNLOADS_CANCEL_ALL" />
+            </intent-filter>
+        </receiver>
+
+        <activity-alias
+            android:name=".activities.DownloadsActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:label="@string/downloads_label"
+            android:targetActivity=".ui.screen.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="open.spotify.com" />
+                <data android:scheme="https" android:host="deezer.com" />
+                <data android:scheme="https" android:host="www.deezer.com" />
+                <data android:scheme="https" android:host="deezer.page.link" />
+                <data android:scheme="https" android:host="youtu.be" />
+                <data android:scheme="https" android:host="youtube.com" />
+                <data android:scheme="https" android:host="www.youtube.com" />
+                <data android:scheme="https" android:host="m.youtube.com" />
+                <data android:scheme="https" android:host="music.youtube.com" />
+                <data android:scheme="https" android:host="youtube-nocookie.com" />
+                <data android:scheme="https" android:host="www.youtube-nocookie.com" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "ssilencce"
 include(":app")
 include(":lib-decoder-ffmpeg")
+include(":lib-encoder-lame")

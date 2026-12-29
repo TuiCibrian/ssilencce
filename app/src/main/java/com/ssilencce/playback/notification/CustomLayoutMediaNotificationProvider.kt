@@ -18,7 +18,9 @@
 package com.ssilencce.playback.notification
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -50,11 +52,16 @@ import com.ssilencce.core.model.player.NotificationBackgroundMode
 import com.ssilencce.core.model.player.NotificationButton
 import com.ssilencce.core.model.player.NotificationStyle
 import com.ssilencce.core.model.player.NotificationStylePolicy
+import com.ssilencce.core.model.shuffle.ShuffleModeState
 import com.ssilencce.core.palette.PaletteProcessor
+import com.ssilencce.core.palette.PlayerBackgroundColor
+import com.ssilencce.data.local.room.SongAppearanceDao
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.resolveColor
 import com.ssilencce.playback.Playback
 import com.ssilencce.playback.RepeatPolicy
+import com.ssilencce.playback.ShuffleStateHolder
+import com.ssilencce.ui.screen.MainActivity
 import com.ssilencce.util.GhostMode
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.TagWebsiteFilter
@@ -84,6 +91,7 @@ class CustomLayoutMediaNotificationProvider(
     @StringRes private val channelNameResourceId: Int,
     private val favoriteStateProvider: () -> Boolean,
     private val seekControlsAvailableProvider: () -> Boolean,
+    private val songAppearanceDao: SongAppearanceDao,
 ) : MediaNotification.Provider {
     private val appContext: Context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -95,9 +103,16 @@ class CustomLayoutMediaNotificationProvider(
     private var artworkLoadingKey: String? = null
     private var paletteLoadingKey: String? = null
 
+    private var appearanceRevision: Long = Long.MIN_VALUE
+    private var appearanceSongId: Long? = null
+    private var appearanceColor: Int? = null
+    private var appearanceLoadingId: Long? = null
+    private var observedPlayer: Player? = null
+
     private var lastSession: MediaSession? = null
     private var lastActionFactory: MediaNotification.ActionFactory? = null
     private var lastCallback: MediaNotification.Provider.Callback? = null
+    private var rebuildsSuspended = false
 
     override fun createNotification(
         session: MediaSession,
@@ -110,6 +125,7 @@ class CustomLayoutMediaNotificationProvider(
         lastCallback = onNotificationChangedCallback
 
         val player = session.player
+        observedPlayer = player
         val metadata =
             if (player.isCommandAvailable(Player.COMMAND_GET_METADATA)) {
                 player.mediaMetadata
@@ -130,7 +146,7 @@ class CustomLayoutMediaNotificationProvider(
             Preferences.notificationStyle.let { selected ->
                 if (selected.isCustom) selected else NotificationStyle.BigSimple
             }
-        val colors = resolveColors(artworkKey)
+        val colors = resolveColors(artworkKey, player)
         val showPauseButton = !Util.shouldShowPlayButton(player, session.showPlayButtonIfPlaybackIsSuppressed)
         val isAvailable = { button: NotificationButton -> isButtonAvailable(button, player) }
         val layout = Preferences.notificationButtonLayout
@@ -203,9 +219,30 @@ class CustomLayoutMediaNotificationProvider(
         cachedPalette = null
         artworkLoadingKey = null
         paletteLoadingKey = null
+        appearanceRevision = Long.MIN_VALUE
+        appearanceSongId = null
+        appearanceColor = null
+        appearanceLoadingId = null
+        observedPlayer = null
         lastSession = null
         lastActionFactory = null
         lastCallback = null
+        rebuildsSuspended = false
+    }
+
+    /**
+     * Blocks asynchronous artwork/palette rebuilds while the notification must not be visible
+     * (notification closed or the app UI is in the foreground). Automatic updates are already
+     * gated by the service; this prevents a late bitmap callback from recreating the notification
+     * through [MediaNotification.Provider.Callback].
+     */
+    fun suspendRebuilds() {
+        rebuildsSuspended = true
+    }
+
+    /** Allows artwork/palette rebuilds again when the notification may be shown. */
+    fun resumeRebuilds() {
+        rebuildsSuspended = false
     }
 
     private fun buildNotification(
@@ -389,7 +426,7 @@ class CustomLayoutMediaNotificationProvider(
     ): NotificationCompat.Action? {
         val player = session.player
         val icon = IconCompat.createWithResource(appContext, iconResFor(button, player, showPauseButton))
-        val title = appContext.getString(titleResFor(button, player))
+        val title = appContext.getString(titleResFor(button))
         return when (button) {
             NotificationButton.Previous -> {
                 actionFactory.createMediaAction(
@@ -446,7 +483,22 @@ class CustomLayoutMediaNotificationProvider(
             }
 
             NotificationButton.Repeat -> {
-                actionFactory.createCustomAction(session, icon, title, Playback.CYCLE_REPEAT, Bundle.EMPTY)
+                // App-rendered notifications control their PendingIntents. Target the activity
+                // directly: starting it from the playback service would be a notification
+                // trampoline, which Android 12+ blocks. The activity opens the options sheet.
+                val intent =
+                    Intent(appContext, MainActivity::class.java).apply {
+                        action = MainActivity.ACTION_OPEN_REPEAT_OPTIONS
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                val pendingIntent =
+                    PendingIntent.getActivity(
+                        appContext,
+                        REPEAT_OPTIONS_REQUEST_CODE,
+                        intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                NotificationCompat.Action.Builder(icon, title, pendingIntent).build()
             }
 
             NotificationButton.GhostSearch -> {
@@ -537,15 +589,29 @@ class CustomLayoutMediaNotificationProvider(
             }
 
             NotificationButton.Shuffle -> {
-                if (player.shuffleModeEnabled) R.drawable.ic_shuffle_on_24dp else R.drawable.ic_shuffle_24dp
+                when {
+                    player.shuffleModeEnabled && ShuffleStateHolder.state == ShuffleModeState.Randomize -> {
+                        R.drawable.ic_randomize_24dp
+                    }
+
+                    player.shuffleModeEnabled -> {
+                        R.drawable.ic_shuffle_on_24dp
+                    }
+
+                    else -> {
+                        R.drawable.ic_play_in_order_24dp
+                    }
+                }
             }
 
             NotificationButton.Repeat -> {
-                when (RepeatPolicy.current(player.repeatMode, Preferences.repeatLoadNextAndPauseActive)) {
-                    RepeatPolicy.Mode.Off -> R.drawable.ic_repeat_24dp
-                    RepeatPolicy.Mode.All -> R.drawable.ic_repeat_on_24dp
-                    RepeatPolicy.Mode.One -> R.drawable.ic_repeat_one_on_24dp
-                    RepeatPolicy.Mode.LoadNextAndPause -> R.drawable.ic_repeat_pause_24dp
+                val state = Preferences.repeatState
+                when {
+                    state.songEnd == RepeatPolicy.SongEnd.RepeatSong -> R.drawable.ic_repeat_one_on_24dp
+                    state.songEnd == RepeatPolicy.SongEnd.LoadNextAndPause -> R.drawable.ic_repeat_pause_24dp
+                    state.songEnd == RepeatPolicy.SongEnd.StopAfterSong -> R.drawable.ic_stop_circle_24dp
+                    state.queueEnd == RepeatPolicy.QueueEnd.RepeatQueue -> R.drawable.ic_repeat_on_24dp
+                    else -> R.drawable.ic_repeat_24dp
                 }
             }
 
@@ -560,7 +626,6 @@ class CustomLayoutMediaNotificationProvider(
 
     private fun titleResFor(
         button: NotificationButton,
-        player: Player,
     ): Int =
         when (button) {
             NotificationButton.Favorite -> {
@@ -568,11 +633,21 @@ class CustomLayoutMediaNotificationProvider(
             }
 
             NotificationButton.Repeat -> {
-                when (RepeatPolicy.current(player.repeatMode, Preferences.repeatLoadNextAndPauseActive)) {
-                    RepeatPolicy.Mode.Off -> R.string.repeat_mode_off
-                    RepeatPolicy.Mode.All -> R.string.repeat_mode_all
-                    RepeatPolicy.Mode.One -> R.string.repeat_mode_one
-                    RepeatPolicy.Mode.LoadNextAndPause -> R.string.repeat_mode_load_next_pause
+                val state = Preferences.repeatState
+                when {
+                    state.songEnd == RepeatPolicy.SongEnd.RepeatSong -> R.string.repeat_mode_one
+                    state.songEnd == RepeatPolicy.SongEnd.LoadNextAndPause -> R.string.repeat_mode_load_next_pause
+                    state.songEnd == RepeatPolicy.SongEnd.StopAfterSong -> R.string.repeat_stop_after_this_song
+                    state.queueEnd == RepeatPolicy.QueueEnd.RepeatQueue -> R.string.repeat_mode_all
+                    else -> R.string.repeat_mode_off
+                }
+            }
+
+            NotificationButton.Shuffle -> {
+                if (ShuffleStateHolder.state == ShuffleModeState.Randomize) {
+                    R.string.randomize_on
+                } else {
+                    button.labelRes
                 }
             }
 
@@ -581,19 +656,40 @@ class CustomLayoutMediaNotificationProvider(
             }
         }
 
-    private fun resolveColors(artworkKey: String?): NotificationColors {
-        val mode = Preferences.notificationBackgroundMode
+    private fun resolveColors(
+        artworkKey: String?,
+        player: Player,
+    ): NotificationColors {
         val palette = cachedPalette
-        if (mode == NotificationBackgroundMode.Cover &&
-            artworkKey != null &&
-            cachedPaletteKey == artworkKey &&
-            palette != null
-        ) {
+        val coverPalette =
+            if (artworkKey != null && cachedPaletteKey == artworkKey) palette else null
+        if (Preferences.notificationUseNowPlayingColor) {
+            nowPlayingManualColor(player)?.let { manualColor ->
+                val effective = PlayerBackgroundColor.effectivePalette(manualColor)
+                return NotificationColors(
+                    background = effective.backgroundColor,
+                    title = effective.primaryTextColor,
+                    subtitle = effective.secondaryTextColor,
+                    icon = effective.primaryTextColor,
+                )
+            }
+            if (coverPalette != null) {
+                return NotificationColors(
+                    background = coverPalette.backgroundColor,
+                    title = coverPalette.primaryTextColor,
+                    subtitle = coverPalette.secondaryTextColor,
+                    icon = coverPalette.primaryTextColor,
+                )
+            }
+            return themeColors()
+        }
+        val mode = Preferences.notificationBackgroundMode
+        if (mode == NotificationBackgroundMode.Cover && coverPalette != null) {
             return NotificationColors(
-                background = palette.backgroundColor,
-                title = palette.primaryTextColor,
-                subtitle = palette.secondaryTextColor,
-                icon = palette.primaryTextColor,
+                background = coverPalette.backgroundColor,
+                title = coverPalette.primaryTextColor,
+                subtitle = coverPalette.secondaryTextColor,
+                icon = coverPalette.primaryTextColor,
             )
         }
         val customColor = Preferences.notificationCustomBackgroundColor
@@ -606,19 +702,67 @@ class CustomLayoutMediaNotificationProvider(
                 Color.DKGRAY,
             )
         if (mode == NotificationBackgroundMode.Theme) {
-            return NotificationColors(
-                background = background,
-                title = appContext.resolveColor(com.google.android.material.R.attr.colorOnSurface, Color.WHITE),
-                subtitle =
-                    appContext.resolveColor(
-                        com.google.android.material.R.attr.colorOnSurfaceVariant,
-                        Color.LTGRAY,
-                    ),
-                icon = appContext.resolveColor(com.google.android.material.R.attr.colorOnSurface, Color.WHITE),
-            )
+            return themeColors()
         }
         return NotificationColors.fromBackground(background)
     }
+
+    private fun themeColors(): NotificationColors =
+        NotificationColors(
+            background =
+                appContext.resolveColor(
+                    com.google.android.material.R.attr.colorSurfaceContainerHigh,
+                    Color.DKGRAY,
+                ),
+            title = appContext.resolveColor(com.google.android.material.R.attr.colorOnSurface, Color.WHITE),
+            subtitle =
+                appContext.resolveColor(
+                    com.google.android.material.R.attr.colorOnSurfaceVariant,
+                    Color.LTGRAY,
+                ),
+            icon = appContext.resolveColor(com.google.android.material.R.attr.colorOnSurface, Color.WHITE),
+        )
+
+    /**
+     * Per-song manual color for the notification background, cached and invalidated by
+     * [Preferences.songAppearanceRevision] so periodic refreshes never query the database.
+     */
+    private fun nowPlayingManualColor(player: Player): Int? {
+        val revision = Preferences.songAppearanceRevision
+        if (revision != appearanceRevision) {
+            appearanceRevision = revision
+            appearanceSongId = null
+            appearanceColor = null
+            appearanceLoadingId = null
+        }
+        val songId =
+            (player.currentMediaItem?.localConfiguration?.tag as? Song)
+                ?.id
+                ?.takeIf { it > 0L }
+                ?: return null
+        if (appearanceSongId == songId) return appearanceColor
+        if (appearanceLoadingId != songId) {
+            appearanceLoadingId = songId
+            scope.launch {
+                val color =
+                    runCatching { songAppearanceDao.appearance(songId)?.backgroundColor }
+                        .getOrNull()
+                if (appearanceLoadingId == songId) appearanceLoadingId = null
+                val stillCurrent =
+                    (observedPlayer?.currentMediaItem?.localConfiguration?.tag as? Song)?.id == songId
+                if (stillCurrent) {
+                    appearanceSongId = songId
+                    appearanceColor = color
+                    rebuild()
+                }
+            }
+        }
+        return null
+    }
+
+    private fun shouldUseCoverPalette(): Boolean =
+        Preferences.notificationUseNowPlayingColor ||
+            Preferences.notificationBackgroundMode == NotificationBackgroundMode.Cover
 
     private fun requestArtwork(
         session: MediaSession,
@@ -640,7 +784,7 @@ class CustomLayoutMediaNotificationProvider(
                     }
                     val scaled = scaleArtwork(result)
                     artworkCache.put(key, scaled)
-                    if (Preferences.notificationBackgroundMode == NotificationBackgroundMode.Cover) {
+                    if (shouldUseCoverPalette()) {
                         computePalette(key, scaled)
                     }
                     rebuild()
@@ -660,7 +804,7 @@ class CustomLayoutMediaNotificationProvider(
         key: String?,
     ) {
         if (artwork == null || key == null) return
-        if (Preferences.notificationBackgroundMode != NotificationBackgroundMode.Cover) return
+        if (!shouldUseCoverPalette()) return
         if (cachedPaletteKey == key || paletteLoadingKey == key) return
         computePalette(key, artwork)
     }
@@ -682,6 +826,7 @@ class CustomLayoutMediaNotificationProvider(
     }
 
     private fun rebuild() {
+        if (rebuildsSuspended) return
         val session = lastSession ?: return
         val actionFactory = lastActionFactory ?: return
         val callback = lastCallback ?: return
@@ -809,6 +954,7 @@ class CustomLayoutMediaNotificationProvider(
         const val MAX_ARTWORK_DP = 160
         const val MIN_ARTWORK_PX = 128
         const val SUBTITLE_ALPHA = 184
+        const val REPEAT_OPTIONS_REQUEST_CODE = 4102
 
         val SMALL_ACTION_IDS =
             intArrayOf(

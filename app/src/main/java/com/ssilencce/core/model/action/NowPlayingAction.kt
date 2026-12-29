@@ -61,8 +61,8 @@ enum class NowPlayingAction(
         titleRes = R.string.action_go_to_artist,
     ),
     OpenPlayQueue(
-        iconRes = R.drawable.ic_queue_music_24dp,
-        R.string.playing_queue_label,
+        iconRes = R.drawable.ic_queue_24dp,
+        R.string.queue_label,
     ),
     ToggleFavoriteState(
         iconRes = R.drawable.ic_favorite_outline_24dp,

@@ -27,11 +27,14 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.ssilencce.coil.CoverProvider
 import com.ssilencce.core.model.MediaItemExtras
+import com.ssilencce.core.model.TagSplitField
+import com.ssilencce.core.model.TagSplitPolicy
 import com.ssilencce.core.model.filesystem.FileSystemItem
 import com.ssilencce.data.local.repository.RealSongRepository.Companion.getAudioContentUri
 import com.ssilencce.extensions.hasQ
 import com.ssilencce.extensions.media.resolvedArtistName
 import com.ssilencce.extensions.media.songInfo
+import com.ssilencce.util.Preferences
 import com.ssilencce.util.TagWebsiteFilter
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
@@ -139,8 +142,8 @@ open class Song(
                         .setTitle(TagWebsiteFilter.forNowPlaying(title) ?: title)
                         .setSubtitle(TagWebsiteFilter.forNowPlaying(songInfo()))
                         .setAlbumTitle(TagWebsiteFilter.forNowPlaying(albumName) ?: albumName)
-                        .setArtist(TagWebsiteFilter.forNowPlaying(resolvedArtistName()))
-                        .setAlbumArtist(TagWebsiteFilter.forNowPlaying(albumArtistName))
+                        .setArtist(TagWebsiteFilter.forNowPlaying(resolvedArtistName().displayJoinedArtist(TagSplitField.Artist)))
+                        .setAlbumArtist(TagWebsiteFilter.forNowPlaying(albumArtistName.displayJoinedArtist(TagSplitField.AlbumArtist)))
                         .setGenre(genreName)
                         .setTrackNumber(trackNumber)
                         .setReleaseYear(year)
@@ -153,6 +156,17 @@ open class Song(
                         ).build(),
                 ).build()
         }
+
+    /**
+     * Display-only ", " join of a multi-value artist tag for media metadata surfaces
+     * (notifications, Android Auto, Cast). The stored tag is never rewritten from this.
+     */
+    private fun String?.displayJoinedArtist(field: TagSplitField): String? {
+        if (isNullOrEmpty()) return this
+        val settings = Preferences.tagSplitSettings
+        if (!settings.isEnabled(field)) return this
+        return TagSplitPolicy.joinedForDisplay(this, settings)
+    }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

@@ -36,6 +36,7 @@ import coil3.compose.AsyncImage
 import com.ssilencce.R
 import com.ssilencce.data.model.lyrics.SyncedLyrics
 import com.ssilencce.extensions.media.asReadableDuration
+import com.ssilencce.util.Preferences
 
 private val BackgroundTop = Color(0xFF14141A)
 private val BackgroundBottom = Color(0xFF000000)
@@ -324,7 +325,7 @@ private fun PlaybackProgress(state: ScreencastNowPlayingState) {
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(CircleShape),
-            color = PrimaryText,
+            color = if (Preferences.isAuroraAppearance) MaterialTheme.colorScheme.primary else PrimaryText,
             trackColor = Color.White.copy(alpha = 0.18f),
         )
         Row(

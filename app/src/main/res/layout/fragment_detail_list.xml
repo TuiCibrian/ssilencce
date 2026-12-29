@@ -75,6 +75,17 @@
                     tools:ignore="MissingPrefix"
                     tools:text="@tools:sample/lorem/random" />
 
+                <androidx.compose.ui.platform.ComposeView
+                    android:id="@+id/playAllHeader"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:visibility="gone"
+                    app:layout_constraintTop_toBottomOf="@+id/description"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    tools:visibility="visible" />
+
                 <com.google.android.material.button.MaterialButtonGroup
                     android:id="@+id/actions"
                     android:layout_width="match_parent"
@@ -105,7 +116,7 @@
                         android:singleLine="true"
                         android:paddingVertical="16dp"
                         android:text="@string/shuffle_action"
-                        app:icon="@drawable/ic_shuffle_24dp" />
+                        app:icon="@drawable/ic_shuffle_on_24dp" />
 
                 </com.google.android.material.button.MaterialButtonGroup>
 
@@ -134,18 +145,14 @@
         tools:spanCount="2"
         tools:layoutManager="androidx.recyclerview.widget.GridLayoutManager" />
 
-    <com.google.android.material.textview.MaterialTextView
+    <com.ssilencce.ui.component.views.AuroraEmptyStateView
         android:id="@android:id/empty"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
-        android:text="@string/empty_label"
-        android:textAlignment="center"
-        android:textAppearance="?textAppearanceHeadline5"
-        android:textColor="?android:attr/textColorSecondary"
         android:visibility="gone"
+        app:emptyIcon="@drawable/ic_music_note_24dp"
+        app:emptyTitle="@string/empty_label"
         tools:visibility="visible" />
 
     <com.google.android.material.progressindicator.CircularProgressIndicator
@@ -162,7 +169,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:paddingHorizontal="16dp"
         android:paddingBottom="8dp"
         android:visibility="gone" />
 

@@ -296,7 +296,7 @@ private fun SimplifiedCompactWidget(
                     R.drawable.ic_play_m3_24dp
                 },
             innerPadding = 8.dp,
-            contentDescription = "Play/Pause",
+            contentDescription = context.getString(R.string.action_play_pause),
             onClick =
                 GlanceModifier
                     .clickable(playbackAction(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)),
@@ -456,7 +456,7 @@ private fun SimplifiedWidget(
                         R.drawable.ic_play_m3_24dp
                     },
                 innerPadding = 8.dp,
-                contentDescription = "Play/Pause",
+                contentDescription = context.getString(R.string.action_play_pause),
                 onClick =
                     GlanceModifier
                         .clickable(playbackAction(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)),
@@ -842,7 +842,7 @@ private fun SmallControllerGlance(
             ControlIconGlance(
                 resId = R.drawable.ic_previous_24dp,
                 tint = GlanceTheme.colors.onSurface,
-                contentDescription = "Previous",
+                contentDescription = context.getString(R.string.action_previous),
                 iconSize = 24.dp,
                 modifier =
                     GlanceModifier
@@ -856,7 +856,7 @@ private fun SmallControllerGlance(
         ControlIconGlance(
             resId = if (playbackState.isPlaying) R.drawable.ic_pause_24dp else R.drawable.ic_play_24dp,
             tint = GlanceTheme.colors.onSurface,
-            contentDescription = "Play/Pause",
+            contentDescription = context.getString(R.string.action_play_pause),
             iconSize = 24.dp,
             modifier = GlanceModifier.clickable(playbackAction(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)),
         )
@@ -868,7 +868,7 @@ private fun SmallControllerGlance(
             ControlIconGlance(
                 resId = R.drawable.ic_next_24dp,
                 tint = GlanceTheme.colors.onSurface,
-                contentDescription = "Next",
+                contentDescription = context.getString(R.string.action_next),
                 iconSize = 24.dp,
                 modifier =
                     GlanceModifier
@@ -892,9 +892,9 @@ private fun MediumControllerGlance(
         if (playbackState.isForeground) {
             // Shuffle
             ControlIconGlance(
-                resId = if (playbackState.isShuffleMode) R.drawable.ic_shuffle_on_24dp else R.drawable.ic_shuffle_24dp,
+                resId = playbackState.shuffleIconRes(),
                 tint = GlanceTheme.colors.onSurface,
-                contentDescription = "Toggle shuffle mode",
+                contentDescription = context.getString(R.string.action_toggle_shuffle),
                 iconSize = 28.dp,
                 modifier = GlanceModifier.clickable(toggleShuffleAction(context)),
             )
@@ -905,7 +905,7 @@ private fun MediumControllerGlance(
             ControlIconGlance(
                 resId = R.drawable.ic_previous_24dp,
                 tint = GlanceTheme.colors.onSurface,
-                contentDescription = "Previous",
+                contentDescription = context.getString(R.string.action_previous),
                 iconSize = 32.dp,
                 modifier =
                     GlanceModifier
@@ -921,7 +921,7 @@ private fun MediumControllerGlance(
             size = playIconSize,
             iconTint = GlanceTheme.colors.onPrimaryContainer,
             backgroundTint = GlanceTheme.colors.primaryContainer,
-            contentDescription = "Play/Pause",
+            contentDescription = context.getString(R.string.action_play_pause),
             onClick = GlanceModifier.clickable(playbackAction(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)),
         )
 
@@ -932,7 +932,7 @@ private fun MediumControllerGlance(
             ControlIconGlance(
                 resId = R.drawable.ic_next_24dp,
                 tint = GlanceTheme.colors.onSurface,
-                contentDescription = "Next",
+                contentDescription = context.getString(R.string.action_next),
                 iconSize = 32.dp,
                 modifier =
                     GlanceModifier
@@ -945,7 +945,7 @@ private fun MediumControllerGlance(
             ControlIconGlance(
                 resId = if (playbackState.isFavorite) R.drawable.ic_favorite_24dp else R.drawable.ic_favorite_outline_24dp,
                 tint = GlanceTheme.colors.onSurface,
-                contentDescription = "Toggle favorite",
+                contentDescription = context.getString(R.string.action_toggle_favorite),
                 iconSize = 28.dp,
                 modifier = GlanceModifier.clickable(toggleFavoriteAction(context)),
             )
@@ -971,9 +971,9 @@ private fun NarrowControllerGlance(
             if (playbackState.isForeground) {
                 // Shuffle
                 ControlIconGlance(
-                    resId = if (playbackState.isShuffleMode) R.drawable.ic_shuffle_on_24dp else R.drawable.ic_shuffle_24dp,
+                    resId = playbackState.shuffleIconRes(),
                     tint = GlanceTheme.colors.onSurface,
-                    contentDescription = "Toggle shuffle mode",
+                    contentDescription = context.getString(R.string.action_toggle_shuffle),
                     iconSize = 28.dp,
                     modifier = GlanceModifier.clickable(toggleShuffleAction(context)),
                 )
@@ -984,7 +984,7 @@ private fun NarrowControllerGlance(
                 ControlIconGlance(
                     resId = R.drawable.ic_previous_24dp,
                     tint = GlanceTheme.colors.onSurface,
-                    contentDescription = "Previous",
+                    contentDescription = context.getString(R.string.action_previous),
                     iconSize = 32.dp,
                     modifier =
                         GlanceModifier
@@ -1000,7 +1000,7 @@ private fun NarrowControllerGlance(
                 size = 48.dp,
                 iconTint = GlanceTheme.colors.onPrimaryContainer,
                 backgroundTint = GlanceTheme.colors.primaryContainer,
-                contentDescription = "Play/Pause",
+                contentDescription = context.getString(R.string.action_play_pause),
                 onClick = GlanceModifier.clickable(playbackAction(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)),
             )
 
@@ -1011,7 +1011,7 @@ private fun NarrowControllerGlance(
                 ControlIconGlance(
                     resId = R.drawable.ic_next_24dp,
                     tint = GlanceTheme.colors.onSurface,
-                    contentDescription = "Next",
+                    contentDescription = context.getString(R.string.action_next),
                     iconSize = 32.dp,
                     modifier =
                         GlanceModifier
@@ -1031,7 +1031,7 @@ private fun NarrowControllerGlance(
                 ControlIconGlance(
                     resId = if (playbackState.isFavorite) R.drawable.ic_favorite_24dp else R.drawable.ic_favorite_outline_24dp,
                     tint = GlanceTheme.colors.onSurface,
-                    contentDescription = "Toggle favorite",
+                    contentDescription = context.getString(R.string.action_toggle_favorite),
                     iconSize = 28.dp,
                     modifier = GlanceModifier.clickable(toggleFavoriteAction(context)),
                 )

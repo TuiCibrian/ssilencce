@@ -28,17 +28,15 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
 import android.view.animation.AnimationUtils
 import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.os.BundleCompat
 import androidx.core.view.children
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -48,6 +46,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.chip.Chip
 import com.ssilencce.R
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.data.SearchFilter
 import com.ssilencce.data.local.room.PlaylistWithSongs
 import com.ssilencce.data.model.Album
@@ -57,7 +56,7 @@ import com.ssilencce.data.model.Song
 import com.ssilencce.data.model.search.SearchQuery
 import com.ssilencce.databinding.FragmentSearchBinding
 import com.ssilencce.extensions.applyHorizontalWindowInsets
-import com.ssilencce.extensions.dip
+import com.ssilencce.extensions.dp
 import com.ssilencce.extensions.hideSoftKeyboard
 import com.ssilencce.extensions.isEmpty
 import com.ssilencce.extensions.launchAndRepeatWithViewLifecycle
@@ -68,7 +67,6 @@ import com.ssilencce.extensions.navigation.asFragmentExtras
 import com.ssilencce.extensions.navigation.genreDetailArgs
 import com.ssilencce.extensions.navigation.playlistDetailArgs
 import com.ssilencce.extensions.resources.focusAndShowKeyboard
-import com.ssilencce.extensions.resources.onVerticalScroll
 import com.ssilencce.extensions.resources.reactionToKey
 import com.ssilencce.extensions.resources.setupStatusBarForeground
 import com.ssilencce.extensions.setSupportActionBar
@@ -76,14 +74,17 @@ import com.ssilencce.extensions.showToast
 import com.ssilencce.ui.ISearchCallback
 import com.ssilencce.ui.adapters.SearchAdapter
 import com.ssilencce.ui.component.base.AbsMainActivityFragment
+import com.ssilencce.ui.component.base.FloatingChromePadding
+import com.ssilencce.ui.component.base.SearchBackCallback
+import com.ssilencce.ui.component.base.isImeVisible
 import com.ssilencce.ui.component.menu.onAlbumMenu
 import com.ssilencce.ui.component.menu.onArtistMenu
 import com.ssilencce.ui.component.menu.onPlaylistMenu
 import com.ssilencce.ui.component.menu.onSongMenu
 import com.ssilencce.ui.component.menu.onSongsMenu
+import com.ssilencce.ui.screen.MainActivity
 import com.ssilencce.util.Preferences
 import kotlinx.coroutines.flow.collectLatest
-import net.yslibrary.android.keyboardvisibilityevent.KeyboardVisibilityEvent
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import java.util.Locale
 
@@ -102,6 +103,22 @@ class SearchFragment :
 
     private lateinit var searchAdapter: SearchAdapter
     private lateinit var voiceSearchLauncher: ActivityResultLauncher<Intent>
+
+    private fun applyContentBottomPadding() {
+        val binding = _binding ?: return
+        val host = (if (isAdded && view != null) activity as? MainActivity else null) ?: return
+        val resources = binding.root.resources
+        val imeBottomInset = host.imeBottomInset
+        FloatingChromePadding.applyToContent(
+            recyclerView = binding.recyclerView,
+            resources = resources,
+            navigationHeightWithInsets = host.navigationHeightWithInsets,
+            margin = libraryViewModel.getMiniPlayerMargin().value,
+            searchAccessoryHeight = host.bottomSearchAccessoryHeight,
+            imeBottomInset = imeBottomInset,
+            imeClearance = if (imeBottomInset > 0) 8.dp(resources) else 0,
+        )
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onViewCreated(
@@ -141,9 +158,13 @@ class SearchFragment :
         }
 
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
-            viewModel.queueFlow.collectLatest { (songs, startPos, songClickBehavior) ->
-                playerViewModel.openSongs(startPos, songs, songClickBehavior)
-                if (!songClickBehavior.isAbleToPlay) {
+            viewModel.queueFlow.collectLatest { request ->
+                val source =
+                    request.query?.takeIf { it.isNotBlank() }?.let { query ->
+                        QueueSource.search(query, getString(R.string.queue_source_search, query))
+                    } ?: QueueSource.allSongs(getString(R.string.queue_source_all_songs))
+                playerViewModel.openSongs(request.position, request.songs, request.behavior, source)
+                if (!request.behavior.isAbleToPlay) {
                     showToast(R.string.added_title_to_playing_queue)
                 }
             }
@@ -179,29 +200,31 @@ class SearchFragment :
             }
             focusAndShowKeyboard()
         }
-        binding.keyboardPopup.setOnClickListener {
-            if (!searchAdapter.isInQuickSelectMode) {
-                binding.searchView.focusAndShowKeyboard()
-            }
-        }
 
         libraryViewModel.getMiniPlayerMargin().observe(viewLifecycleOwner) {
-            binding.recyclerView.updatePadding(bottom = it.getWithSpace(dip(R.dimen.fab_size_padding)))
+            applyContentBottomPadding()
         }
-
-        libraryViewModel.getFabMargin().observe(viewLifecycleOwner) {
-            binding.keyboardPopup.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = it.getWithSpace()
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            snapshotFlow {
+                val host = if (isAdded && view != null) activity as? MainActivity else null
+                if (host != null && _binding != null) host.searchFieldBottomInset else null
+            }.collect { inset ->
+                if (inset != null) applyContentBottomPadding()
             }
         }
-
-        KeyboardVisibilityEvent.setEventListener(requireActivity(), viewLifecycleOwner) {
-            if (it) {
-                binding.keyboardPopup.hide()
-            } else {
-                binding.keyboardPopup.show()
-            }
-        }
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            SearchBackCallback(
+                fragment = this,
+                fieldVisible = {
+                    (if (isAdded) activity as? MainActivity else null)?.isSearchSurfaceVisible ?: true
+                },
+                imeVisible = { _binding?.searchView?.isImeVisible() ?: false },
+                hasQuery = { !_binding?.searchView?.text.isNullOrEmpty() },
+                clearQuery = { _binding?.searchView?.text?.clear() },
+                hideIme = { hideSoftKeyboard() },
+            ),
+        )
 
         voiceSearchLauncher =
             registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -253,11 +276,6 @@ class SearchFragment :
                     .apply { animation.duration = resources.getInteger(R.integer.short_anim_time).toLong() }
             layoutManager = LinearLayoutManager(activity)
             adapter = searchAdapter
-            onVerticalScroll(
-                viewLifecycleOwner,
-                onScrollDown = { binding.keyboardPopup.shrink() },
-                onScrollUp = { binding.keyboardPopup.extend() },
-            )
         }
     }
 
@@ -361,7 +379,18 @@ class SearchFragment :
         menuItem: MenuItem,
         selection: List<Song>,
     ) {
-        selection.onSongsMenu(this, menuItem)
+        selection.onSongsMenu(this, menuItem, currentSearchSource())
+    }
+
+    private fun currentSearchSource(): QueueSource? {
+        val query =
+            binding.searchView.text
+                ?.toString()
+                ?.trim()
+                .orEmpty()
+        return query
+            .takeIf { it.isNotBlank() }
+            ?.let { QueueSource.search(it, getString(R.string.queue_source_search, it)) }
     }
 
     override fun genreClick(genre: Genre) {
@@ -447,6 +476,12 @@ class SearchFragment :
     override fun onMediaContentChanged() {
         super.onMediaContentChanged()
         viewModel.refresh()
+    }
+
+    override fun onArtistImageChanged() {
+        if (::searchAdapter.isInitialized) {
+            searchAdapter.notifyDataSetChanged()
+        }
     }
 
     override fun onDestroyView() {

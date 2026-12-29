@@ -17,28 +17,13 @@
 
 package com.ssilencce.ui.component.preferences.dialog
 
-import android.app.Dialog
-import android.os.Bundle
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,49 +32,31 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.fragment.app.DialogFragment
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
 import com.ssilencce.core.model.action.HeadsetButtonAction
 import com.ssilencce.core.model.action.HeadsetNextPreviousMode
 import com.ssilencce.playback.HeadsetButtonPolicy
-import com.ssilencce.ui.component.compose.DialogListItemWithRadio
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraActionRow
+import com.ssilencce.ui.component.compose.container.AuroraChoiceOption
+import com.ssilencce.ui.component.compose.container.AuroraChoiceRow
+import com.ssilencce.ui.component.compose.container.AuroraSectionHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSwitchRow
+import com.ssilencce.ui.component.compose.container.ChoiceModal
 import com.ssilencce.util.Preferences
 
 /**
- * Playback -> Headphones mapping dialog. Changes persist immediately; Reset restores the
- * legacy defaults.
+ * Playback -> Headphones mapping sheet. Changes persist immediately; Reset restores the legacy
+ * defaults. The action pickers are the shared centred choice modal.
  */
-class HeadsetButtonMappingDialog : DialogFragment() {
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
-        MaterialAlertDialogBuilder(requireContext())
-            .setView(
-                ComposeView(requireContext()).apply {
-                    setViewCompositionStrategy(
-                        ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
-                    )
-                    setContent {
-                        SsilencceTheme {
-                            HeadsetButtonMappingScreen(
-                                onClose = { dismissAllowingStateLoss() },
-                            )
-                        }
-                    }
-                },
-            ).create()
+class HeadsetButtonMappingDialog : AuroraSheetDialogFragment() {
+    @Composable
+    override fun SheetContent() {
+        HeadsetButtonMappingScreen(onClose = { dismissAllowingStateLoss() })
+    }
 }
 
 private enum class HeadsetGesture(
@@ -101,7 +68,6 @@ private enum class HeadsetGesture(
     Long(R.string.headset_long_press),
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeadsetButtonMappingScreen(onClose: () -> Unit) {
     var single by remember { mutableStateOf(Preferences.headsetSingleClickAction) }
@@ -113,139 +79,112 @@ private fun HeadsetButtonMappingScreen(onClose: () -> Unit) {
     var delay by remember { mutableIntStateOf(Preferences.headsetClickDelayMs) }
     var editingGesture by remember { mutableStateOf<HeadsetGesture?>(null) }
 
-    val maxHeight =
-        with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.height
-                .toDp() * 0.85f
-        }
+    PreferenceSheetScaffold(
+        title = stringResource(R.string.headset_button_mapping_title),
+        onDone = onClose,
+    ) {
+        Text(
+            text = stringResource(R.string.headset_mapping_disclaimer),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
 
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(
-            modifier =
-                Modifier
-                    .heightIn(max = maxHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.headset_button_mapping_title),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            Text(
-                text = stringResource(R.string.headset_mapping_disclaimer),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+        GestureRow(
+            gesture = HeadsetGesture.Single,
+            action = single,
+            onClick = { editingGesture = HeadsetGesture.Single },
+        )
+        GestureRow(
+            gesture = HeadsetGesture.Double,
+            action = double,
+            onClick = { editingGesture = HeadsetGesture.Double },
+        )
+        GestureRow(
+            gesture = HeadsetGesture.Triple,
+            action = triple,
+            onClick = { editingGesture = HeadsetGesture.Triple },
+        )
+        GestureRow(
+            gesture = HeadsetGesture.Long,
+            action = longPress,
+            onClick = { editingGesture = HeadsetGesture.Long },
+        )
 
-            GestureRow(
-                gesture = HeadsetGesture.Single,
-                action = single,
-                onClick = { editingGesture = HeadsetGesture.Single },
-            )
-            GestureRow(
-                gesture = HeadsetGesture.Double,
-                action = double,
-                onClick = { editingGesture = HeadsetGesture.Double },
-            )
-            GestureRow(
-                gesture = HeadsetGesture.Triple,
-                action = triple,
-                onClick = { editingGesture = HeadsetGesture.Triple },
-            )
-            GestureRow(
-                gesture = HeadsetGesture.Long,
-                action = longPress,
-                onClick = { editingGesture = HeadsetGesture.Long },
-            )
+        AuroraSwitchRow(
+            title = stringResource(R.string.headset_four_plus_seek_forward_title),
+            summary = stringResource(R.string.headset_four_plus_seek_forward_summary),
+            checked = fourPlus,
+            onCheckedChange = {
+                fourPlus = it
+                Preferences.headsetFourPlusSeekForward = it
+            },
+        )
 
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = fourPlus,
-                            role = Role.Switch,
-                            onValueChange = {
-                                fourPlus = it
-                                Preferences.headsetFourPlusSeekForward = it
-                            },
-                        ).padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.headset_four_plus_seek_forward_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = stringResource(R.string.headset_four_plus_seek_forward_summary),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                Switch(
-                    checked = fourPlus,
-                    onCheckedChange = null,
-                )
-            }
-
-            NextPreviousModeSection(
-                selected = nextPrevious,
-                onSelect = {
-                    nextPrevious = it
-                    Preferences.headsetNextPreviousMode = it
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        AuroraSectionHeader(stringResource(R.string.headset_next_previous_mode_title))
+        Text(
+            text = stringResource(R.string.headset_next_previous_mode_summary),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        HeadsetNextPreviousMode.entries.forEach { mode ->
+            AuroraChoiceRow(
+                label = stringResource(mode.labelRes),
+                summary =
+                    if (mode == HeadsetNextPreviousMode.SeekLongAudioOnly) {
+                        stringResource(R.string.headset_next_previous_seek_long_audio_summary)
+                    } else {
+                        null
+                    },
+                selected = mode == nextPrevious,
+                onClick = {
+                    nextPrevious = mode
+                    Preferences.headsetNextPreviousMode = mode
                 },
             )
+        }
 
-            Text(
-                text = stringResource(R.string.headset_click_delay_title),
-                style = MaterialTheme.typography.titleSmall,
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        AuroraSectionHeader(stringResource(R.string.headset_click_delay_title))
+        Text(
+            text = stringResource(R.string.headset_click_delay_summary),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        HeadsetButtonPolicy.DELAY_VALUES.forEach { value ->
+            AuroraChoiceRow(
+                label = stringResource(R.string.headset_click_delay_value, value),
+                selected = delay == value,
+                onClick = {
+                    delay = value
+                    Preferences.headsetClickDelayMs = value
+                },
             )
-            Text(
-                text = stringResource(R.string.headset_click_delay_summary),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            FlowRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HeadsetButtonPolicy.DELAY_VALUES.forEach { value ->
-                    FilterChip(
-                        selected = delay == value,
-                        onClick = {
-                            delay = value
-                            Preferences.headsetClickDelayMs = value
-                        },
-                        label = { Text(stringResource(R.string.headset_click_delay_value, value)) },
-                    )
-                }
-            }
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TextButton(
+                onClick = {
+                    Preferences.resetHeadsetButtonMapping()
+                    single = Preferences.headsetSingleClickAction
+                    double = Preferences.headsetDoubleClickAction
+                    triple = Preferences.headsetTripleClickAction
+                    longPress = Preferences.headsetLongPressAction
+                    fourPlus = Preferences.headsetFourPlusSeekForward
+                    nextPrevious = Preferences.headsetNextPreviousMode
+                    delay = Preferences.headsetClickDelayMs
+                },
             ) {
-                TextButton(
-                    onClick = {
-                        Preferences.resetHeadsetButtonMapping()
-                        single = Preferences.headsetSingleClickAction
-                        double = Preferences.headsetDoubleClickAction
-                        triple = Preferences.headsetTripleClickAction
-                        longPress = Preferences.headsetLongPressAction
-                        fourPlus = Preferences.headsetFourPlusSeekForward
-                        nextPrevious = Preferences.headsetNextPreviousMode
-                        delay = Preferences.headsetClickDelayMs
-                    },
-                ) {
-                    Text(stringResource(R.string.headset_mapping_reset))
-                }
-                TextButton(onClick = onClose) {
-                    Text(stringResource(R.string.close_action))
-                }
+                Text(stringResource(R.string.headset_mapping_reset))
             }
         }
     }
@@ -258,10 +197,20 @@ private fun HeadsetButtonMappingScreen(onClose: () -> Unit) {
                 HeadsetGesture.Triple -> triple
                 HeadsetGesture.Long -> longPress
             }
-        ActionPickerDialog(
-            gesture = gesture,
-            selected = selected,
-            onSelect = { action ->
+        ChoiceModal(
+            title = stringResource(gesture.labelRes),
+            options =
+                HeadsetButtonAction.entries.map { action ->
+                    AuroraChoiceOption(
+                        key = action.name,
+                        label = stringResource(action.titleRes),
+                    )
+                },
+            selectedKeys = setOf(selected.name),
+            onDismissRequest = { editingGesture = null },
+            dismissLabel = stringResource(R.string.close_action),
+            onSelect = { option ->
+                val action = HeadsetButtonAction.entries.first { it.name == option.key }
                 when (gesture) {
                     HeadsetGesture.Single -> {
                         single = action
@@ -285,63 +234,7 @@ private fun HeadsetButtonMappingScreen(onClose: () -> Unit) {
                 }
                 editingGesture = null
             },
-            onDismiss = { editingGesture = null },
         )
-    }
-}
-
-@Composable
-private fun NextPreviousModeSection(
-    selected: HeadsetNextPreviousMode,
-    onSelect: (HeadsetNextPreviousMode) -> Unit,
-) {
-    Text(
-        text = stringResource(R.string.headset_next_previous_mode_title),
-        style = MaterialTheme.typography.titleSmall,
-    )
-    Text(
-        text = stringResource(R.string.headset_next_previous_mode_summary),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    Column(modifier = Modifier.selectableGroup()) {
-        HeadsetNextPreviousMode.entries.forEach { mode ->
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .selectable(
-                            selected = selected == mode,
-                            role = Role.RadioButton,
-                            onClick = { onSelect(mode) },
-                        ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = selected == mode,
-                    onClick = null,
-                )
-                Column(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .padding(start = 8.dp),
-                ) {
-                    Text(
-                        text = stringResource(mode.labelRes),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    if (mode == HeadsetNextPreviousMode.SeekLongAudioOnly) {
-                        Text(
-                            text = stringResource(R.string.headset_next_previous_seek_long_audio_summary),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -351,63 +244,12 @@ private fun GestureRow(
     action: HeadsetButtonAction,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable(
-                    role = Role.Button,
-                    onClick = onClick,
-                ).padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(gesture.labelRes),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Text(
-            text = stringResource(action.titleRes),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
-}
-
-@Composable
-private fun ActionPickerDialog(
-    gesture: HeadsetGesture,
-    selected: HeadsetButtonAction,
-    onSelect: (HeadsetButtonAction) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .padding(vertical = 16.dp)
-                        .selectableGroup(),
-            ) {
-                Text(
-                    text = stringResource(gesture.labelRes),
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                HeadsetButtonAction.entries.forEach { action ->
-                    DialogListItemWithRadio(
-                        title = stringResource(action.titleRes),
-                        isSelected = action == selected,
-                        onClick = { onSelect(action) },
-                    )
-                }
-            }
-        }
-    }
+    AuroraActionRow(
+        label = stringResource(gesture.labelRes),
+        summary = stringResource(action.titleRes),
+        showChevron = true,
+        onClick = onClick,
+    )
 }
 
 @get:StringRes

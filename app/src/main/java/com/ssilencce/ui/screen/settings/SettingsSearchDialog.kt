@@ -17,21 +17,22 @@
 
 package com.ssilencce.ui.screen.settings
 
+import android.app.Dialog
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,40 +50,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.os.bundleOf
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.ssilencce.R
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSheetHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
 
-class SettingsSearchDialog : BottomSheetDialogFragment() {
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setContent {
-                SsilencceTheme {
-                    SettingsSearchContent(
-                        onResultSelected = ::submitResult,
-                        onDismiss = { dismissAllowingStateLoss() },
-                    )
-                }
-            }
+class SettingsSearchDialog : AuroraSheetDialogFragment() {
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        super.onCreateDialog(savedInstanceState).apply {
+            window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
 
-    override fun onStart() {
-        super.onStart()
-        (dialog as? BottomSheetDialog)?.behavior?.state = BottomSheetBehavior.STATE_EXPANDED
+    @Composable
+    override fun SheetContent() {
+        SettingsSearchContent(
+            onResultSelected = ::submitResult,
+        )
     }
 
     private fun submitResult(result: SettingsSearchResult) {
@@ -103,13 +94,14 @@ class SettingsSearchDialog : BottomSheetDialogFragment() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsSearchContent(
     onResultSelected: (SettingsSearchResult) -> Unit,
-    onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     val index = remember { SettingsSearchIndex.build(context) }
     var query by rememberSaveable { mutableStateOf("") }
     val results = remember(query, index) { SettingsSearchIndex.filter(index, query) }
@@ -117,93 +109,91 @@ private fun SettingsSearchContent(
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
+        keyboard?.show()
     }
 
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 560.dp)
-                .padding(horizontal = 20.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = stringResource(R.string.search_settings),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_close_24dp),
-                    contentDescription = stringResource(R.string.close_action),
-                )
-            }
-        }
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
+    AuroraSheetSurface {
+        Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .focusRequester(focusRequester),
-            placeholder = { Text(stringResource(R.string.search_settings_hint)) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search_24dp),
-                    contentDescription = null,
-                )
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close_24dp),
-                            contentDescription = stringResource(R.string.clear_action),
-                        )
-                    }
-                }
-            },
-            singleLine = true,
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        if (query.isNotBlank() && results.isEmpty()) {
-            Text(
-                text = stringResource(R.string.no_settings_found),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 24.dp),
+                    .imePadding(),
+        ) {
+            BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
+            AuroraSheetHeader(
+                title = stringResource(R.string.search_settings),
+                onBack = null,
             )
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.fillMaxWidth(),
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .padding(horizontal = 20.dp),
             ) {
-                SettingsScreen.entries.forEach { screen ->
-                    val screenResults = groupedResults[screen] ?: return@forEach
-                    item(key = "header_${screen.name}") {
-                        Text(
-                            text = stringResource(screen.titleRes),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
+                    placeholder = { Text(stringResource(R.string.search_settings_hint)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_search_24dp),
+                            contentDescription = null,
                         )
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close_24dp),
+                                    contentDescription = stringResource(R.string.clear_action),
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                if (query.isNotBlank() && results.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.no_settings_found),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    ) {
+                        SettingsScreen.entries.forEach { screen ->
+                            val screenResults = groupedResults[screen] ?: return@forEach
+                            item(key = "header_${screen.name}") {
+                                Text(
+                                    text = stringResource(screen.titleRes),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                                )
+                            }
+                            items(screenResults) { result ->
+                                SettingsSearchResultItem(
+                                    result = result,
+                                    onClick = { onResultSelected(result) },
+                                )
+                            }
+                        }
+                        item {
+                            Spacer(Modifier.height(16.dp))
+                        }
                     }
-                    items(screenResults) { result ->
-                        SettingsSearchResultItem(
-                            result = result,
-                            onClick = { onResultSelected(result) },
-                        )
-                    }
-                }
-                item {
-                    Spacer(Modifier.height(16.dp))
                 }
             }
         }

@@ -47,7 +47,12 @@ class BasicSearchFilter<T : Serializable>(
 
     override fun getCompatibleModes(): List<FilterMode> {
         val modes = mutableListOf(FilterMode.Songs)
-        if (argument.type == Argument.YEAR || argument.type == Argument.FOLDER) {
+        if (argument.type == Argument.YEAR ||
+            argument.type == Argument.FOLDER ||
+            argument.type == Argument.ARTIST ||
+            argument.type == Argument.ALBUM_ARTIST ||
+            argument.type == Argument.COMPOSER
+        ) {
             modes.add(FilterMode.Albums)
         }
         return modes
@@ -79,6 +84,14 @@ class BasicSearchFilter<T : Serializable>(
                     searchRepository.searchPlaylistSongs(playlistId, query)
                 }
 
+                Argument.ARTIST,
+                Argument.ALBUM_ARTIST,
+                Argument.COMPOSER,
+                -> {
+                    val name = argument.value as? String ?: return emptyList()
+                    searchRepository.searchByTag(argument.type, name, searchMode, query)
+                }
+
                 else -> {
                     arrayListOf()
                 }
@@ -100,6 +113,9 @@ class BasicSearchFilter<T : Serializable>(
             const val GENRE = 2
             const val PLAYLIST = 3
             const val FOLDER = 4
+            const val ARTIST = 5
+            const val ALBUM_ARTIST = 6
+            const val COMPOSER = 7
         }
     }
 }

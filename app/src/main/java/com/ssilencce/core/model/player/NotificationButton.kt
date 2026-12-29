@@ -73,6 +73,29 @@ data class NotificationButtonLayout(
                         NotificationButton.Shuffle,
                     ),
             )
+
+        /**
+         * Buttons used by the System (Media3 MediaStyle) provider when the user never edited the
+         * notification layout: the native media card order favorite, previous, play/pause, next,
+         * close.
+         */
+        val SYSTEM_DEFAULT =
+            NotificationButtonLayout(
+                compact =
+                    listOf(
+                        NotificationButton.Previous,
+                        NotificationButton.PlayPause,
+                        NotificationButton.Next,
+                    ),
+                expanded =
+                    listOf(
+                        NotificationButton.Favorite,
+                        NotificationButton.Previous,
+                        NotificationButton.PlayPause,
+                        NotificationButton.Next,
+                        NotificationButton.Close,
+                    ),
+            )
     }
 }
 

@@ -48,6 +48,7 @@ import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTIO
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
 import com.ssilencce.ui.component.views.MusicSlider
 import com.ssilencce.ui.screen.player.PlayerAnimator
+import com.ssilencce.ui.screen.player.ShuffleModeDialogFragment
 import com.ssilencce.util.DISPLAY_NEXT_SONG
 import com.ssilencce.util.Preferences
 import java.util.LinkedList
@@ -64,6 +65,9 @@ class FullCoverPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragm
 
     override val repeatButton: MaterialButton
         get() = binding.repeatButton
+
+    override val queueRepeatButton: MaterialButton
+        get() = binding.queueRepeatButton
 
     override val shuffleButton: MaterialButton
         get() = binding.shuffleButton
@@ -125,11 +129,11 @@ class FullCoverPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragm
         super.onClick(view)
         when (view) {
             binding.shuffleButton -> {
-                playerViewModel.toggleShuffleMode()
+                ShuffleModeDialogFragment.show(requireActivity().supportFragmentManager)
             }
 
             binding.repeatButton -> {
-                playerViewModel.cycleRepeatMode()
+                showRepeatOptions()
             }
 
             binding.playPauseButton -> {
@@ -167,6 +171,13 @@ class FullCoverPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragm
                 scheme.onSurfaceColor,
                 scheme.onSurfaceVariantColor,
             )
+        val oldQueueRepeatColor = getPlaybackControlsColor(isQueueRepeatModeOn)
+        val newQueueRepeatColor =
+            getPlaybackControlsColor(
+                isQueueRepeatModeOn,
+                scheme.onSurfaceColor,
+                scheme.onSurfaceVariantColor,
+            )
 
         return listOfNotNull(
             binding.playPauseButton.tintTarget(oldPlayPauseColor, scheme.onSurfaceColor),
@@ -177,6 +188,7 @@ class FullCoverPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragm
             binding.previousButton.iconButtonTintTarget(oldControlColor, scheme.onSurfaceColor),
             binding.shuffleButton.iconButtonTintTarget(oldShuffleColor, newShuffleColor),
             binding.repeatButton.iconButtonTintTarget(oldRepeatColor, newRepeatColor),
+            binding.queueRepeatButton.iconButtonTintTarget(oldQueueRepeatColor, newQueueRepeatColor),
             binding.title.tintTarget(oldPrimaryTextColor, scheme.onSurfaceColor),
             binding.text.tintTarget(oldSecondaryTextColor, scheme.onSurfaceVariantColor),
             binding.songInfo.tintTarget(oldSecondaryTextColor, scheme.onSurfaceVariantColor),

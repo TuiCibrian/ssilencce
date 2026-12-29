@@ -32,6 +32,7 @@ sealed class MenuItem(
             icon: Painter? = null,
             dangerous: Boolean = false,
             onClick: () -> Unit,
+            val onLongClick: (() -> Unit)? = null,
             enabled: Boolean = true,
             visible: Boolean = true,
         ) : Button(text, icon, dangerous, onClick, enabled, visible)

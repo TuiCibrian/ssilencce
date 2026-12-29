@@ -1,0 +1,106 @@
+fgs-crash-fw12c — emulator evidence (ssilencce-mcp, Android 16 / API 36, x86_64)
+
+Environment:
+- AVD: ssilencce-mcp (android-36 google_apis x86_64), launched with default GPU and -no-audio.
+- Silent audio setup before playback and after every app/emulator relaunch:
+  adb shell cmd audio set-volume 3 0
+  adb shell cmd audio adj-mute 3
+- Build: github debug x86_64 (1.4.0-beta.3.debug-github-x86_64.apk) from this worktree.
+- App process: com.ssilencce.debug.
+- Platform limit: the emulator's AudioHardening denies background audio-focus requests for a
+  background app ("Audio focus request blocked by hardening"), so the resume test used the app's
+  existing test preference ignore_audio_focus=true to reach Media3's foreground-promotion path.
+- Protected broadcasts cannot be sent by ordinary shell uid; adb root on the emulator was used
+  to deliver the HEADSET_PLUG state=1 broadcast (resume_on_connect=true, notification_style=classic
+  for the custom-notification-provider path). App preferences were restored afterwards.
+
+===============================================================================
+1. Background resume while PlaybackService is NOT foreground (the crash path)
+===============================================================================
+
+Reproduction:
+1. Launch app, play a song, go HOME while playing -> service promoted to foreground normally.
+2. Re-open app, pause in UI (while app content visible the notification/foreground is
+   suppressed by policy), go HOME while paused -> showNotificationForBackground removes the
+   notifications and service is alive but isForeground=false, notification removed, state PAUSED.
+   (dumpsys media_session: state=PlaybackState {state=PAUSED(2) ...})
+3. Deliver HEADSET_PLUG connected (state=1) with resume_on_connect=true and ignore_audio_focus=true.
+   PlaybackServices's headset receiver resumes playback in the background. This is the same
+   background resume class as resume-on-connect / audio-focus regain / session recovery.
+
+Before the fix this path reached an uncaught Media3 foreground promotion
+(ForegroundServiceStartNotAllowedException) / retrying fallback loop.
+
+Logcat excerpt (adb logcat -d -v time; full stack omitted in the middle):
+
+12-15 16:25:58.993 W/ActivityManager(  704): Background started FGS: Disallowed [callingPackage: com.ssilencce.debug; callingUid: 10219; uidState: TRNB; uidBFSL: n/a; intent: Intent { xflg=0x4 cmp=com.ssilencce.debug/com.ssilencce.playback.PlaybackService (has extras) }; code:DENIED; tempAllowListReason:<null>; allowWiu:-1; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:1; bindFromPackage:null: isBindService:false]
+12-15 16:25:58.994 W/ActivityManager(  704): startForegroundService() not allowed due to mAllowStartForeground false: service com.ssilencce.debug/com.ssilencce.playback.PlaybackService
+12-15 16:25:58.996 E/MSessionService(26451): Failed to start service into the foreground
+12-15 16:25:58.996 E/MSessionService(26451):   android.app.ForegroundServiceStartNotAllowedException: startForegroundService() not allowed due to mAllowStartForeground false: service com.ssilencce.debug/com.ssilencce.playback.PlaybackService
+12-15 16:25:58.996 E/MSessionService(26451):       at android.app.ForegroundServiceStartNotAllowedException$1.createFromParcel(ForegroundServiceStartNotAllowedException.java:54)
+12-15 16:25:58.996 E/MSessionService(26451):       at android.app.ForegroundServiceStartNotAllowedException$1.createFromParcel(ForegroundServiceStartNotAllowedException.java:50)
+12-15 16:25:58.996 E/MSessionService(26451):       at android.os.Parcel.readParcelableInternal(Parcel.java:5215)
+12-15 16:25:58.996 E/MSessionService(26451):       at android.os.Parcel.readParcelable(Parcel.java:5197)
+12-15 16:25:58.996 E/MSessionService(26451):       at android.os.Parcel.createExceptionOrNull(Parcel.java:3335)
+12-15 16:25:58.996 E/MSessionService(26451):       at android.os.Parcel.createException(Parcel.java:3324)
+12-15 16:25:58.996 E/MSessionService(26451):       ...
+12-15 16:25:58.996 E/MSessionService(26451):       at androidx.core.content.ContextCompat.startForegroundService(ContextCompat.java:563)
+12-15 16:25:58.996 E/MSessionService(26451):       at androidx.media3.session.MediaNotificationManager.startForeground(MediaNotificationManager.java:525)
+12-15 16:25:58.996 E/MSessionService(26451):       at androidx.media3.session.MediaNotificationManager.updateNotificationInternal(MediaNotificationManager.java:345)
+12-15 16:25:58.996 E/MSessionService(26451):       ...
+12-15 16:25:58.996 E/MSessionService(26451):       at androidx.media3.session.MediaSessionService.onUpdateNotification(MediaSessionService.java:810)
+12-15 16:25:58.996 E/MSessionService(26451):       at com.ssilencce.playback.PlaybackService.onUpdateNotification(PlaybackService.kt:1306)
+12-15 16:25:58.996 E/MSessionService(26451):       at androidx.media3.session.MediaSessionService.onUpdateNotificationInternal(MediaSessionService.java:872)
+12-15 16:25:58.996 E/MSessionService(26451):       at androidx.media3.session.MediaNotificationManager$MediaControllerListener.onEvents(MediaNotificationManager.java:517)
+...
+12-15 16:25:59.004 W/ActivityManager(  704): Background started FGS: Disallowed [callingPackage: com.ssilencce.debug; callingUid: 10219; uidState: TRNB; uidBFSL: n/a; intent: Intent { act=androidx.media3.session.MediaSessionService cmp=com.ssilencce.debug/com.ssilencce.playback.PlaybackService }; code:DENIED; tempAllowListReason:<null>; allowWiu:-1; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:1; bindFromPackage:null: isBindService:false]
+12-15 16:25:59.005 W/ActivityManager(  704): Service.startForeground() not allowed due to mAllowStartForeground false: service com.ssilencce.debug/com.ssilencce.playback.PlaybackService
+12-15 16:25:59.010 W/PlaybackService(26451): Unable to promote playback service to foreground
+12-15 16:25:59.010 W/PlaybackService(26451): android.app.ForegroundServiceStartNotAllowedException: Service.startForeground() not allowed due to mAllowStartForeground false: service com.ssilencce.debug/com.ssilencce.playback.PlaybackService
+12-15 16:25:59.010 W/PlaybackService(26451): 	at android.app.ForegroundServiceStartNotAllowedException$1.createFromParcel(ForegroundServiceStartNotAllowedException.java:54)
+12-15 16:25:59.010 W/PlaybackService(26451): 	...
+12-15 16:25:59.010 W/PlaybackService(26451): 	at androidx.media3.common.util.Util.setForegroundServiceNotification(Util.java:321)
+12-15 16:25:59.010 W/PlaybackService(26451): 	at com.ssilencce.playback.PlaybackService.startForegroundSafely(PlaybackService.kt:707)
+12-15 16:25:59.010 W/PlaybackService(26451): 	at com.ssilencce.playback.PlaybackService.onNotificationPromotionBlocked(PlaybackService.kt:680)
+12-15 16:25:59.010 W/PlaybackService(26451): 	at com.ssilencce.playback.PlaybackService.onForegroundStartBlocked(PlaybackService.kt:667)
+12-15 16:25:59.010 W/PlaybackService(26451): 	at com.ssilencce.playback.PlaybackService$notificationServiceListener$1.onForegroundServiceStartNotAllowedException(PlaybackService.kt:443)
+12-15 16:25:59.010 W/PlaybackService(26451): 	at androidx.media3.session.MediaSessionService.lambda$onForegroundServiceStartNotAllowedException$5$androidx-media3-session-MediaSessionService(MediaSessionService.java:917)
+12-15 16:25:59.010 W/PlaybackService(26451): Foreground service start not allowed; posting resumable notification
+
+Post-run state (no app crash / no retry loop):
+- dumpsys media_session: state=PlaybackState {state=PLAYING(3), position=97516, ...}
+- Service remained alive; isForeground=false (notification-only resumable mode).
+- dumpsys notification (com.ssilencce.debug id=1, channel playing_notification,
+  contentView=0x7f0d0332 Classic/DecoratedCustomViewStyle):
+  flags=ONGOING_EVENT|ONLY_ALERT_ONCE (no FOREGROUND_SERVICE flag), actions=4, vis=PUBLIC.
+- No FATAL EXCEPTION / AndroidRuntime crash for com.ssilencce.debug.
+- Only one exception logged; no repeated notification-update failures (baseline loop gone).
+
+===============================================================================
+2. startForegroundService with MediaSessionService action (stale/handshake path)
+===============================================================================
+
+Old build (before broadening the onStartCommand handshake):
+- adb shell am start-foreground-service -n com.ssilencce.debug/com.ssilencce.playback.PlaybackService -a androidx.media3.session.MediaSessionService
+- After ~30 s:
+  12-15 16:05:59.332 W/ActivityManager: Bringing down service while still waiting for start foreground: ServiceRecord{... PlaybackService}
+  12-15 16:05:59.578 E/AndroidRuntime(24490): android.app.RemoteServiceException$ForegroundServiceDidNotStartInTimeException: Context.startForegroundService() did not then call Service.startForeground(): ServiceRecord{... PlaybackService}
+
+Fixed build (current):
+- Same command against a force-stopped app, then waited >44 s (> platform timeout):
+  - Service record: startForegroundCount=1, infoAllowStartForeground=null (placeholder
+    startForeground + immediate stopForeground completed the handshake).
+  - No ForegroundServiceDidNotStartInTimeException / RemoteServiceException / FATAL EXCEPTION /
+    ANR for com.ssilencce.debug in logcat; service record remained alive.
+
+===============================================================================
+3. Normal background lifecycle / media-key checks
+===============================================================================
+
+- Play in UI -> HOME: ActivityManager "Background started FGS: Allowed ... code:
+  ACTIVITY_VISIBILITY_GRACE_PERIOD"; service isForeground=true with media notification.
+- Media key KEYCODE_MEDIA_PLAY_PAUSE / KEYCODE_MEDIA_PLAY in background: playback
+  PLAYING <-> PAUSED, notification updates, no crash.
+- Notification style System (default) and Classic (custom RemoteViews) both exercised in the
+  background resume test above with no crash; async provider callback wrapper is installed for
+  System/Classic/Custom via SafeMediaNotificationProvider.

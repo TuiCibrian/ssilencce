@@ -22,6 +22,13 @@ import com.ssilencce.data.mapper.toPlayCount
 import com.ssilencce.data.model.Song
 import kotlinx.coroutines.flow.Flow
 
+/** All-time plays of one song with the artist snapshot stored when it was first played. */
+data class ArtistPlayCountRow(
+    val songId: Long,
+    val artistName: String,
+    val playCount: Long,
+)
+
 @Dao
 interface PlayCountDao {
     companion object {
@@ -39,6 +46,14 @@ interface PlayCountDao {
 
     @Query("SELECT id, play_count AS playCount, time_played AS timePlayed FROM PlayCountEntity")
     suspend fun allPlayStatistics(): List<SongPlayStatistics>
+
+    /** Per-song play counts with the stored artist snapshot, for current-song attribution. */
+    @Query("SELECT id AS songId, artist_name AS artistName, play_count AS playCount FROM PlayCountEntity WHERE play_count > 0")
+    suspend fun artistPlayCountRows(): List<ArtistPlayCountRow>
+
+    /** Approximate time spent listening: full duration for every recorded play. */
+    @Query("SELECT COALESCE(SUM(duration * play_count), 0) FROM PlayCountEntity WHERE play_count > 0")
+    suspend fun totalListeningTime(): Long
 
     @Query("DELETE FROM PlayCountEntity WHERE id = :songId")
     suspend fun deleteSongInPlayCount(songId: Long)

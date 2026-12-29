@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.TypedValue
 import android.view.KeyEvent
 import androidx.annotation.ColorInt
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -15,6 +16,8 @@ import androidx.glance.action.Action
 import androidx.glance.appwidget.action.actionStartService
 import androidx.glance.color.ColorProviders
 import androidx.glance.color.colorProviders
+import com.ssilencce.R
+import com.ssilencce.core.appwidgets.state.PlaybackState
 import com.ssilencce.core.appwidgets.state.WidgetSettings
 import com.ssilencce.core.appwidgets.state.WidgetSettingsStore
 import com.ssilencce.core.appwidgets.state.WidgetTheme
@@ -262,6 +265,15 @@ fun toggleShuffleAction(context: Context): Action {
     intent.setComponent(ComponentName(context, PlaybackService::class.java))
     return actionStartService(intent)
 }
+
+/** Play in order / fixed shuffle / randomize glyph shared by the widget layouts. */
+@DrawableRes
+fun PlaybackState.shuffleIconRes(): Int =
+    when {
+        !isShuffleMode -> R.drawable.ic_play_in_order_24dp
+        isRandomizeMode -> R.drawable.ic_randomize_24dp
+        else -> R.drawable.ic_shuffle_on_24dp
+    }
 
 fun cycleRepeatAction(context: Context): Action {
     val intent = Intent(PlaybackService.ACTION_CYCLE_REPEAT)

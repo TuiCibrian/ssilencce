@@ -18,39 +18,17 @@
 package com.ssilencce.ui.dialogs
 
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import com.ssilencce.R
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.extensions.showToast
+import com.ssilencce.ui.component.compose.container.AuroraActionRow
+import com.ssilencce.ui.component.compose.container.AuroraChoiceOption
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
+import com.ssilencce.ui.component.compose.container.ChoiceModal
+import com.ssilencce.ui.component.compose.container.ConfirmModal
 import com.ssilencce.util.ShortcutEntityType
 import com.ssilencce.util.ShortcutHelper
 import com.ssilencce.util.m3u.PlaylistExportExecutor
@@ -65,92 +43,38 @@ import java.util.UUID
  * Export and shortcut confirmations are action-owned: all data needed to complete the action is
  * carried in dialog arguments, so their result does not depend on a transient fragment callback.
  */
-class ComposeChoiceDialogFragment : DialogFragment() {
+class ComposeChoiceDialogFragment : AuroraModalDialogFragment() {
     private var exportSubmitted = false
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, 0)
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    Surface(shape = MaterialTheme.shapes.extraLarge) {
-                        val containerHeight =
-                            with(LocalDensity.current) {
-                                LocalWindowInfo.current.containerSize.height
-                                    .toDp()
-                            }
-                        val maxOptionsHeight = containerHeight * 0.45f
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = arguments?.getString(ARG_TITLE).orEmpty(),
-                                modifier = Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            val options = arguments?.getStringArrayList(ARG_OPTIONS).orEmpty()
-                            val selected = arguments?.getInt(ARG_SELECTED, -1) ?: -1
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .heightIn(max = maxOptionsHeight)
-                                        .verticalScroll(rememberScrollState()),
-                            ) {
-                                options.forEachIndexed { index, option ->
-                                    Row(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .selectable(
-                                                    selected = selected == index,
-                                                    onClick = { submit(index) },
-                                                    role = if (selected >= 0) Role.RadioButton else Role.Button,
-                                                ).padding(vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        if (selected >= 0) {
-                                            RadioButton(
-                                                selected = selected == index,
-                                                onClick = null,
-                                            )
-                                        }
-                                        Text(text = option, style = MaterialTheme.typography.bodyLarge)
-                                    }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                TextButton(onClick = { dismissAllowingStateLoss() }) {
-                                    Text(stringResource(R.string.action_cancel))
-                                }
-                            }
-                        }
-                    }
+    @Composable
+    override fun ModalContent() {
+        val options = arguments?.getStringArrayList(ARG_OPTIONS).orEmpty()
+        val selected = arguments?.getInt(ARG_SELECTED, -1) ?: -1
+        if (selected >= 0) {
+            ChoiceModal(
+                title = arguments?.getString(ARG_TITLE).orEmpty(),
+                options =
+                    options.mapIndexed { index, option ->
+                        AuroraChoiceOption(key = index.toString(), label = option)
+                    },
+                selectedKeys = setOf(selected.toString()),
+                onSelect = { option -> option.key.toIntOrNull()?.let(::submit) },
+                onDismissRequest = { dismissAllowingStateLoss() },
+            )
+        } else {
+            AuroraModal(
+                title = arguments?.getString(ARG_TITLE).orEmpty(),
+                onDismissRequest = { dismissAllowingStateLoss() },
+                dismissLabel = stringResource(R.string.action_cancel),
+                onDismiss = { dismissAllowingStateLoss() },
+            ) {
+                options.forEachIndexed { index, option ->
+                    AuroraActionRow(
+                        label = option,
+                        onClick = { submit(index) },
+                    )
                 }
             }
-        }
-
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent)
-            setLayout(
-                (resources.displayMetrics.widthPixels * 0.88f).toInt(),
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
         }
     }
 
@@ -206,74 +130,28 @@ class ComposeChoiceDialogFragment : DialogFragment() {
     }
 }
 
-class ComposeConfirmDialogFragment : DialogFragment() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, 0)
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    Surface(shape = MaterialTheme.shapes.extraLarge) {
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Text(
-                                text = arguments?.getString(ARG_TITLE).orEmpty(),
-                                modifier = Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            Text(
-                                text = arguments?.getString(ARG_MESSAGE).orEmpty(),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                TextButton(onClick = { dismissAllowingStateLoss() }) {
-                                    Text(stringResource(R.string.action_cancel))
-                                }
-                                TextButton(onClick = { submit() }) {
-                                    Text(arguments?.getString(ARG_POSITIVE).orEmpty())
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent)
-            setLayout(
-                (resources.displayMetrics.widthPixels * 0.88f).toInt(),
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-    }
-
-    private fun submit() {
-        addShortcut(
-            type =
-                arguments?.getString(ARG_SHORTCUT_TYPE)?.let { name ->
-                    ShortcutEntityType.entries.firstOrNull { it.name == name }
-                },
-            id = arguments?.getString(ARG_SHORTCUT_ID).orEmpty(),
-            name = arguments?.getString(ARG_SHORTCUT_NAME).orEmpty(),
-            path = arguments?.getString(ARG_SHORTCUT_PATH),
+class ComposeConfirmDialogFragment : AuroraModalDialogFragment() {
+    @Composable
+    override fun ModalContent() {
+        ConfirmModal(
+            title = arguments?.getString(ARG_TITLE).orEmpty(),
+            message = arguments?.getString(ARG_MESSAGE).orEmpty(),
+            confirmLabel = arguments?.getString(ARG_POSITIVE).orEmpty(),
+            dismissLabel = stringResource(R.string.action_cancel),
+            onConfirm = {
+                addShortcut(
+                    type =
+                        arguments?.getString(ARG_SHORTCUT_TYPE)?.let { name ->
+                            ShortcutEntityType.entries.firstOrNull { it.name == name }
+                        },
+                    id = arguments?.getString(ARG_SHORTCUT_ID).orEmpty(),
+                    name = arguments?.getString(ARG_SHORTCUT_NAME).orEmpty(),
+                    path = arguments?.getString(ARG_SHORTCUT_PATH),
+                )
+                dismissAllowingStateLoss()
+            },
+            onDismissRequest = { dismissAllowingStateLoss() },
         )
-        dismissAllowingStateLoss()
     }
 
     private fun addShortcut(
@@ -285,12 +163,7 @@ class ComposeConfirmDialogFragment : DialogFragment() {
         if (type == null || id.isBlank() || name.isBlank()) return
         val context = requireContext().applicationContext
         val added = ShortcutHelper.add(context, type, id, name, path)
-        Toast
-            .makeText(
-                context,
-                if (added) R.string.shortcut_added else R.string.shortcut_limit_reached,
-                Toast.LENGTH_SHORT,
-            ).show()
+        context.showToast(if (added) R.string.shortcut_added else R.string.shortcut_limit_reached)
     }
 
     companion object {

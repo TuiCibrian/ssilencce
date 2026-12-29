@@ -18,7 +18,6 @@
 package com.ssilencce.ui.screen.library
 
 import android.animation.Animator
-import android.animation.AnimatorSet
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
@@ -26,7 +25,7 @@ import android.media.MediaScannerConnection
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
-import androidx.core.animation.doOnEnd
+import android.view.animation.PathInterpolator
 import androidx.core.net.toUri
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
@@ -43,6 +42,7 @@ import com.ssilencce.core.model.filesystem.FileSystemQuery
 import com.ssilencce.core.model.shuffle.ShuffleGroup
 import com.ssilencce.data.SongProvider
 import com.ssilencce.data.local.repository.PlaylistImportNameResolver
+import com.ssilencce.data.local.repository.PlaylistQueueSync
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.local.room.InclExclDao
 import com.ssilencce.data.local.room.InclExclEntity
@@ -65,8 +65,10 @@ import com.ssilencce.data.model.network.LoginParams
 import com.ssilencce.data.model.network.ScrobblingService
 import com.ssilencce.extensions.files.getCanonicalPathSafe
 import com.ssilencce.extensions.media.indexOfSong
+import com.ssilencce.ui.component.feedback.AuroraFeedback
 import com.ssilencce.ui.dialogs.playlists.AddToPlaylistUiState
 import com.ssilencce.ui.screen.library.home.SuggestedResult
+import com.ssilencce.ui.theme.AURORA_NAVIGATION_ANIMATION_MS
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.StorageUtil
 import kotlinx.coroutines.CancellationException
@@ -82,11 +84,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
 class LibraryViewModel(
     private val repository: Repository,
     private val inclExclDao: InclExclDao,
     private val customPlaylistImageManager: CustomPlaylistImageManager,
+    private val playlistQueueSync: PlaylistQueueSync,
 ) : ViewModel() {
     init {
         viewModelScope.launch(IO) {
@@ -107,6 +111,7 @@ class LibraryViewModel(
     private val fileSystem = MutableLiveData<FileSystemQuery>()
     private val fabMargin = MutableLiveData(LibraryMargin(0))
     private val miniPlayerMargin = MutableLiveData(LibraryMargin(0))
+    private var marginsAnimator: Animator? = null
     private val songHistory = MutableLiveData<List<Song>>()
     private val notRecentlyPlayed = MutableLiveData<List<Song>>()
 
@@ -159,38 +164,44 @@ class LibraryViewModel(
 
     fun getMiniPlayerMargin(): LiveData<LibraryMargin> = miniPlayerMargin
 
-    private fun createValueAnimator(
-        oldValue: Int,
-        newValue: Int,
-        setter: (Int) -> Unit,
-    ): Animator =
-        ValueAnimator.ofInt(oldValue, newValue).apply {
-            addUpdateListener { setter(it.animatedValue as Int) }
-            doOnEnd { setter(newValue) }
-            start()
-        }
+    private fun lerp(
+        start: Int,
+        end: Int,
+        fraction: Float,
+    ): Int = (start + (end - start) * fraction).roundToInt()
 
     fun setLibraryMargins(
         fabBottomMargin: LibraryMargin,
         bottomSheetMargin: LibraryMargin,
     ) {
-        val fabAnimator =
-            createValueAnimator(
-                oldValue = fabMargin.value!!.margin,
-                newValue = fabBottomMargin.margin,
-            ) {
-                fabMargin.postValue(fabBottomMargin.copy(margin = it))
+        // Rapid navigation toggles must follow the latest target instead of stacking tweens.
+        marginsAnimator?.cancel()
+        val startFab = fabMargin.value ?: LibraryMargin(0)
+        val startMiniPlayer = miniPlayerMargin.value ?: LibraryMargin(0)
+        val animator =
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = AURORA_NAVIGATION_ANIMATION_MS.toLong()
+                interpolator = PathInterpolator(.4f, 0f, .2f, 1f)
+                addUpdateListener { animation ->
+                    val fraction = animation.animatedValue as Float
+                    fabMargin.postValue(fabBottomMargin.copy(margin = lerp(startFab.margin, fabBottomMargin.margin, fraction)))
+                    miniPlayerMargin.postValue(
+                        bottomSheetMargin.copy(
+                            margin = lerp(startMiniPlayer.margin, bottomSheetMargin.margin, fraction),
+                            // The Aurora shell raises the mini player with the More row, so its
+                            // navigation margin must animate; legacy keeps its instant value.
+                            navigationMargin =
+                                if (Preferences.isAuroraAppearance) {
+                                    lerp(startMiniPlayer.navigationMargin, bottomSheetMargin.navigationMargin, fraction)
+                                } else {
+                                    bottomSheetMargin.navigationMargin
+                                },
+                        ),
+                    )
+                }
+                start()
             }
-        val miniPlayerAnimator =
-            createValueAnimator(
-                oldValue = miniPlayerMargin.value!!.margin,
-                newValue = bottomSheetMargin.margin,
-            ) {
-                miniPlayerMargin.postValue(bottomSheetMargin.copy(margin = it))
-            }
-        val animatorSet = AnimatorSet()
-        animatorSet.playTogether(fabAnimator, miniPlayerAnimator)
-        animatorSet.start()
+        marginsAnimator = animator
     }
 
     suspend fun albumById(id: Long) = repository.albumById(id)
@@ -212,16 +223,47 @@ class LibraryViewModel(
     fun forceReload(reloadType: ReloadType) =
         viewModelScope.launch(IO) {
             when (reloadType) {
-                ReloadType.Songs -> fetchSongs()
-                ReloadType.Albums -> fetchAlbums()
-                ReloadType.Artists -> fetchArtists()
-                ReloadType.AlbumArtists -> fetchAlbumArtists()
-                ReloadType.Composers -> fetchComposers()
-                ReloadType.Playlists -> fetchPlaylists()
-                ReloadType.Genres -> fetchGenres()
-                ReloadType.Folders -> fetchFolders()
-                ReloadType.Years -> fetchYears()
-                ReloadType.Suggestions -> fetchSuggestions()
+                ReloadType.Songs -> {
+                    fetchSongs()
+                }
+
+                ReloadType.Albums -> {
+                    fetchAlbums()
+                }
+
+                ReloadType.Artists -> {
+                    fetchArtists()
+                }
+
+                ReloadType.AlbumArtists -> {
+                    fetchAlbumArtists()
+                }
+
+                ReloadType.Composers -> {
+                    fetchComposers()
+                }
+
+                ReloadType.Playlists -> {
+                    fetchPlaylists()
+                }
+
+                ReloadType.Genres -> {
+                    repository.invalidateGenreCache()
+                    fetchGenres()
+                }
+
+                ReloadType.Folders -> {
+                    repository.invalidateFolderCache()
+                    fetchFolders()
+                }
+
+                ReloadType.Years -> {
+                    fetchYears()
+                }
+
+                ReloadType.Suggestions -> {
+                    fetchSuggestions()
+                }
             }
         }
 
@@ -230,6 +272,8 @@ class LibraryViewModel(
      */
     fun reloadAll() {
         viewModelScope.launch(IO) {
+            repository.invalidateFolderCache()
+            repository.invalidateGenreCache()
             fetchSongs()
             fetchAlbums()
             fetchArtists()
@@ -321,17 +365,31 @@ class LibraryViewModel(
         navigateToPath: String? = null,
         hierarchyView: Boolean = Preferences.hierarchyFolderView,
     ) = viewModelScope.launch(IO) {
-        if (hierarchyView) {
-            val path =
-                if (navigateToPath.isNullOrEmpty()) {
-                    fileSystem.value?.path ?: Preferences.startDirectory.getCanonicalPathSafe()
-                } else {
-                    navigateToPath
-                }
-            fileSystem.postValue(repository.filesInPath(path))
-        } else {
+        if (!hierarchyView) {
             fileSystem.postValue(repository.allFolders())
+            return@launch
         }
+        val currentPath = fileSystem.value?.takeIf { !it.isFlatView }?.path
+        val target =
+            when {
+                navigateToPath != null -> navigateToPath
+                currentPath != null -> currentPath
+                else -> Preferences.lastFolderPath
+            }
+        val query = repository.filesInPath(target)
+        // A remembered or current folder can lose its music between scans; the storage root keeps
+        // the tab usable instead of showing a dead end.
+        val resolved =
+            if (target.isNotEmpty() && query.children.isEmpty()) {
+                repository.filesInPath("")
+            } else {
+                query
+            }
+        val resolvedPath = if (resolved.isHierarchyRoot) "" else resolved.path.orEmpty()
+        if (resolvedPath != Preferences.lastFolderPath) {
+            Preferences.lastFolderPath = resolvedPath
+        }
+        fileSystem.postValue(resolved)
     }
 
     fun scanPaths(
@@ -412,6 +470,12 @@ class LibraryViewModel(
             val songs = filesToSongs(files, includeFolders, deepListing)
             emit(songs)
         }
+
+    /** Folder songs for one-shot playback actions; sorted by the folder songs sort mode. */
+    suspend fun songsByFolder(
+        path: String,
+        includeSubfolders: Boolean,
+    ): List<Song> = withContext(IO) { repository.songsByFolder(path, includeSubfolders) }
 
     fun artists(type: ContentType): LiveData<List<Artist>> =
         liveData(IO) {
@@ -606,6 +670,13 @@ class LibraryViewModel(
                         )
                     }
                 success = success && result.isSuccess
+                if (result.isSuccess && checkedSongs.isNotEmpty()) {
+                    playlistQueueSync.onPlaylistSongsChanged(
+                        playlistId = playlist.playlistEntity.playListId,
+                        addedSongIds = checkedSongs.map { it.id },
+                        removedSongIds = emptyList(),
+                    )
+                }
             }
 
             _addToPlaylistUiState.value = AddToPlaylistUiState.Completed(success)
@@ -625,10 +696,15 @@ class LibraryViewModel(
     ) = viewModelScope.launch(IO) {
         var imageUri = playlist.customCoverUri
         if (newImageUri != imageUri) {
-            if (!imageUri.isNullOrEmpty()) {
-                customPlaylistImageManager.deleteImage(imageUri.toUri())
+            val createdImageUri = customPlaylistImageManager.createPlaylistImage(newImageUri)?.toString()
+            // Keep the previous cover when a new image couldn't be stored; an explicit removal
+            // (null) still clears it. Removing a custom image restores the built-in cover.
+            if (newImageUri == null || createdImageUri != null) {
+                if (!imageUri.isNullOrEmpty()) {
+                    customPlaylistImageManager.deleteImage(imageUri.toUri())
+                }
+                imageUri = createdImageUri
             }
-            imageUri = customPlaylistImageManager.createPlaylistImage(newImageUri)?.toString()
         }
         repository.updatePlaylist(
             playlist.copy(
@@ -642,8 +718,42 @@ class LibraryViewModel(
     fun deleteSongsInPlaylist(songs: List<SongEntity>) =
         viewModelScope.launch(IO) {
             repository.deleteSongsInPlaylist(songs)
+            songs.groupBy { it.playlistCreatorId }.forEach { (playlistId, removed) ->
+                playlistQueueSync.onPlaylistSongsChanged(
+                    playlistId = playlistId,
+                    addedSongIds = emptyList(),
+                    removedSongIds = removed.map { it.id },
+                )
+            }
+
+            forceReload(ReloadType.Playlists)
+            if (songs.isNotEmpty()) {
+                val singleTitle = songs.singleOrNull()?.title
+                if (singleTitle != null) {
+                    AuroraFeedback.showAction(R.string.removed_song_from_playlist, singleTitle) {
+                        restorePlaylistSongs(songs)
+                    }
+                } else {
+                    AuroraFeedback.showAction(R.string.removed_x_songs_from_playlist, songs.size) {
+                        restorePlaylistSongs(songs)
+                    }
+                }
+            }
+        }
+
+    private fun restorePlaylistSongs(songs: List<SongEntity>) {
+        viewModelScope.launch(IO) {
+            repository.insertSongsInPlaylist(songs)
+            songs.groupBy { it.playlistCreatorId }.forEach { (playlistId, restored) ->
+                playlistQueueSync.onPlaylistSongsChanged(
+                    playlistId = playlistId,
+                    addedSongIds = restored.map { it.id },
+                    removedSongIds = emptyList(),
+                )
+            }
             forceReload(ReloadType.Playlists)
         }
+    }
 
     fun deletePlaylists(playlists: List<PlaylistEntity>) =
         viewModelScope.launch(IO) {

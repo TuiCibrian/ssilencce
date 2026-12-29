@@ -30,4 +30,9 @@ class GenreDetailViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             _genreContent.postValue(repository.genreContent(genre.id))
         }
+
+    fun reloadAfterMediaChange() {
+        repository.invalidateGenreCache()
+        loadGenreContent()
+    }
 }

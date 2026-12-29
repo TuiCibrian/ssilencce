@@ -60,6 +60,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -83,6 +84,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -94,11 +96,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
-import androidx.media3.common.Player
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Precision
+import coil3.size.Scale
+import coil3.size.Size
 import com.ssilencce.R
+import com.ssilencce.coil.crispCoverArtwork
+import com.ssilencce.coil.songArtworkCacheIdentity
 import com.ssilencce.coil.songImage
 import com.ssilencce.core.model.lockscreen.LockScreenWallpaper
+import com.ssilencce.core.model.shuffle.ShuffleModeState
 import com.ssilencce.data.model.QueueSong
 import com.ssilencce.data.model.Song
 import com.ssilencce.extensions.media.asReadableDuration
@@ -108,11 +116,17 @@ import com.ssilencce.extensions.media.displayTitle
 import com.ssilencce.extensions.media.nowPlayingAlbumName
 import com.ssilencce.extensions.media.nowPlayingArtistName
 import com.ssilencce.extensions.media.nowPlayingTitle
+import com.ssilencce.playback.RepeatPolicy
+import com.ssilencce.ui.component.compose.SeekCancelableSliderRow
+import com.ssilencce.ui.component.compose.rememberSeekCancelState
+import com.ssilencce.ui.component.feedback.feedbackBottomChromeAnchor
 import com.ssilencce.ui.screen.lyrics.LyricsUiState
 import com.ssilencce.ui.screen.lyrics.LyricsViewModel
 import com.ssilencce.ui.screen.player.PlayerGesturesController
 import com.ssilencce.ui.screen.player.PlayerGesturesController.GestureType
 import com.ssilencce.ui.screen.player.PlayerViewModel
+import com.ssilencce.ui.screen.player.repeatIconRes
+import com.ssilencce.ui.screen.player.repeatLabelRes
 import com.ssilencce.util.Preferences
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -126,6 +140,9 @@ private enum class LockScreenPanel {
 private val muted = Color.White.copy(alpha = .68f)
 private val translucentSurface = Color.White.copy(alpha = .09f)
 
+/** Blurred wallpaper backdrop only needs a small bounded bitmap; it is scaled up and blurred. */
+private const val BACKDROP_BITMAP_SIZE = 256
+
 @Composable
 internal fun LockScreenPlayerScreen(
     playerViewModel: PlayerViewModel,
@@ -138,6 +155,8 @@ internal fun LockScreenPlayerScreen(
     onOpenPlaylist: (Song) -> Unit,
     ghostModeEnabled: Boolean,
     onOpenGhostSearch: () -> Unit,
+    onRepeatOptions: () -> Unit,
+    onShuffleOptions: () -> Unit,
 ) {
     val song by playerViewModel.currentSongFlow.collectAsStateWithLifecycle()
     val nextSong by playerViewModel.nextSongFlow.collectAsStateWithLifecycle()
@@ -146,9 +165,12 @@ internal fun LockScreenPlayerScreen(
     val queuePosition by playerViewModel.positionFlow.collectAsStateWithLifecycle()
     val progress by playerViewModel.progressFlow.collectAsStateWithLifecycle()
     val duration by playerViewModel.durationFlow.collectAsStateWithLifecycle()
-    val repeatMode by playerViewModel.repeatModeFlow.collectAsStateWithLifecycle()
-    val repeatLoadNextPause by playerViewModel.repeatLoadNextPauseFlow.collectAsStateWithLifecycle()
+    val repeatSettings by playerViewModel.repeatSettingsFlow.collectAsStateWithLifecycle()
     val shuffle by playerViewModel.shuffleModeFlow.collectAsStateWithLifecycle()
+    val shuffleState by playerViewModel.shuffleStateFlow.collectAsStateWithLifecycle()
+    val namedQueues by playerViewModel.namedQueuesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeNamedQueueId by playerViewModel.activeNamedQueueIdFlow.collectAsStateWithLifecycle()
+    val activeQueueName = namedQueues.firstOrNull { it.id == activeNamedQueueId }?.name
 
     var panel by rememberSaveable { mutableStateOf(LockScreenPanel.None) }
     var dismissing by remember { mutableStateOf(false) }
@@ -237,14 +259,16 @@ internal fun LockScreenPlayerScreen(
                         playing = playing,
                         progress = progress,
                         duration = duration,
-                        repeatMode = repeatMode,
-                        repeatLoadNextPause = repeatLoadNextPause,
+                        repeatSettings = repeatSettings,
                         shuffle = shuffle,
+                        randomize = shuffleState == ShuffleModeState.Randomize,
                         playerViewModel = playerViewModel,
                         onOpenArtist = onOpenArtist,
                         onOpenFolder = onOpenFolder,
                         onOpenGenre = onOpenGenre,
                         onOpenPlaylist = onOpenPlaylist,
+                        onRepeatOptions = onRepeatOptions,
+                        onShuffleOptions = onShuffleOptions,
                         modifier = Modifier.weight(1.05f).fillMaxHeight(),
                     )
                 }
@@ -260,15 +284,17 @@ internal fun LockScreenPlayerScreen(
                     playing = playing,
                     progress = progress,
                     duration = duration,
-                    repeatMode = repeatMode,
-                    repeatLoadNextPause = repeatLoadNextPause,
+                    repeatSettings = repeatSettings,
                     shuffle = shuffle,
+                    randomize = shuffleState == ShuffleModeState.Randomize,
                     playerViewModel = playerViewModel,
                     onOpenArtist = onOpenArtist,
                     onOpenFolder = onOpenFolder,
                     onOpenGenre = onOpenGenre,
                     onOpenPlaylist = onOpenPlaylist,
-                    modifier = Modifier.weight(1.05f).fillMaxWidth(),
+                    onRepeatOptions = onRepeatOptions,
+                    onShuffleOptions = onShuffleOptions,
+                    modifier = Modifier.weight(1.05f).fillMaxWidth().feedbackBottomChromeAnchor(),
                 )
             }
         }
@@ -281,6 +307,7 @@ internal fun LockScreenPlayerScreen(
             LockScreenQueuePanel(
                 queue = queue,
                 currentPosition = queuePosition.current,
+                queueTitle = activeQueueName,
                 onSelect = { index ->
                     playerViewModel.playSongAt(index)
                     panel = LockScreenPanel.None
@@ -308,11 +335,25 @@ internal fun LockScreenPlayerScreen(
 private fun LockScreenWallpaperBackground(song: Song) {
     val wallpaper = remember { Preferences.lockScreenWallpaper }
     val customUri = remember { Preferences.lockScreenWallpaperUri }
+    val context = LocalContext.current
+    val artworkIdentity = songArtworkCacheIdentity(context, song)
+    val backdropRequest =
+        remember(song.id, artworkIdentity) {
+            ImageRequest
+                .Builder(context)
+                .data(song)
+                .crispCoverArtwork()
+                .size(Size(BACKDROP_BITMAP_SIZE, BACKDROP_BITMAP_SIZE))
+                .precision(Precision.EXACT)
+                .scale(Scale.FILL)
+                .memoryCacheKey("lockscreen:wallpaper:$BACKDROP_BITMAP_SIZE:$artworkIdentity")
+                .build()
+        }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (song.id >= 0) {
             AsyncImage(
-                model = song,
+                model = backdropRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier =
@@ -396,8 +437,8 @@ private fun LockScreenTopBar(
         }
         IconButton(onClick = onQueue) {
             Icon(
-                painterResource(R.drawable.ic_queue_music_24dp),
-                stringResource(R.string.playing_queue_label),
+                painterResource(R.drawable.ic_queue_24dp),
+                stringResource(R.string.queue_label),
                 tint = if (queueOpen) Color.White else muted,
             )
         }
@@ -412,6 +453,7 @@ private fun LockScreenCover(
     onGesture: (GestureType) -> Unit,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val enabled = remember { Preferences.lockScreenGesturesEnabled }
     val listener by rememberUpdatedState(onGesture)
     val controller =
@@ -450,6 +492,9 @@ private fun LockScreenCover(
     ) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val coverSize = minOf(maxWidth, maxHeight)
+            val coverSizePx = with(density) { coverSize.roundToPx() }.coerceAtLeast(1)
+            val artworkIdentity = songArtworkCacheIdentity(context, song)
+            val requestKey = remember(artworkIdentity, coverSizePx) { "lockscreen:cover:$coverSizePx:$artworkIdentity" }
             val coverDescription = stringResource(R.string.album_art_preview_content_description)
             AndroidView(
                 factory = { viewContext ->
@@ -460,7 +505,16 @@ private fun LockScreenCover(
                     }
                 },
                 update = { imageView ->
-                    imageView.songImage(song)
+                    if (imageView.tag != requestKey) {
+                        imageView.tag = requestKey
+                        imageView.songImage(song) {
+                            crispCoverArtwork()
+                            size(Size(coverSizePx, coverSizePx))
+                            precision(Precision.EXACT)
+                            scale(Scale.FILL)
+                            memoryCacheKey(requestKey)
+                        }
+                    }
                     imageView.contentDescription = coverDescription
                 },
                 modifier =
@@ -479,14 +533,16 @@ private fun LockScreenControls(
     playing: Boolean,
     progress: Long,
     duration: Long,
-    repeatMode: Int,
-    repeatLoadNextPause: Boolean,
+    repeatSettings: RepeatPolicy.State,
     shuffle: Boolean,
+    randomize: Boolean,
     playerViewModel: PlayerViewModel,
     onOpenArtist: (Song) -> Unit,
     onOpenFolder: (String) -> Unit,
     onOpenGenre: (Song) -> Unit,
     onOpenPlaylist: (Song) -> Unit,
+    onRepeatOptions: () -> Unit,
+    onShuffleOptions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val hasSong = song.id >= 0
@@ -544,10 +600,22 @@ private fun LockScreenControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LockScreenAction(
-                icon = if (shuffle) R.drawable.ic_shuffle_on_24dp else R.drawable.ic_shuffle_24dp,
-                description = stringResource(R.string.action_toggle_shuffle),
+                icon =
+                    when {
+                        randomize -> R.drawable.ic_randomize_24dp
+                        shuffle -> R.drawable.ic_shuffle_on_24dp
+                        else -> R.drawable.ic_play_in_order_24dp
+                    },
+                description =
+                    stringResource(
+                        when {
+                            randomize -> R.string.randomize_on
+                            shuffle -> R.string.shuffle_on
+                            else -> R.string.shuffle_off
+                        },
+                    ),
                 active = shuffle,
-                onClick = playerViewModel::toggleShuffleMode,
+                onClick = onShuffleOptions,
             )
             LockScreenAction(
                 icon = R.drawable.ic_previous_24dp,
@@ -576,16 +644,15 @@ private fun LockScreenControls(
                 onClick = playerViewModel::seekToNext,
             )
             LockScreenAction(
-                icon =
-                    when {
-                        repeatLoadNextPause -> R.drawable.ic_repeat_pause_24dp
-                        repeatMode == Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_one_on_24dp
-                        repeatMode != Player.REPEAT_MODE_OFF -> R.drawable.ic_repeat_on_24dp
-                        else -> R.drawable.ic_repeat_24dp
-                    },
-                description = stringResource(R.string.action_cycle_repeat),
-                active = repeatLoadNextPause || repeatMode != Player.REPEAT_MODE_OFF,
-                onClick = playerViewModel::cycleRepeatMode,
+                icon = repeatSettings.repeatIconRes(),
+                description =
+                    stringResource(
+                        R.string.repeat_cycle_state,
+                        stringResource(repeatSettings.songEnd.repeatLabelRes()),
+                        stringResource(repeatSettings.queueEnd.repeatLabelRes()),
+                    ),
+                active = RepeatPolicy.isRepeatActive(repeatSettings),
+                onClick = onRepeatOptions,
             )
         }
 
@@ -657,60 +724,60 @@ private fun LockScreenSeekBar(
     onSeekTo: (Long) -> Unit,
 ) {
     var pendingSeek by remember { mutableStateOf<Float?>(null) }
+    val cancelState = rememberSeekCancelState()
     val total = duration.takeIf { it > 0 && it != C.TIME_UNSET }?.toFloat() ?: 0f
     val current = (pendingSeek ?: progress.toFloat()).coerceIn(0f, total.coerceAtLeast(0f))
     val showRemaining = remember { Preferences.preferRemainingTime }
+    val sliderColor = if (Preferences.isAuroraAppearance) MaterialTheme.colorScheme.primary else Color.White
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = current.toLong().asReadableDuration(),
-            color = muted,
-            fontSize = 11.sp,
-            modifier = Modifier.width(46.dp),
-        )
-        Box(Modifier.weight(1f)) {
-            Slider(
-                value = current,
-                onValueChange = { pendingSeek = it },
-                onValueChangeFinished = {
-                    pendingSeek?.let { onSeekTo(it.toLong()) }
-                    pendingSeek = null
-                },
-                valueRange = 0f..total.coerceAtLeast(1f),
-                enabled = total > 0f,
-                colors =
-                    SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = Color.White,
-                        inactiveTrackColor = Color.White.copy(alpha = .24f),
-                    ),
-                modifier = Modifier.fillMaxWidth(),
+    SeekCancelableSliderRow(state = cancelState, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = current.toLong().asReadableDuration(),
+                color = muted,
+                fontSize = 11.sp,
+                modifier = Modifier.width(46.dp),
             )
-            if (pendingSeek != null) {
-                FilledIconButton(
-                    onClick = { pendingSeek = null },
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Black.copy(alpha = .72f), contentColor = Color.White),
-                    modifier = Modifier.align(Alignment.CenterStart).size(40.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close_24dp),
-                        contentDescription = stringResource(R.string.cancel_seek_target),
-                    )
-                }
+            Box(Modifier.weight(1f)) {
+                Slider(
+                    value = current,
+                    onValueChange = {
+                        cancelState.onSeekStarted()
+                        pendingSeek = it
+                    },
+                    onValueChangeFinished = {
+                        val cancelled = cancelState.consumeCancel()
+                        val target = pendingSeek
+                        cancelState.hide()
+                        pendingSeek = null
+                        if (!cancelled) {
+                            target?.let { onSeekTo(it.toLong()) }
+                        }
+                    },
+                    valueRange = 0f..total.coerceAtLeast(1f),
+                    enabled = total > 0f,
+                    colors =
+                        SliderDefaults.colors(
+                            thumbColor = sliderColor,
+                            activeTrackColor = sliderColor,
+                            inactiveTrackColor = Color.White.copy(alpha = .24f),
+                        ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
+            Text(
+                text =
+                    if (showRemaining) {
+                        "-" + (total - current).coerceAtLeast(0f).toLong().asReadableDuration()
+                    } else {
+                        total.toLong().asReadableDuration()
+                    },
+                color = muted,
+                fontSize = 11.sp,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(46.dp),
+            )
         }
-        Text(
-            text =
-                if (showRemaining) {
-                    "-" + (total - current).coerceAtLeast(0f).toLong().asReadableDuration()
-                } else {
-                    total.toLong().asReadableDuration()
-                },
-            color = muted,
-            fontSize = 11.sp,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(46.dp),
-        )
     }
 }
 
@@ -722,12 +789,13 @@ private fun LockScreenAction(
     active: Boolean = false,
     iconSize: Int = 24,
 ) {
+    val activeColor = if (Preferences.isAuroraAppearance) MaterialTheme.colorScheme.primary else Color.White
     IconButton(onClick = onClick, modifier = Modifier.size(52.dp)) {
         Icon(
             painterResource(icon),
             description,
             Modifier.size(iconSize.dp),
-            tint = if (active) Color.White else muted,
+            tint = if (active) activeColor else muted,
         )
     }
 }
@@ -764,6 +832,7 @@ private fun LockScreenShortcut(
 private fun LockScreenQueuePanel(
     queue: List<QueueSong>,
     currentPosition: Int,
+    queueTitle: String?,
     onSelect: (Int) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -776,7 +845,7 @@ private fun LockScreenQueuePanel(
             .padding(horizontal = 16.dp)
             .pointerInput(Unit) { detectTapGestures(onTap = {}) },
     ) {
-        LockScreenPanelHeader(stringResource(R.string.playing_queue_label), onClose)
+        LockScreenPanelHeader(queueTitle ?: stringResource(R.string.queue_label), onClose)
         if (queue.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.lock_screen_queue_empty), color = muted, fontSize = 15.sp)

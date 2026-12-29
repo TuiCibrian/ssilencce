@@ -91,6 +91,9 @@ abstract class AbsRecyclerViewCustomGridSizeFragment<Adt : RecyclerView.Adapter<
     protected val isLandscape: Boolean
         get() = resources.isLandscape
 
+    override val contentBottomPaddingBase: Int
+        get() = GridViewType.getMarginForLayout(itemLayoutRes)
+
     protected fun notifyLayoutResChanged(
         @LayoutRes res: Int,
     ) {
@@ -102,9 +105,11 @@ abstract class AbsRecyclerViewCustomGridSizeFragment<Adt : RecyclerView.Adapter<
         recyclerView: RecyclerView,
         @LayoutRes itemLayoutRes: Int,
     ) {
-        val miniPlayerHeight = libraryViewModel.getMiniPlayerMargin().value?.totalMargin ?: 0
         val padding = GridViewType.getMarginForLayout(itemLayoutRes)
-        recyclerView.setPadding(padding, padding, padding, padding + miniPlayerHeight + quickSearchBottomPadding)
+        recyclerView.setPadding(padding, padding, padding, padding)
+        // The grid margin above is the list's own spacing; the shared helper replaces only the
+        // bottom side with grid margin + floating chrome + navigation inset + 16 dp.
+        applyContentBottomPadding()
     }
 
     override fun onViewCreated(

@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -34,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -41,8 +41,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Precision
+import coil3.size.Scale
+import coil3.size.Size
 import com.ssilencce.R
+import com.ssilencce.coil.crispCoverArtwork
+import com.ssilencce.coil.songArtworkCacheIdentity
 import com.ssilencce.extensions.media.asReadableDuration
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
+import com.ssilencce.ui.component.compose.SeekCancelableSliderRow
+import com.ssilencce.ui.component.compose.rememberSeekCancelState
+import com.ssilencce.ui.theme.AuroraDesign
+
+private val MINI_PLAYER_ARTWORK_SIZE = 96.dp
 
 @Composable
 fun MiniPlayerScreen(
@@ -140,7 +152,7 @@ private fun LoadingBody() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(32.dp))
+        AuroraLoadingIndicator()
         Text(
             text = stringResource(R.string.mini_player_loading),
             style = MaterialTheme.typography.bodyLarge,
@@ -225,7 +237,7 @@ private fun TrackBody(
         ) {
             FilledIconButton(
                 onClick = onPlayPause,
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(AuroraDesign.floatingCircleSize),
             ) {
                 Icon(
                     painter =
@@ -255,14 +267,32 @@ private fun TrackBody(
 
 @Composable
 private fun Artwork(track: MiniPlayerTrack) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val artworkSizePx = with(density) { MINI_PLAYER_ARTWORK_SIZE.roundToPx() }.coerceAtLeast(1)
+    val artworkRequest: ImageRequest? =
+        remember(track.artworkUri, track.song, context, artworkSizePx) {
+            val uri = track.artworkUri ?: return@remember null
+            val identity =
+                track.song?.let { "song:${songArtworkCacheIdentity(context, it)}" } ?: "uri:$uri"
+            ImageRequest
+                .Builder(context)
+                .data(uri)
+                .crispCoverArtwork()
+                .size(Size(artworkSizePx, artworkSizePx))
+                .precision(Precision.EXACT)
+                .scale(Scale.FILL)
+                .memoryCacheKey("miniplayer:artwork:$artworkSizePx:$identity")
+                .build()
+        }
     Surface(
-        modifier = Modifier.size(96.dp),
+        modifier = Modifier.size(MINI_PLAYER_ARTWORK_SIZE),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
-        if (track.artworkUri != null) {
+        if (artworkRequest != null) {
             AsyncImage(
-                model = track.artworkUri,
+                model = artworkRequest,
                 contentDescription = stringResource(R.string.mini_player_artwork_description),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -285,19 +315,28 @@ private fun SeekBar(
     onSeek: (Long) -> Unit,
 ) {
     var dragFraction by remember(state.track?.uri) { mutableStateOf<Float?>(null) }
+    val cancelState = rememberSeekCancelState()
     val duration = state.durationMs.coerceAtLeast(0L)
     val fraction =
         dragFraction
             ?: if (duration > 0L) (state.positionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val seekDescription = stringResource(R.string.mini_player_seek_position)
     Column {
-        Box(Modifier.fillMaxWidth()) {
+        SeekCancelableSliderRow(state = cancelState, modifier = Modifier.fillMaxWidth()) {
             Slider(
                 value = fraction,
-                onValueChange = { dragFraction = it },
+                onValueChange = {
+                    cancelState.onSeekStarted()
+                    dragFraction = it
+                },
                 onValueChangeFinished = {
-                    dragFraction?.let { onSeek((it * duration).toLong()) }
+                    val cancelled = cancelState.consumeCancel()
+                    val target = dragFraction
+                    cancelState.hide()
                     dragFraction = null
+                    if (!cancelled) {
+                        target?.let { onSeek((it * duration).toLong()) }
+                    }
                 },
                 enabled = duration > 0L,
                 modifier =
@@ -305,18 +344,6 @@ private fun SeekBar(
                         .fillMaxWidth()
                         .semantics { contentDescription = seekDescription },
             )
-            if (dragFraction != null) {
-                FilledIconButton(
-                    onClick = { dragFraction = null },
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-                    modifier = Modifier.align(Alignment.CenterStart).size(40.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close_24dp),
-                        contentDescription = stringResource(R.string.cancel_seek_target),
-                    )
-                }
-            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

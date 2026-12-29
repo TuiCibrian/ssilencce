@@ -17,12 +17,11 @@
 
 package com.ssilencce.ui.dialogs
 
-import android.app.Dialog
-import android.content.DialogInterface
 import android.os.Bundle
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.core.os.BundleCompat
 import androidx.fragment.app.DialogFragment
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
 import com.ssilencce.core.model.WebSearchEngine
 import com.ssilencce.data.model.Song
@@ -31,26 +30,38 @@ import com.ssilencce.extensions.media.searchQuery
 import com.ssilencce.extensions.openWeb
 import com.ssilencce.extensions.toChooser
 import com.ssilencce.extensions.withArgs
+import com.ssilencce.ui.component.compose.container.AuroraActionRow
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
 
-class WebSearchDialog : DialogFragment() {
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val song = BundleCompat.getParcelable(requireArguments(), EXTRA_SONG, Song::class.java)!!
-
-        val engines = WebSearchEngine.entries.toTypedArray()
-        val titles = engines.map { getString(it.nameRes) }.toTypedArray()
-
-        return MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.where_do_you_want_to_search)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setItems(titles) { _: DialogInterface, position: Int ->
-                startActivity(
-                    song.searchQuery(engines[position]).openWeb().toChooser(getString(R.string.web_search)),
+/** Small action list of the available web-search engines. */
+class WebSearchDialog : AuroraModalDialogFragment() {
+    @Composable
+    override fun ModalContent() {
+        val song = BundleCompat.getParcelable(requireArguments(), EXTRA_SONG, Song::class.java) ?: return
+        val engines = WebSearchEngine.entries
+        AuroraModal(
+            title = stringResource(R.string.where_do_you_want_to_search),
+            onDismissRequest = { dismissAllowingStateLoss() },
+            dismissLabel = stringResource(R.string.action_cancel),
+            onDismiss = { dismissAllowingStateLoss() },
+        ) {
+            engines.forEach { engine ->
+                AuroraActionRow(
+                    label = stringResource(engine.nameRes),
+                    onClick = {
+                        dismissAllowingStateLoss()
+                        startActivity(
+                            song.searchQuery(engine).openWeb().toChooser(getString(R.string.web_search)),
+                        )
+                    },
                 )
-            }.create()
+            }
+        }
     }
 
     companion object {
-        fun create(song: Song) =
+        fun create(song: Song): DialogFragment =
             WebSearchDialog().withArgs {
                 putParcelable(EXTRA_SONG, song)
             }

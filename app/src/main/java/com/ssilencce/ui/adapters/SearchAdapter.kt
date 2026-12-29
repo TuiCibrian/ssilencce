@@ -41,7 +41,9 @@ import com.ssilencce.extensions.media.*
 import com.ssilencce.ui.ISearchCallback
 import com.ssilencce.ui.adapters.song.SongListInfoBinder
 import com.ssilencce.ui.component.base.AbsMultiSelectAdapter
+import com.ssilencce.ui.component.menu.ArtistImageMenu
 import com.ssilencce.ui.component.menu.OnClickMenu
+import com.ssilencce.ui.screen.player.video.SongVideoActions
 import com.ssilencce.util.Preferences
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
@@ -253,6 +255,12 @@ class SearchAdapter(
 
                                 override fun onPreparePopup(menu: Menu) {
                                     menu.removeItem(R.id.action_play)
+                                    if (menuRes == R.menu.menu_item_artist) {
+                                        val artist = dataSet.getOrNull(bindingAdapterPosition) as? Artist
+                                        ArtistImageMenu.prepare(menu, artist)
+                                    }
+                                    val item = dataSet.getOrNull(bindingAdapterPosition) as? Song ?: return
+                                    SongVideoActions.prepareSongMenu(menu, itemView.context, item.id)
                                 }
 
                                 override fun onMenuItemClick(item: MenuItem): Boolean {

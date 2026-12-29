@@ -14,7 +14,7 @@
         app:key="play_on_startup_mode"/>
 
     <PreferenceCategory
-        app:title="@string/playing_queue_label"
+        app:title="@string/queue_label"
         app:layout="@layout/preference_category_title">
 
         <ListPreference
@@ -83,10 +83,20 @@
             app:iconSpaceReserved="true"
             app:title="@string/auto_delete_oldest_named_queue_title"
             app:summary="@string/auto_delete_oldest_named_queue_summary"
-            app:defaultValue="false"
+            app:defaultValue="true"
             app:layout="@layout/list_item_view"
             app:widgetLayout="@layout/preference_switch"
             app:key="auto_delete_oldest_named_queue"/>
+
+        <ListPreference
+            app:icon="@drawable/ic_queue_24dp"
+            app:title="@string/queue_same_source_title"
+            app:entries="@array/pref_queue_same_source_entries"
+            app:entryValues="@array/pref_queue_same_source_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="Replace"
+            app:layout="@layout/list_item_view"
+            app:key="queue_same_source_behavior"/>
 
     </PreferenceCategory>
 
@@ -95,7 +105,7 @@
         app:layout="@layout/preference_category_title">
 
         <SwitchPreferenceCompat
-            app:icon="@drawable/ic_shuffle_24dp"
+            app:icon="@drawable/ic_shuffle_on_24dp"
             app:title="@string/remember_shuffle_mode_title"
             app:summary="@string/remember_shuffle_mode_summary"
             app:defaultValue="true"
@@ -104,7 +114,7 @@
             app:key="remember_shuffle_mode"/>
 
         <ListPreference
-            app:icon="@drawable/ic_shuffle_24dp"
+            app:icon="@drawable/ic_shuffle_on_24dp"
             app:title="@string/shuffle_behavior_title"
             app:summary="@string/shuffle_behavior_summary"
             app:entries="@array/pref_shuffle_behavior_entries"
@@ -114,7 +124,7 @@
             app:key="shuffle_behavior"/>
 
         <SwitchPreferenceCompat
-            app:icon="@drawable/ic_shuffle_24dp"
+            app:icon="@drawable/ic_shuffle_on_24dp"
             app:title="@string/shuffle_standard_mode_title"
             app:summary="@string/shuffle_standard_mode_summary"
             app:defaultValue="true"
@@ -131,14 +141,52 @@
             app:widgetLayout="@layout/preference_switch"
             app:key="shuffle_randomize_enabled"/>
 
+        <ListPreference
+            app:icon="@drawable/ic_queue_play_next_24dp"
+            app:title="@string/repeat_song_end_title"
+            app:entries="@array/pref_repeat_song_end_entries"
+            app:entryValues="@array/pref_repeat_song_end_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="play_next_song"
+            app:layout="@layout/list_item_view"
+            app:key="repeat_song_end"/>
+
+        <ListPreference
+            app:icon="@drawable/ic_repeat_24dp"
+            app:title="@string/repeat_queue_end_title"
+            app:entries="@array/pref_repeat_queue_end_entries"
+            app:entryValues="@array/pref_repeat_queue_end_values"
+            app:useSimpleSummaryProvider="true"
+            app:defaultValue="jump_to_next_queue"
+            app:layout="@layout/list_item_view"
+            app:key="repeat_queue_end"/>
+
         <SwitchPreferenceCompat
             app:icon="@drawable/ic_repeat_24dp"
-            app:title="@string/repeat_load_next_pause_available_title"
-            app:summary="@string/repeat_load_next_pause_available_summary"
+            app:title="@string/repeat_jump_to_first_queue_title"
+            app:summary="@string/repeat_jump_to_first_queue_summary"
+            app:defaultValue="true"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="repeat_jump_to_first_queue"/>
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_history_24dp"
+            app:title="@string/repeat_resume_next_queue_title"
+            app:summary="@string/repeat_resume_next_queue_summary"
+            app:defaultValue="true"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="repeat_resume_next_queue"/>
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_shuffle_on_24dp"
+            app:title="@string/repeat_reshuffle_on_repeat_title"
+            app:summary="@string/repeat_reshuffle_on_repeat_summary"
             app:defaultValue="false"
             app:layout="@layout/list_item_view"
             app:widgetLayout="@layout/preference_switch"
-            app:key="repeat_load_next_and_pause_available"/>
+            app:key="repeat_reshuffle_on_repeat"/>
 
         <ListPreference
             app:icon="@drawable/ic_album_24dp"
@@ -321,7 +369,7 @@
             app:key="playback_crossfade_on_manual_skip"/>
 
         <SwitchPreferenceCompat
-            app:icon="@drawable/ic_shuffle_24dp"
+            app:icon="@drawable/ic_crossfade_24dp"
             app:title="@string/crossfade_gapless_albums_title"
             app:summary="@string/crossfade_gapless_albums_summary"
             app:defaultValue="true"
@@ -350,7 +398,7 @@
             app:summary="@string/notification_style_summary"
             app:entries="@array/pref_notification_style_entries"
             app:entryValues="@array/pref_notification_style_values"
-            app:defaultValue="classic"
+            app:defaultValue="system"
             app:layout="@layout/list_item_view"
             app:key="notification_style"/>
 
@@ -380,6 +428,15 @@
             app:widgetLayout="@layout/preference_switch"
             app:key="notification_broadcast_album_art"/>
 
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_palette_24dp"
+            app:title="@string/notification_use_now_playing_color_title"
+            app:summary="@string/notification_use_now_playing_color_summary"
+            app:defaultValue="true"
+            app:layout="@layout/list_item_view"
+            app:widgetLayout="@layout/preference_switch"
+            app:key="notification_use_now_playing_color"/>
+
         <ListPreference
             app:icon="@drawable/ic_palette_24dp"
             app:title="@string/notification_background_title"
@@ -408,7 +465,7 @@
             app:key="notification_always_expanded"/>
 
         <SwitchPreferenceCompat
-            app:icon="@drawable/ic_queue_music_24dp"
+            app:icon="@drawable/ic_queue_24dp"
             app:title="@string/notification_classic_up_next_title"
             app:summary="@string/notification_classic_up_next_summary"
             app:defaultValue="false"
@@ -590,7 +647,7 @@
             app:key="prevent_playback_when_muted"/>
 
         <ListPreference
-            app:icon="@drawable/ic_graphic_eq_24dp"
+            app:icon="@drawable/ic_decoder_24dp"
             app:title="@string/decoder_mode_title"
             app:entries="@array/pref_decoder_mode_entries"
             app:entryValues="@array/pref_decoder_mode_values"
@@ -606,7 +663,7 @@
             app:layout="@layout/list_item_view"/>
 
         <SwitchPreferenceCompat
-            app:icon="@drawable/ic_speed_24dp"
+            app:icon="@drawable/ic_decoder_24dp"
             app:title="@string/media_codec_async_queueing_title"
             app:summary="@string/media_codec_async_queueing_summary"
             app:defaultValue="false"

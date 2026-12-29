@@ -17,6 +17,10 @@
 
 package com.ssilencce
 
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import androidx.preference.PreferenceManager
 import androidx.room.Room
 import com.ssilencce.coil.CustomArtistImageManager
@@ -24,11 +28,24 @@ import com.ssilencce.coil.CustomPlaylistImageManager
 import com.ssilencce.core.SsilencceDatabase
 import com.ssilencce.core.audio.AudioOutputObserver
 import com.ssilencce.core.screencast.ScreencastDisplayStateHolder
+import com.ssilencce.data.download.DeezerMusicCatalog
+import com.ssilencce.data.download.DownloadLyricsResolver
+import com.ssilencce.data.download.DownloadTagWriter
+import com.ssilencce.data.download.Id3DownloadTagWriter
+import com.ssilencce.data.download.MusicCatalog
+import com.ssilencce.data.download.OnlineDownloadLyricsResolver
+import com.ssilencce.data.download.downloadsKoinModule
 import com.ssilencce.data.local.EditTarget
 import com.ssilencce.data.local.MediaStoreWriter
 import com.ssilencce.data.local.audio.clip.AudioClipExporter
 import com.ssilencce.data.local.audio.clip.RingtoneClipStore
+import com.ssilencce.data.local.edits.EditMediaExporter
+import com.ssilencce.data.local.edits.ImageEditStore
+import com.ssilencce.data.local.lyrics.LyricsTranslationStore
 import com.ssilencce.data.local.notes.SongNotesRepository
+import com.ssilencce.data.local.profile.ListeningInsightsStore
+import com.ssilencce.data.local.profile.ListeningStatisticsStore
+import com.ssilencce.data.local.profile.UserProfileStore
 import com.ssilencce.data.local.replaygain.ReplayGainDecoder
 import com.ssilencce.data.local.replaygain.ReplayGainScanner
 import com.ssilencce.data.local.replaygain.ReplayGainTagWriter
@@ -36,10 +53,14 @@ import com.ssilencce.data.local.repository.AlbumRepository
 import com.ssilencce.data.local.repository.ArtistRepository
 import com.ssilencce.data.local.repository.GenreRepository
 import com.ssilencce.data.local.repository.LyricsRepository
+import com.ssilencce.data.local.repository.NamedQueueOrderStore
 import com.ssilencce.data.local.repository.NamedQueueRepository
 import com.ssilencce.data.local.repository.NetworkRepository
 import com.ssilencce.data.local.repository.NetworkRepositoryImpl
+import com.ssilencce.data.local.repository.PlayAgainStore
+import com.ssilencce.data.local.repository.PlaylistQueueSync
 import com.ssilencce.data.local.repository.PlaylistRepository
+import com.ssilencce.data.local.repository.QueueSourceStore
 import com.ssilencce.data.local.repository.RealAlbumRepository
 import com.ssilencce.data.local.repository.RealArtistRepository
 import com.ssilencce.data.local.repository.RealGenreRepository
@@ -55,8 +76,12 @@ import com.ssilencce.data.local.repository.SearchRepository
 import com.ssilencce.data.local.repository.SmartRepository
 import com.ssilencce.data.local.repository.SongRepository
 import com.ssilencce.data.local.repository.SpecialRepository
+import com.ssilencce.data.local.tags.ExtraTagsIndex
+import com.ssilencce.data.local.translation.LyricsTranslationEngine
+import com.ssilencce.data.local.translation.LyricsTranslationEngineProvider
 import com.ssilencce.data.model.Genre
 import com.ssilencce.data.model.Song
+import com.ssilencce.data.remote.ai.aiLyricsKoinModule
 import com.ssilencce.data.remote.deezer.DeezerService
 import com.ssilencce.data.remote.github.GitHubService
 import com.ssilencce.data.remote.jsonHttpClient
@@ -65,6 +90,8 @@ import com.ssilencce.data.remote.listenbrainz.ListenBrainzService
 import com.ssilencce.data.remote.lyrics.LyricsDownloadService
 import com.ssilencce.data.remote.musicbrainz.MusicBrainzService
 import com.ssilencce.data.remote.provideOkHttp
+import com.ssilencce.playback.LegacyPlayingQueueMigration
+import com.ssilencce.playback.PersistentStorage
 import com.ssilencce.playback.SleepTimer
 import com.ssilencce.playback.cast.CastPcmTapAudioProcessor
 import com.ssilencce.playback.cast.CastSinkMuteAudioProcessor
@@ -74,6 +101,8 @@ import com.ssilencce.playback.processor.BalanceAudioProcessor
 import com.ssilencce.playback.processor.MonoAudioProcessor
 import com.ssilencce.playback.processor.ReplayGainAudioProcessor
 import com.ssilencce.ui.screen.audiocutter.AudioCutterViewModel
+import com.ssilencce.ui.screen.download.DownloadsViewModel
+import com.ssilencce.ui.screen.edits.ImageEditorViewModel
 import com.ssilencce.ui.screen.equalizer.EqualizerViewModel
 import com.ssilencce.ui.screen.ghost.GhostSearchViewModel
 import com.ssilencce.ui.screen.info.InfoViewModel
@@ -91,11 +120,15 @@ import com.ssilencce.ui.screen.miniplayer.MiniPlayerViewModel
 import com.ssilencce.ui.screen.notes.SongNotesViewModel
 import com.ssilencce.ui.screen.player.PlayerViewModel
 import com.ssilencce.ui.screen.player.screencast.ScreencastManager
+import com.ssilencce.ui.screen.profile.ProfileCustomizeViewModel
+import com.ssilencce.ui.screen.profile.ProfileHeaderViewModel
+import com.ssilencce.ui.screen.profile.ProfileViewModel
 import com.ssilencce.ui.screen.replaygain.ReplayGainScanViewModel
 import com.ssilencce.ui.screen.setup.SetupWizardViewModel
 import com.ssilencce.ui.screen.sleeptimer.SleepTimerViewModel
 import com.ssilencce.ui.screen.tageditor.BatchTagEditorViewModel
 import com.ssilencce.ui.screen.tageditor.TagEditorViewModel
+import com.ssilencce.ui.screen.tags.TagsViewModel
 import com.ssilencce.ui.screen.update.UpdateViewModel
 import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
@@ -116,6 +149,9 @@ val networkModule =
         }
         single {
             DeezerService(client = get())
+        }
+        single<MusicCatalog> {
+            DeezerMusicCatalog(client = get(), context = androidContext())
         }
         single {
             LastFmService(client = get())
@@ -221,6 +257,9 @@ private val roomModule =
                     SsilencceDatabase.MIGRATION_6_7,
                     SsilencceDatabase.MIGRATION_7_8,
                     SsilencceDatabase.MIGRATION_8_9,
+                    SsilencceDatabase.MIGRATION_9_10,
+                    SsilencceDatabase.MIGRATION_10_11,
+                    SsilencceDatabase.MIGRATION_11_12,
                 ).build()
         }
 
@@ -263,7 +302,26 @@ private val roomModule =
         factory {
             get<SsilencceDatabase>().songPlaybackParamDao()
         }
+
+        factory {
+            get<SsilencceDatabase>().songAppearanceDao()
+        }
+
+        factory {
+            get<SsilencceDatabase>().userProfileDao()
+        }
+
+        factory {
+            get<SsilencceDatabase>().downloadJobDao()
+        }
+
+        factory {
+            get<SsilencceDatabase>().downloadLyricsStatusDao()
+        }
     }
+
+@OptIn(UnstableApi::class)
+private fun legacyPlayingQueuePreferences(context: Context): SharedPreferences = context.getSharedPreferences(PersistentStorage.PREFERENCE_NAME, Context.MODE_PRIVATE)
 
 private val dataModule =
     module {
@@ -283,7 +341,38 @@ private val dataModule =
         } bind Repository::class
 
         single {
-            NamedQueueRepository(dao = get(), database = get())
+            NamedQueueOrderStore(preferences = get())
+        }
+
+        single {
+            NamedQueueRepository(dao = get(), database = get(), orderStore = get())
+        }
+
+        single {
+            QueueSourceStore(preferences = get())
+        }
+
+        single {
+            PlayAgainStore(preferences = get())
+        }
+
+        single {
+            LegacyPlayingQueueMigration(
+                queueDao = get(),
+                namedQueueDao = get(),
+                preferences = get(),
+                playbackPreferences = legacyPlayingQueuePreferences(androidContext()),
+                recoveredQueueName = androidContext().getString(R.string.queue_source_recovered),
+            )
+        }
+
+        single {
+            PlaylistQueueSync(
+                namedQueueRepository = get(),
+                queueSourceStore = get(),
+                playAgainStore = get(),
+                preferences = get(),
+            )
         }
 
         single {
@@ -291,7 +380,50 @@ private val dataModule =
         }
 
         single {
-            RealSongRepository(context = get(), inclExclDao = get())
+            ImageEditStore(context = androidContext())
+        }
+
+        single {
+            EditMediaExporter(context = androidContext(), audioClipExporter = get())
+        }
+
+        single {
+            UserProfileStore(context = androidContext(), dao = get())
+        }
+
+        single {
+            LyricsTranslationStore(context = androidContext())
+        }
+
+        single {
+            ExtraTagsIndex(
+                context = androidContext(),
+                repository = lazy { get<Repository>() },
+            )
+        }
+
+        single<LyricsTranslationEngine> {
+            LyricsTranslationEngineProvider.get(androidContext())
+        }
+
+        single {
+            Id3DownloadTagWriter(client = get())
+        } bind DownloadTagWriter::class
+
+        single {
+            OnlineDownloadLyricsResolver(client = get())
+        } bind DownloadLyricsResolver::class
+
+        single {
+            ListeningStatisticsStore(database = get())
+        }
+
+        single {
+            ListeningInsightsStore(playEventDao = get(), playCountDao = get())
+        }
+
+        single {
+            RealSongRepository(context = get(), inclExclDao = get(), extraTagsIndex = get())
         } bind SongRepository::class
 
         single {
@@ -308,6 +440,7 @@ private val dataModule =
                 songRepository = get(),
                 playlistDao = get(),
                 database = get(),
+                playlistQueueSync = get(),
             )
         } bind PlaylistRepository::class
 
@@ -339,7 +472,7 @@ private val dataModule =
         } bind SmartRepository::class
 
         single {
-            RealSpecialRepository(songRepository = get())
+            RealSpecialRepository(songRepository = get(), inclExclDao = get())
         } bind SpecialRepository::class
 
         single {
@@ -375,11 +508,46 @@ private val dataModule =
 private val viewModule =
     module {
         viewModel {
-            LibraryViewModel(repository = get(), inclExclDao = get(), customPlaylistImageManager = get())
+            LibraryViewModel(repository = get(), inclExclDao = get(), customPlaylistImageManager = get(), playlistQueueSync = get())
         }
 
         viewModel {
-            PlayerViewModel(preferences = get(), repository = get(), namedQueueRepository = get(), songPlaybackParamDao = get())
+            ProfileViewModel(
+                context = androidContext(),
+                repository = get(),
+                userProfileStore = get(),
+                playCountDao = get(),
+                playEventDao = get(),
+                insightsStore = get(),
+                customArtistImageManager = get(),
+            )
+        }
+
+        viewModel {
+            ProfileHeaderViewModel(
+                userProfileStore = get(),
+                playCountDao = get(),
+                playEventDao = get(),
+            )
+        }
+
+        viewModel {
+            ProfileCustomizeViewModel(
+                statisticsStore = get(),
+            )
+        }
+
+        viewModel {
+            PlayerViewModel(
+                context = androidContext(),
+                preferences = get(),
+                repository = get(),
+                namedQueueRepository = get(),
+                queueSourceStore = get(),
+                playAgainStore = get(),
+                songPlaybackParamDao = get(),
+                songAppearanceDao = get(),
+            )
         }
 
         viewModel { (request: MiniPlayerRequest) ->
@@ -418,6 +586,7 @@ private val viewModule =
                 application = androidApplication(),
                 repository = get(),
                 inclExclDao = get(),
+                userProfileStore = get(),
             )
         }
 
@@ -473,11 +642,16 @@ private val viewModule =
             GhostSearchViewModel(songRepository = get())
         }
 
+        viewModel {
+            TagsViewModel(extraTagsIndex = get())
+        }
+
         viewModel { (target: EditTarget) ->
             TagEditorViewModel(
                 repository = get(),
                 customArtistImageManager = get(),
                 target = target,
+                extraTagsIndex = get(),
             )
         }
 
@@ -485,11 +659,33 @@ private val viewModule =
             BatchTagEditorViewModel(
                 repository = get(),
                 songIds = songIds,
+                extraTagsIndex = get(),
             )
         }
 
         viewModel {
-            LyricsViewModel(application = androidApplication(), preferences = get(), repository = get())
+            LyricsViewModel(
+                application = androidApplication(),
+                preferences = get(),
+                repository = get(),
+                userProfileStore = get(),
+                translationStore = get(),
+                translationEngine = get(),
+                aiTranscriptionManager = get(),
+            )
+        }
+
+        viewModel { parameters ->
+            ImageEditorViewModel(
+                context = androidContext(),
+                store = get(),
+                song = parameters.get(),
+                allLyricLines = parameters.get(),
+                initialSelectedLines = parameters.get(),
+                initialEdit = parameters.getOrNull(),
+                lineStartTimes = parameters.getOrNull(),
+                mediaExporter = get(),
+            )
         }
 
         viewModel { (song: Song) ->
@@ -503,6 +699,15 @@ private val viewModule =
         viewModel {
             UpdateViewModel(updateService = get())
         }
+
+        viewModel {
+            DownloadsViewModel(
+                context = androidContext(),
+                downloadManager = get(),
+                youTubeMatcher = get(),
+                songRepository = get(),
+            )
+        }
     }
 
-val appModules = listOf(networkModule, mainModule, roomModule, dataModule, viewModule)
+val appModules = listOf(networkModule, mainModule, roomModule, dataModule, viewModule, downloadsKoinModule(), aiLyricsKoinModule)

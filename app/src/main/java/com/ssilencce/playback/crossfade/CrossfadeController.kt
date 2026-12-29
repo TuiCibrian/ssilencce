@@ -12,6 +12,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.ssilencce.data.model.replaygain.ReplayGain
+import com.ssilencce.playback.PlaybackDiagnostics
 import com.ssilencce.playback.PlaybackVolumeController
 import kotlin.math.PI
 import kotlin.math.cos
@@ -73,6 +74,11 @@ class CrossfadeController(
     private var fadeStartTimeMs = 0L
     private var fadeDurationMs = 0L
     private var commitTransitionSeen = false
+    private var manualSkip = false
+
+    /** True while the in-flight crossfade was started by an explicit "next" command. */
+    val isManualSkip: Boolean
+        get() = manualSkip
 
     private val scheduleRunnable = Runnable { beginPreload() }
     private val prepareTimeoutRunnable = Runnable { onPreparedForFade() }
@@ -332,6 +338,7 @@ class CrossfadeController(
                 } ?: return false
 
         phase = Phase.Preloading
+        manualSkip = manual
         if (!manual) fadeOverrideMs = null
         targetIndex = nextIndex
         targetMediaId = nextItem.mediaId
@@ -343,6 +350,7 @@ class CrossfadeController(
         crossfadePlayer.replayGainProcessor.currentGain = incomingGains[nextItem.mediaId]
         crossfadePlayer.player.volume = 0f
         crossfadePlayer.player.playbackParameters = mainPlayer.playbackParameters
+        crossfadePlayer.player.setWakeMode(CrossfadePlayer.wakeModeFor(nextItem))
         crossfadePlayer.player.setMediaItem(nextItem)
         crossfadePlayer.player.prepare()
         crossfadePlayer.player.play()
@@ -504,12 +512,18 @@ class CrossfadeController(
         targetMediaId = null
         fadeOverrideMs = null
         commitTransitionSeen = false
+        manualSkip = false
         onCrossfadeStateChanged(false)
         scheduleNext()
     }
 
     private fun abort() {
         if (phase == Phase.Idle) return
+        PlaybackDiagnostics.record(
+            event = "CROSSFADE_ABORT",
+            cause = "crossfade_aborted",
+            detail = "phase=${phase.name}",
+        )
         handler.removeCallbacks(scheduleRunnable)
         handler.removeCallbacks(prepareTimeoutRunnable)
         handler.removeCallbacks(fadeRunnable)
@@ -524,6 +538,7 @@ class CrossfadeController(
         targetMediaId = null
         fadeOverrideMs = null
         commitTransitionSeen = false
+        manualSkip = false
         onCrossfadeStateChanged(false)
     }
 

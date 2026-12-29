@@ -17,29 +17,17 @@
 
 package com.ssilencce.ui.component.preferences.dialog
 
-import android.app.Dialog
 import android.content.SharedPreferences
 import android.os.Bundle
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
-import androidx.fragment.app.DialogFragment
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.ssilencce.R
 import com.ssilencce.core.model.action.NowPlayingAction
-import com.ssilencce.ui.component.compose.DialogListItemWithRadio
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraChoiceOption
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
+import com.ssilencce.ui.component.compose.container.ChoiceModal
 import com.ssilencce.util.COVER_DOUBLE_TAP_ACTION
 import com.ssilencce.util.COVER_LEFT_DOUBLE_TAP_ACTION
 import com.ssilencce.util.COVER_LONG_PRESS_ACTION
@@ -49,72 +37,40 @@ import com.ssilencce.util.Preferences
 import org.koin.android.ext.android.get
 
 /**
+ * Centred choice modal for the cover gesture actions. Choices apply immediately; actions already
+ * assigned to another gesture of the same cover are hidden to keep the mapping exclusive.
+ *
  * @author Christians M. A. (mardous)
  */
-class ActionOnCoverPreferenceDialog : DialogFragment() {
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val prefKey = requireArguments().getString(EXTRA_KEY)
-        checkNotNull(prefKey)
-
-        val allActions = NowPlayingAction.entries.toMutableList()
-        removeActionsForPrefKey(prefKey, allActions)
-
-        return MaterialAlertDialogBuilder(requireContext())
-            .setView(
-                ComposeView(requireContext()).apply {
-                    setViewCompositionStrategy(
-                        ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
-                    )
-                    setContent {
-                        SsilencceTheme {
-                            DialogScreen(
-                                actions = allActions,
-                                selected = getCurrentAction(prefKey),
-                                onActionClick = { action ->
-                                    get<SharedPreferences>().edit {
-                                        putString(prefKey, action.name)
-                                    }
-                                    dialog?.dismiss()
-                                },
-                            )
-                        }
-                    }
-                },
-            ).create()
-    }
-
+class ActionOnCoverPreferenceDialog : AuroraModalDialogFragment() {
     @Composable
-    private fun DialogScreen(
-        actions: List<NowPlayingAction>,
-        selected: NowPlayingAction,
-        onActionClick: (NowPlayingAction) -> Unit,
-    ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.wrapContentHeight(),
-        ) {
-            val firstVisibleIndex =
-                actions
-                    .indexOfFirst { it.ordinal == selected.ordinal }
-                    .coerceAtLeast(0)
-
-            LazyColumn(
-                state = rememberLazyListState(firstVisibleIndex),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight()
-                        .padding(vertical = 24.dp),
-            ) {
-                items(actions) { action ->
-                    DialogListItemWithRadio(
-                        title = stringResource(action.titleRes),
-                        isSelected = action == selected,
-                        onClick = { onActionClick(action) },
-                    )
-                }
+    override fun ModalContent() {
+        val prefKey = requireArguments().getString(EXTRA_KEY) ?: return
+        val actionList =
+            remember(prefKey) {
+                NowPlayingAction.entries.toMutableList().apply { removeActionsForPrefKey(prefKey, this) }
             }
-        }
+        val selected = getCurrentAction(prefKey)
+        ChoiceModal(
+            title = arguments?.getString(EXTRA_TITLE) ?: stringResource(R.string.album_cover_header),
+            options =
+                actionList.map { action ->
+                    AuroraChoiceOption(
+                        key = action.name,
+                        label = stringResource(action.titleRes),
+                    )
+                },
+            selectedKeys = setOf(selected.name),
+            onDismissRequest = { dismissAllowingStateLoss() },
+            dismissLabel = stringResource(R.string.close_action),
+            onSelect = { option ->
+                val action = NowPlayingAction.entries.firstOrNull { it.name == option.key }
+                if (action != null) {
+                    get<SharedPreferences>().edit { putString(prefKey, action.name) }
+                }
+                dismissAllowingStateLoss()
+            },
+        )
     }
 
     private fun removeActionsForPrefKey(
@@ -178,12 +134,17 @@ class ActionOnCoverPreferenceDialog : DialogFragment() {
 
     companion object {
         private const val EXTRA_KEY = "extra_key"
+        private const val EXTRA_TITLE = "extra_title"
 
-        fun newInstance(preference: String): ActionOnCoverPreferenceDialog =
+        fun newInstance(
+            preference: String,
+            title: String,
+        ): ActionOnCoverPreferenceDialog =
             ActionOnCoverPreferenceDialog().apply {
                 arguments =
                     Bundle().apply {
                         putString(EXTRA_KEY, preference)
+                        putString(EXTRA_TITLE, title)
                     }
             }
     }

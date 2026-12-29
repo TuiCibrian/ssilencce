@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 
 object EmptyViewDefaults {
     val IconSize = 48.dp
+    val IconContainerPadding = 32.dp
 
     @Composable
     fun defaultColors(
@@ -65,9 +66,9 @@ fun EmptyView(
             contentAlignment = Alignment.Center,
             modifier =
                 Modifier
+                    .size(iconSize + EmptyViewDefaults.IconContainerPadding * 2)
                     .clip(CircleShape)
-                    .background(colors.iconContainerColor)
-                    .padding(32.dp),
+                    .background(colors.iconContainerColor),
         ) {
             Icon(
                 painter = icon,

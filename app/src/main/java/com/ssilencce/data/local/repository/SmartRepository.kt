@@ -20,6 +20,9 @@ package com.ssilencce.data.local.repository
 import android.content.Context
 import android.database.Cursor
 import android.provider.MediaStore.Audio.AudioColumns
+import com.ssilencce.core.model.TagSplitField
+import com.ssilencce.core.model.TagSplitPolicy
+import com.ssilencce.core.model.TagSplitSettings
 import com.ssilencce.core.sort.AlbumSortMode
 import com.ssilencce.data.local.MediaQueryDispatcher
 import com.ssilencce.data.local.room.ArtistEventPlayCount
@@ -252,19 +255,19 @@ class RealSmartRepository(
     ): List<ArtistPlayStat> =
         withContext(IO) {
             playEventDao
-                .topArtistsBetween(startMillis, endMillis, PLAY_STATS_LIMIT)
+                .topArtistsBetween(startMillis, endMillis, RAW_ARTIST_STATS_LIMIT)
                 .toRecordedArtistPlayStats()
                 .filterVisibleArtists()
         }
 
     override fun artistPlayStatsFlow(period: ListeningPeriod): Flow<List<ArtistPlayStat>> {
         if (period == ListeningPeriod.AllTime) {
-            return playCountDao.topArtistsByPlayCountFlow(PLAY_STATS_LIMIT).map { counts ->
+            return playCountDao.topArtistsByPlayCountFlow(RAW_ARTIST_STATS_LIMIT).map { counts ->
                 counts.toAggregateArtistPlayStats().filterVisibleArtists()
             }
         }
         val cutoff = period.cutoffMillis() ?: return artistPlayStatsFlow(ListeningPeriod.AllTime)
-        return playEventDao.topArtistsSinceFlow(cutoff, PLAY_STATS_LIMIT).map { counts ->
+        return playEventDao.topArtistsSinceFlow(cutoff, RAW_ARTIST_STATS_LIMIT).map { counts ->
             counts.toRecordedArtistPlayStats().filterVisibleArtists()
         }
     }
@@ -313,9 +316,15 @@ class RealSmartRepository(
     override suspend fun insetOrIncrementPlayCount(
         song: Song,
         timePlayed: Long,
-    ) = playEventDao.recordPlay(song, timePlayed, playCountDao)
+    ) {
+        if (Preferences.pauseListeningHistory) return
+        playEventDao.recordPlay(song, timePlayed, playCountDao)
+    }
 
-    override suspend fun insetOrIncrementSkipCount(song: Song) = playCountDao.insertOrIncrementSkipCount(song)
+    override suspend fun insetOrIncrementSkipCount(song: Song) {
+        if (Preferences.pauseListeningHistory) return
+        playCountDao.insertOrIncrementSkipCount(song)
+    }
 
     override suspend fun clearPlayCount() {
         playCountDao.clearPlayCount()
@@ -331,7 +340,10 @@ class RealSmartRepository(
             .historySongsFlow(Preferences.getHistoryCutoff(context).interval)
             .map { historyEntities -> historyEntities.fromHistoryToSongs() }
 
-    override suspend fun upsertSongInHistory(currentSong: Song) = historyDao.upsertSongInHistory(currentSong.toHistoryEntity(System.currentTimeMillis()))
+    override suspend fun upsertSongInHistory(currentSong: Song) {
+        if (Preferences.pauseListeningHistory) return
+        historyDao.upsertSongInHistory(currentSong.toHistoryEntity(System.currentTimeMillis()))
+    }
 
     override suspend fun deleteSongInHistory(songId: Long) {
         historyDao.deleteSongInHistory(songId)
@@ -373,36 +385,98 @@ class RealSmartRepository(
 
     private fun List<ArtistPlayStat>.filterVisibleArtists(): List<ArtistPlayStat> = if (GhostMode.isFilteringActive) filterNot { it.artist == null } else this
 
+    /**
+     * Expands the SQL `GROUP BY artist_id` rows over split artist names: a song credited to
+     * "A; B" counts once for A and once for B. Untouched single values keep the aggregate
+     * artist id; split parts resolve through the synthetic split artist id. Runs on IO, the
+     * split itself is cached in [TagSplitPolicy], and resolution is bounded to the top rows.
+     */
     private suspend fun List<ArtistIdPlayCount>.toAggregateArtistPlayStats(): List<ArtistPlayStat> =
         withContext(IO) {
-            map { count ->
-                currentCoroutineContext().ensureActive()
-                val artist =
-                    try {
-                        artistRepository.artist(count.artistId).takeIf {
-                            it.songs.isNotEmpty() && it.name == count.artistName
+            val settings = Preferences.tagSplitSettings
+            val merged = LinkedHashMap<String, ExpandedAggregateCount>()
+            forEach { count ->
+                splitArtistNamesForStats(count.artistName, settings).forEach { part ->
+                    val key = TagSplitPolicy.key(part) ?: return@forEach
+                    val untouched = TagSplitPolicy.key(count.artistName) == key
+                    val resolutionId =
+                        if (untouched) {
+                            count.artistId
+                        } else {
+                            TagSplitPolicy.artistIdForName(part)
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
+                    val existing = merged[key]
+                    if (existing == null) {
+                        merged[key] =
+                            ExpandedAggregateCount(part, resolutionId, count.playCount, count.totalPlayCount)
+                    } else {
+                        existing.playCount += count.playCount
+                        existing.totalPlayCount = maxOf(existing.totalPlayCount, count.totalPlayCount)
                     }
-                ArtistPlayStat(
-                    key = ArtistPlayStat.Key.Aggregate(count.artistId),
-                    artistName = count.artistName,
-                    artist = artist,
-                    playCount = count.playCount,
-                    totalPlayCount = count.totalPlayCount,
-                )
+                }
             }
+            merged.values
+                .sortedWith(compareByDescending<ExpandedAggregateCount> { it.playCount }.thenBy { it.artistName })
+                .take(PLAY_STATS_LIMIT)
+                .map { expanded ->
+                    currentCoroutineContext().ensureActive()
+                    if (expanded.resolutionId >= 0 && TagSplitPolicy.isSplitArtistId(expanded.resolutionId)) {
+                        TagSplitPolicy.rememberSplitArtist(expanded.resolutionId, expanded.artistName)
+                    }
+                    val artist =
+                        try {
+                            artistRepository.artist(expanded.resolutionId).takeIf {
+                                it.songs.isNotEmpty() && it.name == expanded.artistName
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    ArtistPlayStat(
+                        key = ArtistPlayStat.Key.Aggregate(expanded.resolutionId),
+                        artistName = expanded.artistName,
+                        artist = artist,
+                        playCount = expanded.playCount,
+                        totalPlayCount = expanded.totalPlayCount,
+                    )
+                }
         }
 
+    /**
+     * Expands the SQL `GROUP BY artist_name` rows over split artist names (full play-count credit
+     * to each part, merged by normalized key) and resolves current media per split part from one
+     * bounded song query keyed by the raw recorded names. Runs on IO; splits are cached.
+     */
     private suspend fun List<ArtistEventPlayCount>.toRecordedArtistPlayStats(): List<ArtistPlayStat> =
         withContext(IO) {
             if (isEmpty()) return@withContext emptyList()
-            val artistsByName =
+            val settings = Preferences.tagSplitSettings
+            val splitEnabled = settings.isEnabled(TagSplitField.Artist)
+            val useAlbumArtistFallback = Preferences.useAlbumArtistIfArtistMissing
+            val merged = LinkedHashMap<String, ArtistEventPlayCount>()
+            forEach { count ->
+                splitArtistNamesForStats(count.artistName, settings).forEach { part ->
+                    val key = TagSplitPolicy.key(part) ?: return@forEach
+                    val existing = merged[key]
+                    merged[key] =
+                        if (existing == null) {
+                            count.copy(artistName = part)
+                        } else {
+                            existing.copy(
+                                playCount = existing.playCount + count.playCount,
+                                totalPlayCount = maxOf(existing.totalPlayCount, count.totalPlayCount),
+                            )
+                        }
+                }
+            }
+            val expanded =
+                merged.values
+                    .sortedWith(compareByDescending<ArtistEventPlayCount> { it.playCount }.thenBy { it.artistName })
+                    .take(PLAY_STATS_LIMIT)
+            val artistsByKey =
                 try {
-                    val names = map { it.artistName }
+                    val names = map { it.artistName }.distinct()
                     val songs =
                         songRepository.songs(
                             songRepository.makeSongCursor(
@@ -410,21 +484,44 @@ class RealSmartRepository(
                                 selectionValues = names.toTypedArray(),
                             ),
                         )
-                    songs
-                        .groupBy { it.artistName }
-                        .mapNotNull { (name, artistSongs) ->
-                            currentCoroutineContext().ensureActive()
-                            val artistIds = artistSongs.map { it.artistId }.distinct()
-                            if (artistIds.size != 1) {
-                                null
+                    val buckets = LinkedHashMap<String, MutableList<Song>>()
+                    val partNames = HashMap<String, String>()
+                    songs.forEach { song ->
+                        val parts =
+                            if (splitEnabled) {
+                                TagSplitResolver.artistNames(song, settings, useAlbumArtistFallback)
                             } else {
-                                name to
-                                    Artist(
-                                        id = artistIds.single(),
-                                        albums = albumRepository.splitIntoAlbums(artistSongs, sortMode = AlbumSortMode.ArtistAlbums),
-                                        filterSingles = Preferences.ignoreSingles,
-                                    )
+                                listOf(song.artistName)
                             }
+                        parts.forEach { part ->
+                            val key = TagSplitPolicy.key(part) ?: return@forEach
+                            partNames.putIfAbsent(key, part)
+                            buckets.getOrPut(key) { mutableListOf() }.add(song)
+                        }
+                    }
+                    buckets
+                        .mapNotNull { (key, artistSongs) ->
+                            currentCoroutineContext().ensureActive()
+                            val displayName = partNames[key] ?: return@mapNotNull null
+                            val artistIds = artistSongs.map { it.artistId }.distinct()
+                            val untouched =
+                                artistIds.singleOrNull() != null &&
+                                    artistSongs.all { TagSplitPolicy.key(it.artistName) == key }
+                            val id =
+                                if (untouched) {
+                                    artistIds.single()
+                                } else {
+                                    TagSplitPolicy.artistIdForName(displayName).also { syntheticId ->
+                                        TagSplitPolicy.rememberSplitArtist(syntheticId, displayName)
+                                    }
+                                }
+                            key to
+                                Artist(
+                                    id = id,
+                                    albums = albumRepository.splitIntoAlbums(artistSongs, sortMode = AlbumSortMode.ArtistAlbums),
+                                    filterSingles = Preferences.ignoreSingles,
+                                    nameOverride = if (untouched) null else displayName,
+                                )
                         }.toMap()
                 } catch (e: CancellationException) {
                     throw e
@@ -432,16 +529,33 @@ class RealSmartRepository(
                     emptyMap()
                 }
             // Missing or ambiguous current media must not erase the recorded artist's statistics.
-            map { count ->
+            expanded.map { count ->
                 ArtistPlayStat(
                     key = ArtistPlayStat.Key.Recorded(count.artistName),
                     artistName = count.artistName,
-                    artist = artistsByName[count.artistName],
+                    artist = artistsByKey[TagSplitPolicy.key(count.artistName)],
                     playCount = count.playCount,
                     totalPlayCount = count.totalPlayCount,
                 )
             }
         }
+
+    private fun splitArtistNamesForStats(
+        rawName: String,
+        settings: TagSplitSettings,
+    ): List<String> =
+        if (settings.isEnabled(TagSplitField.Artist)) {
+            TagSplitPolicy.split(rawName, settings).ifEmpty { listOf(rawName) }
+        } else {
+            listOf(rawName)
+        }
+
+    private class ExpandedAggregateCount(
+        val artistName: String,
+        val resolutionId: Long,
+        var playCount: Long,
+        var totalPlayCount: Long,
+    )
 
     private suspend fun List<PlayCountEntity>.fromPlayCountToSongs(): List<Song> =
         withContext(IO) {
@@ -461,5 +575,8 @@ class RealSmartRepository(
 
     companion object {
         private const val PLAY_STATS_LIMIT = 100
+
+        /** Raw SQL groups fetched before split expansion, so split rows can still fill the top 100. */
+        private const val RAW_ARTIST_STATS_LIMIT = PLAY_STATS_LIMIT * 4
     }
 }

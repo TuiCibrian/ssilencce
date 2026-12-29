@@ -1,0 +1,14 @@
+fixer-high-fw12f - H1 lint blocker resolved in VideoNavigationLayout
+(VideoOverlayLyrics.kt: BoxWithConstraints -> Box, 1-line change).
+Off-device only; no device/emulator/ADB work.
+ktlint 1.8.0 format/check clean.
+Serial shared-gate receipts (all exit 0):
+:app:compileGithubDebugKotlin BUILD SUCCESSFUL 2m11s;
+:app:compileFdroidDebugKotlin BUILD SUCCESSFUL 2m09s;
+:app:compilePlaystoreDebugKotlin BUILD SUCCESSFUL 2m10s;
+:app:assembleGithubDebug BUILD SUCCESSFUL 54s;
+:app:lintGithubDebug BUILD SUCCESSFUL 5m04s, 0 errors, 0 UnusedBoxWithConstraintsScope.
+Initial combined 3-flavor gate stalled in Kotlin compiler memory pressure and was cancelled
+cleanly; shared lock released and verified before the serial reruns.
+No maintained-doc change needed (recorded in DOCS_DELTA.md).
+DONE fixer-high-fw12f

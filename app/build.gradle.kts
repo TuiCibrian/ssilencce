@@ -149,14 +149,21 @@ android {
         named("github") {
             kotlin.directories.add("src/shared/java")
             kotlin.directories.add("src/cast/java")
-            manifest.srcFile("src/cast/AndroidManifest.xml")
+            kotlin.directories.add("src/mlkit/java")
+            kotlin.directories.add("src/downloads/java")
+            manifest.srcFile("src/github/AndroidManifest.xml")
         }
         named("fdroid") {
             kotlin.directories.add("src/shared/java")
             kotlin.directories.add("src/nocast/java")
+            kotlin.directories.add("src/nomlkit/java")
+            kotlin.directories.add("src/downloads/java")
+            manifest.srcFile("src/downloads/AndroidManifest.xml")
         }
         named("playstore") {
             kotlin.directories.add("src/cast/java")
+            kotlin.directories.add("src/mlkit/java")
+            kotlin.directories.add("src/nodownloads/java")
             manifest.srcFile("src/cast/AndroidManifest.xml")
         }
     }
@@ -305,6 +312,16 @@ androidComponents {
         )
 
         val flavorProps = loadFlavorProperties(variant.flavorName)
+        // The field exists in every flavor so main-source callers compile; fdroid keeps it empty
+        // and therefore never shows the Instagram Stories entry.
+        variant.buildConfigFields?.put(
+            "FACEBOOK_APP_ID",
+            BuildConfigField(
+                "String",
+                "\"${flavorProps.getProperty("FACEBOOK_APP_ID").orEmpty()}\"",
+                "Public Facebook App ID used by Instagram Stories sharing",
+            ),
+        )
         flavorProps.forEach { (key, value) ->
             variant.buildConfigFields?.put(key.toString(), BuildConfigField("String", "\"$value\"", null))
         }
@@ -383,6 +400,22 @@ dependencies {
     "githubImplementation"(libs.media3.cast)
     "playstoreImplementation"(libs.media3.cast)
 
+    // In-app downloads MP3 encoding (local LAME module), only in the
+    // github/fdroid flavors; playstore ships no transcoder and no entry point.
+    "githubImplementation"(project(":lib-encoder-lame"))
+    "fdroidImplementation"(project(":lib-encoder-lame"))
+
+    // On-device automatic lyrics translation, only in the GMS flavors.
+    "githubImplementation"("com.google.mlkit:translate:17.0.3")
+    "githubImplementation"("com.google.mlkit:language-id:17.0.6")
+    "playstoreImplementation"("com.google.mlkit:translate:17.0.3")
+    "playstoreImplementation"("com.google.mlkit:language-id:17.0.6")
+
+    // YouTube Music matching for in-app downloads (run 12), only in the non-Play flavors;
+    // playstore compiles the no-op downloads module without this dependency.
+    "githubImplementation"(libs.newpipe.extractor)
+    "fdroidImplementation"(libs.newpipe.extractor)
+
     implementation(libs.material.components)
     implementation(project(":lib-decoder-ffmpeg"))
     implementation(libs.androidx.core)
@@ -410,6 +443,8 @@ dependencies {
     implementation(libs.bundles.kotlinx)
     implementation(libs.bundles.lifecycle)
     implementation(libs.bundles.media3)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
     implementation(libs.bundles.navigation)
     implementation(libs.bundles.glance)
     implementation(libs.bundles.koin)

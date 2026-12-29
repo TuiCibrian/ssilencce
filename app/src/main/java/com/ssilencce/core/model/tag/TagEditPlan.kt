@@ -18,15 +18,30 @@ sealed interface FieldOperation {
  */
 data class TagEditPlan(
     val operations: Map<TagEditField, FieldOperation> = emptyMap(),
+    val customTags: Map<String, CustomTagOperation> = emptyMap(),
 ) {
     val changedFields: Set<TagEditField>
         get() = operations.filterValues { it !is FieldOperation.Keep }.keys
 
     val hasChanges: Boolean
-        get() = changedFields.isNotEmpty()
+        get() = changedFields.isNotEmpty() || customTags.isNotEmpty()
 
     val isValid: Boolean
-        get() = operations.values.none { it is FieldOperation.Set && it.value.isBlank() }
+        get() =
+            operations.values.none { it is FieldOperation.Set && it.value.isBlank() } &&
+                customTags.all { (name, operation) ->
+                    name.isNotBlank() &&
+                        when (operation) {
+                            is CustomTagOperation.Set -> {
+                                CustomTagRules.nameError(name) == null &&
+                                    CustomTagRules.valueError(operation.value) == null
+                            }
+
+                            CustomTagOperation.Clear -> {
+                                true
+                            }
+                        }
+                }
 
     fun operationFor(field: TagEditField): FieldOperation = operations[field] ?: FieldOperation.Keep
 
@@ -50,6 +65,22 @@ data class TagEditPlan(
                     }
                 }
             }
+            for ((rawName, operation) in customTags) {
+                val name = CustomTagRules.normalizeName(rawName)
+                if (name.isEmpty()) continue
+                when (operation) {
+                    is CustomTagOperation.Set -> {
+                        val value = operation.value.trim()
+                        if (value.isNotEmpty()) {
+                            put(name, value)
+                        }
+                    }
+
+                    CustomTagOperation.Clear -> {
+                        put(name, null)
+                    }
+                }
+            }
         }
 }
 
@@ -62,6 +93,7 @@ data class TagEditPlan(
 data class BatchTagEditPlan(
     val common: Map<TagEditField, FieldOperation> = emptyMap(),
     val perSong: Map<Long, Map<TagEditField, FieldOperation>> = emptyMap(),
+    val customTags: Map<String, CustomTagOperation> = emptyMap(),
 ) {
     fun planFor(songId: Long): TagEditPlan {
         val effective = LinkedHashMap(common)
@@ -72,7 +104,7 @@ data class BatchTagEditPlan(
                 effective[field] = operation
             }
         }
-        return TagEditPlan(effective)
+        return TagEditPlan(effective, customTags)
     }
 
     val changedFields: Set<TagEditField>
@@ -88,16 +120,32 @@ data class BatchTagEditPlan(
                 }
             }
 
+    val changedCustomTags: Set<String>
+        get() = customTags.keys
+
     val perSongOverrideCount: Int
         get() = perSong.values.sumOf { operations -> operations.size }
 
     val hasChanges: Boolean
-        get() = changedFields.isNotEmpty()
+        get() = changedFields.isNotEmpty() || customTags.isNotEmpty()
 
     val isValid: Boolean
         get() =
             common.values.none { it is FieldOperation.Set && it.value.isBlank() } &&
                 perSong.values.none { operations ->
                     operations.values.any { it is FieldOperation.Set && it.value.isBlank() }
+                } &&
+                customTags.all { (name, operation) ->
+                    name.isNotBlank() &&
+                        when (operation) {
+                            is CustomTagOperation.Set -> {
+                                CustomTagRules.nameError(name) == null &&
+                                    CustomTagRules.valueError(operation.value) == null
+                            }
+
+                            CustomTagOperation.Clear -> {
+                                true
+                            }
+                        }
                 }
 }

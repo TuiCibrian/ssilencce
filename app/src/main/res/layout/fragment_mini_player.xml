@@ -102,8 +102,8 @@
 
             <FrameLayout
                 android:id="@+id/playPause"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="@dimen/aurora_floating_circle_size"
+                android:layout_height="@dimen/aurora_floating_circle_size"
                 app:layout_constraintEnd_toStartOf="@id/actionNext"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintBottom_toBottomOf="parent">
@@ -119,8 +119,8 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/actionPlayPause"
                     style="?materialIconButtonStyle"
-                    android:layout_height="40dp"
-                    android:layout_width="40dp"
+                    android:layout_height="@dimen/aurora_floating_circle_size"
+                    android:layout_width="@dimen/aurora_floating_circle_size"
                     android:layout_gravity="center"
                     android:contentDescription="@string/action_play_pause"
                     app:iconGravity="textStart"

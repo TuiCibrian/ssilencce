@@ -24,7 +24,9 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import androidx.appcompat.widget.PopupMenu
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.doOnPreDraw
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.ConcatAdapter
@@ -37,7 +39,8 @@ import com.ssilencce.R
 import com.ssilencce.coil.artistImage
 import com.ssilencce.core.model.ArtistAlbumGrouping
 import com.ssilencce.core.model.ArtistAlbumGroupingPolicy
-import com.ssilencce.core.model.shuffle.OpenShuffleMode
+import com.ssilencce.core.model.library.PlayAllScreenType
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.sort.AlbumSortMode
 import com.ssilencce.core.sort.SongSortMode
 import com.ssilencce.core.sort.SortMode
@@ -50,7 +53,6 @@ import com.ssilencce.databinding.FragmentArtistDetailBinding
 import com.ssilencce.extensions.applyHorizontalWindowInsets
 import com.ssilencce.extensions.defaultGridColumns
 import com.ssilencce.extensions.dp
-import com.ssilencce.extensions.isLandscape
 import com.ssilencce.extensions.materialSharedAxis
 import com.ssilencce.extensions.media.artistInfo
 import com.ssilencce.extensions.media.displayName
@@ -78,11 +80,15 @@ import com.ssilencce.ui.component.base.AbsMainActivityFragment
 import com.ssilencce.ui.component.base.QuickSearchHost
 import com.ssilencce.ui.component.base.QuickSearchState
 import com.ssilencce.ui.component.base.matchesDetailQuery
+import com.ssilencce.ui.component.compose.library.LibraryPlayAllHeaderSpec
+import com.ssilencce.ui.component.compose.library.bindLibraryPlayAllHeader
+import com.ssilencce.ui.component.menu.ArtistImageMenu
 import com.ssilencce.ui.component.menu.onAlbumsMenu
 import com.ssilencce.ui.component.menu.onArtistMenu
 import com.ssilencce.ui.component.menu.onArtistsMenu
 import com.ssilencce.ui.component.menu.onSongMenu
 import com.ssilencce.ui.component.menu.onSongsMenu
+import com.ssilencce.ui.screen.library.playAllFromHeader
 import com.ssilencce.util.Preferences
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
@@ -127,6 +133,7 @@ class ArtistDetailFragment :
     private var concatHorizontal = false
     private var quickSearchQuery: String = ""
     private var quickSearchHost: QuickSearchHost? = null
+    private val playAllHeaderState = mutableStateOf<LibraryPlayAllHeaderSpec?>(null)
 
     private val isAlbumArtist: Boolean
         get() = !arguments.artistName.isNullOrEmpty()
@@ -170,7 +177,6 @@ class ArtistDetailFragment :
                 miniPlayerMargin = libraryViewModel.getMiniPlayerMargin(),
                 barMargin = libraryViewModel.getFabMargin(),
                 navigationHeightProvider = { mainActivity.navigationHeightWithInsets },
-                extraBottomPadding = 16.dp(resources),
                 queryProvider = { quickSearchQuery },
                 onQueryChanged = { query ->
                     quickSearchQuery = query
@@ -190,6 +196,18 @@ class ArtistDetailFragment :
 
     private fun getArtist() = detailViewModel.getArtist()
 
+    private fun currentQueueSource(): QueueSource? {
+        val artist = getArtist()
+        if (artist == Artist.empty) return null
+        val name = artist.displayName()
+        return when {
+            isComposer -> QueueSource.composer(name, name)
+            isAlbumArtist -> QueueSource.albumArtist(name, name)
+            artist.id > 0 -> QueueSource.artist(artist.id, name)
+            else -> QueueSource(QueueSource.Type.Artist, name, identifier = name)
+        }
+    }
+
     private fun createSongAdapter() {
         val itemLayoutRes =
             if (Preferences.compactArtistSongView) {
@@ -204,7 +222,7 @@ class ArtistDetailFragment :
                 layoutRes = itemLayoutRes,
                 sortMode = SongSortMode.ArtistSongs,
                 callback = this,
-            )
+            ).also { it.queueSource = currentQueueSource() }
     }
 
     private fun setupRecyclerView() {
@@ -223,13 +241,7 @@ class ArtistDetailFragment :
                 headerBinding.title.text = getArtist().displayName()
                 headerBinding.subtitle.text = getArtist().artistInfo(requireContext())
 
-                headerBinding.playAction.setOnClickListener {
-                    playerViewModel.openQueue(visibleSongs(), shuffleMode = OpenShuffleMode.Off)
-                }
-                headerBinding.shuffleAction.setOnClickListener {
-                    playerViewModel.openAndShuffleQueue(visibleSongs())
-                }
-                headerBinding.searchAction?.setOnClickListener { goToSearch() }
+                headerBinding.playAllHeader?.bindLibraryPlayAllHeader(playAllHeaderState)
             }
 
         // Grid albums
@@ -405,11 +417,13 @@ class ArtistDetailFragment :
         val albumText = plurals(R.plurals.albums, albumGrouping.albums.size)
 
         headerAdapter.notifyItemChanged(0)
+        activity?.invalidateOptionsMenu()
         if (!isComposer) {
             loadBiography(artist.name)
         }
 
         allSongs = artist.sortedSongs
+        updatePlayAllHeader()
         applyQuickSearch()
 
         albumHeaderAdapter.updateTitle(albumText)
@@ -437,6 +451,39 @@ class ArtistDetailFragment :
         } else {
             songAdapter.dataSet
         }
+
+    private val playAllScreenType: PlayAllScreenType
+        get() =
+            when {
+                isComposer -> PlayAllScreenType.ComposerDetail
+                isAlbumArtist -> PlayAllScreenType.AlbumArtistDetail
+                else -> PlayAllScreenType.ArtistDetail
+            }
+
+    private fun updatePlayAllHeader() {
+        val artist = getArtist()
+        playAllHeaderState.value =
+            if (artist == Artist.empty || allSongs.isEmpty()) {
+                null
+            } else {
+                LibraryPlayAllHeaderSpec(
+                    songCount = allSongs.size,
+                    sourceName = artist.displayName(),
+                    mode = Preferences.playAllMode(playAllScreenType),
+                    onModeSelected = { mode ->
+                        Preferences.setPlayAllMode(playAllScreenType, mode)
+                        updatePlayAllHeader()
+                    },
+                    onPlay = {
+                        playerViewModel.playAllFromHeader(
+                            songs = visibleSongs(),
+                            source = currentQueueSource(),
+                            mode = Preferences.playAllMode(playAllScreenType),
+                        )
+                    },
+                )
+            }
+    }
 
     private fun applyQuickSearch() {
         if (!::songAdapter.isInitialized) return
@@ -549,7 +596,12 @@ class ArtistDetailFragment :
         artist: Artist,
         menuItem: MenuItem,
         sharedElements: Array<Pair<View, String>>?,
-    ): Boolean = false
+    ): Boolean =
+        if (isAdded && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            artist.onArtistMenu(this, menuItem)
+        } else {
+            false
+        }
 
     override fun artistsMenuItemClick(
         artists: List<Artist>,
@@ -573,7 +625,7 @@ class ArtistDetailFragment :
         songs: List<Song>,
         menuItem: MenuItem,
     ) {
-        songs.onSongsMenu(this, menuItem)
+        songs.onSongsMenu(this, menuItem, currentQueueSource())
     }
 
     override fun onCreateMenu(
@@ -581,15 +633,28 @@ class ArtistDetailFragment :
         menuInflater: MenuInflater,
     ) {
         menuInflater.inflate(R.menu.menu_artist_detail, menu)
-        if (!isLandscape()) {
-            menu.removeItem(R.id.action_search)
-        }
         menu.findItem(R.id.action_horizontal_albums)?.isChecked = Preferences.horizontalArtistAlbums
         menu.findItem(R.id.action_ignore_singles)?.isChecked = Preferences.ignoreSingles
         menu.findItem(R.id.action_toggle_compact_song_view)?.isChecked = Preferences.compactArtistSongView
         if (isComposer) {
             menu.findItem(R.id.action_tag_editor)?.isVisible = false
             menu.findItem(R.id.action_play_info)?.isVisible = false
+        }
+        ArtistImageMenu.prepare(menu, getArtist())
+    }
+
+    override fun onPrepareMenu(menu: Menu) {
+        super.onPrepareMenu(menu)
+        ArtistImageMenu.prepare(menu, getArtist())
+    }
+
+    override fun onArtistImageChanged() {
+        activity?.invalidateOptionsMenu()
+        if (_binding != null && ::headerAdapter.isInitialized) {
+            headerAdapter.notifyItemChanged(0)
+        }
+        if (::similarArtistAdapter.isInitialized) {
+            (similarArtistAdapter.innerAdapter as? ArtistAdapter)?.notifyDataSetChanged()
         }
     }
 

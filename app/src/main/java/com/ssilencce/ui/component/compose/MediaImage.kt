@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -21,6 +22,14 @@ import coil3.compose.rememberConstraintsSizeResolver
 import coil3.request.ImageRequest
 import com.ssilencce.R
 
+/**
+ * Decodes [model] at the size this composable is laid out with and shows [placeholderIcon] until
+ * the image is ready.
+ *
+ * The constraints size resolver must stay attached to the root layout node in every state: Coil
+ * suspends the request until its first layout constraints arrive, so detaching the resolver while
+ * the loading placeholder is shown would leave the request waiting forever.
+ */
 @Composable
 fun MediaImage(
     model: Any?,
@@ -28,32 +37,34 @@ fun MediaImage(
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalPlatformContext.current
     val sizeResolver = rememberConstraintsSizeResolver()
+    val request =
+        remember(model, context, sizeResolver) {
+            ImageRequest
+                .Builder(context)
+                .data(model)
+                .size(sizeResolver)
+                .build()
+        }
     val painter =
         rememberAsyncImagePainter(
-            model =
-                ImageRequest
-                    .Builder(LocalPlatformContext.current)
-                    .data(model)
-                    .size(sizeResolver)
-                    .build(),
+            model = request,
             contentScale = ContentScale.Crop,
         )
     val state by painter.state.collectAsState()
-    when {
-        state is State.Error || state is State.Loading -> {
-            MediaPlaceholder(
-                iconRes = placeholderIcon,
-                modifier = modifier,
-            )
-        }
-
-        else -> {
+    Box(modifier.then(sizeResolver), contentAlignment = Alignment.Center) {
+        if (state is State.Success) {
             Image(
                 painter = painter,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                modifier = modifier.then(sizeResolver),
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            MediaPlaceholder(
+                iconRes = placeholderIcon,
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }

@@ -54,7 +54,10 @@ class TopAppBarLayout
             } else {
                 simpleAppbarBinding =
                     SimpleAppbarLayoutBinding.inflate(LayoutInflater.from(context), this, true)
-                statusBarForeground = MaterialShapeDrawable.createWithElevationOverlay(context)
+                // Aurora keeps the status-bar area fully transparent (no scrim strip).
+                if (!Preferences.isAuroraAppearance) {
+                    statusBarForeground = MaterialShapeDrawable.createWithElevationOverlay(context)
+                }
             }
         }
 

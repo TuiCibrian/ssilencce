@@ -11,6 +11,10 @@ import com.ssilencce.core.model.tag.BatchTagEditPlan
 import com.ssilencce.core.model.tag.BatchWriteReport
 import com.ssilencce.core.model.tag.CoverOperation
 import com.ssilencce.core.model.tag.CoverWriteStatus
+import com.ssilencce.core.model.tag.CustomTagOperation
+import com.ssilencce.core.model.tag.CustomTagRules
+import com.ssilencce.core.model.tag.CustomTagValidationError
+import com.ssilencce.core.model.tag.CustomTagWriteResult
 import com.ssilencce.core.model.tag.FieldOperation
 import com.ssilencce.core.model.tag.FieldWriteResult
 import com.ssilencce.core.model.tag.FieldWriteStatus
@@ -22,6 +26,8 @@ import com.ssilencce.data.local.EditTarget
 import com.ssilencce.data.local.MetadataReader
 import com.ssilencce.data.local.MetadataWriter
 import com.ssilencce.data.local.repository.Repository
+import com.ssilencce.data.local.tags.ExtraTagsIndex
+import com.ssilencce.data.local.tags.ExtraTagsReader
 import com.ssilencce.data.model.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +98,85 @@ data class BatchCoverState(
         get() = action != BatchCoverAction.KEEP
 }
 
+/** One editable custom tag row in the batch tag editor. */
+data class BatchCustomTagRow(
+    val id: Long,
+    val originalName: String? = null,
+    val name: String,
+    val value: String = "",
+    /** Common value when every readable file has the same value, null otherwise. */
+    val originalValue: String? = null,
+    val aggregate: FieldAggregate = FieldAggregate.Absent,
+    val removed: Boolean = false,
+) {
+    val isNew: Boolean
+        get() = originalName == null
+
+    val isUntouchedExisting: Boolean
+        get() =
+            originalName != null &&
+                !removed &&
+                CustomTagRules.normalizeName(name) == CustomTagRules.normalizeName(originalName) &&
+                when (val current = aggregate) {
+                    is FieldAggregate.Common -> value == current.value
+                    FieldAggregate.Varies -> value.isBlank()
+                    FieldAggregate.Absent -> true
+                }
+
+    val hasVariedValue: Boolean
+        get() = aggregate is FieldAggregate.Varies
+}
+
+fun validateBatchCustomTagRows(rows: List<BatchCustomTagRow>): Map<Long, CustomTagValidationError> {
+    val errors = LinkedHashMap<Long, CustomTagValidationError>()
+    val seen = HashMap<String, Long>()
+    for (row in rows) {
+        if (row.removed) continue
+        val untouched = row.isUntouchedExisting
+        val normalized = CustomTagRules.normalizeName(row.name)
+        if (!untouched) {
+            CustomTagRules.nameError(row.name)?.let { errors[row.id] = it }
+        }
+        if (normalized.isNotEmpty()) {
+            if (seen.containsKey(normalized)) {
+                if (row.id !in errors) errors[row.id] = CustomTagValidationError.NAME_DUPLICATE
+            } else {
+                seen[normalized] = row.id
+            }
+        }
+        if (!untouched && row.id !in errors) {
+            CustomTagRules.valueError(row.value)?.let { errors[row.id] = it }
+        }
+    }
+    return errors
+}
+
+fun batchCustomTagOperations(rows: List<BatchCustomTagRow>): Map<String, CustomTagOperation> {
+    val operations = LinkedHashMap<String, CustomTagOperation>()
+    for (row in rows) {
+        val originalName = row.originalName?.let(CustomTagRules::normalizeName)
+        if (row.removed) {
+            if (originalName != null) operations[originalName] = CustomTagOperation.Clear
+            continue
+        }
+        val name = CustomTagRules.normalizeName(row.name)
+        if (name.isEmpty()) continue
+        if (originalName == null) {
+            val value = row.value.trim()
+            if (value.isNotEmpty()) operations[name] = CustomTagOperation.Set(value)
+        } else if (name == originalName) {
+            if (row.isUntouchedExisting) continue
+            val value = row.value.trim()
+            if (value.isNotEmpty()) operations[name] = CustomTagOperation.Set(value)
+        } else {
+            operations[originalName] = CustomTagOperation.Clear
+            val value = row.value.trim()
+            if (value.isNotEmpty()) operations[name] = CustomTagOperation.Set(value)
+        }
+    }
+    return operations
+}
+
 sealed interface BatchTagEditorUiState {
     data class Loading(
         val completed: Int = 0,
@@ -110,9 +195,16 @@ sealed interface BatchTagEditorUiState {
         val perSong: Map<Long, Map<TagEditField, FieldOperation>> = emptyMap(),
         val perFileField: TagEditField? = null,
         val cover: BatchCoverState = BatchCoverState(),
+        val customTags: List<BatchCustomTagRow> = emptyList(),
     ) : BatchTagEditorUiState {
         val changedFieldCount: Int
             get() = BatchTagEditPlan(fields.associate { it.field to it.operation }, perSong).changedFields.size
+
+        val customTagErrors: Map<Long, CustomTagValidationError>
+            get() = validateBatchCustomTagRows(customTags)
+
+        val changedCustomTagCount: Int
+            get() = batchCustomTagOperations(customTags).size
 
         val hasBlankSet: Boolean
             get() =
@@ -125,10 +217,10 @@ sealed interface BatchTagEditorUiState {
             get() = perSong.values.sumOf { operations -> operations.size }
 
         val hasChanges: Boolean
-            get() = changedFieldCount > 0 || cover.hasChange
+            get() = changedFieldCount > 0 || changedCustomTagCount > 0 || cover.hasChange
 
         val canSave: Boolean
-            get() = readableCount > 0 && hasChanges && !hasBlankSet
+            get() = readableCount > 0 && hasChanges && !hasBlankSet && customTagErrors.isEmpty()
     }
 
     data class Writing(
@@ -170,6 +262,7 @@ enum class BatchTagEditorError {
 class BatchTagEditorViewModel(
     private val repository: Repository,
     private val songIds: List<Long>,
+    private val extraTagsIndex: ExtraTagsIndex,
 ) : ViewModel() {
     private val metadataWriter = MetadataWriter()
     private val _state = MutableStateFlow<BatchTagEditorUiState>(BatchTagEditorUiState.Loading())
@@ -184,6 +277,7 @@ class BatchTagEditorViewModel(
     private var undoJob: Job? = null
     private var journal: BatchWriteJournal? = null
     private var originalCoverPreview: Bitmap? = null
+    private var nextCustomTagId = 1L
     private val albumIdBySongId = mutableMapOf<Long, Long>()
 
     @Volatile
@@ -229,6 +323,7 @@ class BatchTagEditorViewModel(
                                 skippedFiles = selection.skippedFiles,
                                 fields = selection.fields,
                                 cover = BatchCoverState(preview = selection.coverPreview),
+                                customTags = selection.customTags,
                             )
                     }
                 } catch (cancellation: CancellationException) {
@@ -366,6 +461,71 @@ class BatchTagEditorViewModel(
             ?: FieldOperation.Keep
     }
 
+    fun addCustomTag() {
+        val ready = _state.value as? BatchTagEditorUiState.Ready ?: return
+        val row =
+            BatchCustomTagRow(
+                id = nextCustomTagId++,
+                name = "",
+                value = "",
+            )
+        _state.value = ready.copy(customTags = ready.customTags + row)
+    }
+
+    fun updateCustomTagName(
+        id: Long,
+        name: String,
+    ) {
+        val ready = _state.value as? BatchTagEditorUiState.Ready ?: return
+        _state.value =
+            ready.copy(
+                customTags =
+                    ready.customTags.map { row ->
+                        if (row.id == id) row.copy(name = name) else row
+                    },
+            )
+    }
+
+    fun updateCustomTagValue(
+        id: Long,
+        value: String,
+    ) {
+        val ready = _state.value as? BatchTagEditorUiState.Ready ?: return
+        _state.value =
+            ready.copy(
+                customTags =
+                    ready.customTags.map { row ->
+                        if (row.id == id) row.copy(value = value) else row
+                    },
+            )
+    }
+
+    fun removeCustomTag(id: Long) {
+        val ready = _state.value as? BatchTagEditorUiState.Ready ?: return
+        _state.value =
+            ready.copy(
+                customTags =
+                    ready.customTags.mapNotNull { row ->
+                        when {
+                            row.id != id -> row
+                            row.isNew -> null
+                            else -> row.copy(removed = true)
+                        }
+                    },
+            )
+    }
+
+    fun restoreCustomTag(id: Long) {
+        val ready = _state.value as? BatchTagEditorUiState.Ready ?: return
+        _state.value =
+            ready.copy(
+                customTags =
+                    ready.customTags.map { row ->
+                        if (row.id == id) row.copy(removed = false) else row
+                    },
+            )
+    }
+
     fun writableUris(): List<Uri> = readableFiles.map { it.song.uri }
 
     fun write(context: Context) {
@@ -396,6 +556,7 @@ class BatchTagEditorViewModel(
             BatchTagEditPlan(
                 common = ready.fields.associate { it.field to it.operation },
                 perSong = ready.perSong,
+                customTags = batchCustomTagOperations(ready.customTags),
             )
         if (!plan.isValid) {
             return
@@ -432,14 +593,22 @@ class BatchTagEditorViewModel(
                             shouldContinue = { !stopRequested },
                         )
                     val fullReport = report.copy(files = report.files + buildSkippedReports(plan, cover.hasChange))
+                    invalidateExtraTags(
+                        fullReport.files
+                            .filter { it.holdsChanges || it.bytesChanged }
+                            .map { it.songId },
+                    )
                     _state.value =
                         BatchTagEditorUiState.Result(
                             report = fullReport,
                             canUndo = journal.hasEntries() && fullReport.files.any { it.holdsChanges },
                         )
                 } catch (cancellation: CancellationException) {
+                    // Some files may already have been touched before the cancellation.
+                    invalidateExtraTags(files.map { it.song.id })
                     throw cancellation
                 } catch (throwable: Throwable) {
+                    invalidateExtraTags(files.map { it.song.id })
                     _state.value =
                         BatchTagEditorUiState.Error(
                             error = BatchTagEditorError.UNEXPECTED,
@@ -477,11 +646,13 @@ class BatchTagEditorViewModel(
                 var restored = 0
                 var failed = 0
                 val restoredAlbumIds = mutableSetOf<Long>()
+                val restoredSongIds = mutableListOf<Long>()
                 entries.forEachIndexed { index, entry ->
                     currentCoroutineContext().ensureActive()
                     if (journal.restore(entry)) {
                         journal.discard(entry)
                         restored++
+                        restoredSongIds += entry.songId
                         albumIdBySongId[entry.songId]?.let { restoredAlbumIds.add(it) }
                     } else {
                         failed++
@@ -491,8 +662,17 @@ class BatchTagEditorViewModel(
                 withContext(Dispatchers.IO) {
                     metadataWriter.refreshAlbumArtwork(restoredAlbumIds, null)
                 }
+                invalidateExtraTags(restoredSongIds)
                 _state.value = BatchTagEditorUiState.Undone(restored = restored, failed = failed)
             }
+    }
+
+    private fun invalidateExtraTags(songIds: Collection<Long>) {
+        if (songIds.isEmpty()) return
+        extraTagsIndex.invalidateSongs(songIds)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { extraTagsIndex.refresh() }
+        }
     }
 
     fun onUndoUnavailable() {
@@ -529,6 +709,8 @@ class BatchTagEditorViewModel(
             val missing = mutableListOf<Long>()
             val skipped = mutableListOf<BatchSkippedFile>()
             val accumulators = TagEditField.entries.associateWith { FieldAccumulator() }
+            val customTagNames = LinkedHashSet<String>()
+            val customTagFileValues = mutableListOf<Map<String, String>>()
 
             ids.forEachIndexed { index, id ->
                 currentCoroutineContext().ensureActive()
@@ -553,6 +735,15 @@ class BatchTagEditorViewModel(
                 values.forEach { (field, value) ->
                     accumulators.getValue(field).add(value)
                 }
+                val fileCustomTags =
+                    ExtraTagsReader
+                        .fromPropertyMap(reader.all())
+                        .customTags
+                        .mapValues { (_, tagValues) ->
+                            tagValues.joinToString(CustomTagRules.DISPLAY_VALUE_SEPARATOR)
+                        }
+                customTagNames.addAll(fileCustomTags.keys)
+                customTagFileValues.add(fileCustomTags)
                 readable.add(
                     BatchTagFile(
                         song = song,
@@ -578,8 +769,34 @@ class BatchTagEditorViewModel(
                         ?.data
                         ?.let { decodeCoverBytes(it) }
                 }
-            PreparedSelection(readable, unreadable, missing, skipped, fields, coverPreview)
+            val customRows =
+                customTagNames
+                    .sortedWith(String.CASE_INSENSITIVE_ORDER)
+                    .mapIndexed { index, name ->
+                        val tagValues = customTagFileValues.map { it[name] }
+                        val aggregate = aggregateCustomTagValues(tagValues)
+                        BatchCustomTagRow(
+                            id = index + 1L,
+                            originalName = name,
+                            name = name,
+                            value = (aggregate as? FieldAggregate.Common)?.value.orEmpty(),
+                            originalValue = (aggregate as? FieldAggregate.Common)?.value,
+                            aggregate = aggregate,
+                        )
+                    }
+            nextCustomTagId = (customRows.maxOfOrNull { it.id } ?: 0L) + 1L
+            PreparedSelection(readable, unreadable, missing, skipped, fields, coverPreview, customRows)
         }
+
+    private fun aggregateCustomTagValues(values: List<String?>): FieldAggregate {
+        if (values.isEmpty()) return FieldAggregate.Absent
+        val first = values.first()
+        return if (first != null && values.all { it != null && it == first }) {
+            FieldAggregate.Common(first)
+        } else {
+            FieldAggregate.Varies
+        }
+    }
 
     private fun buildSkippedReports(
         plan: BatchTagEditPlan,
@@ -613,6 +830,10 @@ class BatchTagEditorViewModel(
             detail = detail,
             overrides = plan.perSong[songId].orEmpty(),
             coverStatus = if (coverRequested) CoverWriteStatus.NOT_ATTEMPTED else CoverWriteStatus.KEPT,
+            customTags =
+                filePlan.customTags.map { (name, operation) ->
+                    CustomTagWriteResult(name, operation, FieldWriteStatus.NOT_ATTEMPTED)
+                },
         )
     }
 
@@ -637,6 +858,7 @@ class BatchTagEditorViewModel(
         val skippedFiles: List<BatchSkippedFile>,
         val fields: List<BatchFieldState>,
         val coverPreview: Bitmap?,
+        val customTags: List<BatchCustomTagRow>,
     )
 
     private class FieldAccumulator {

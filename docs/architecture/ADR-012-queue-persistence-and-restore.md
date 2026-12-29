@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by ADR-076 (active named queues are authoritative) and ADR-088 (run 12
+fw12e): saves coalesce per main-loop turn without a debounce timer, the serialized writer also
+commits playback preferences scoped by active queue id, and restore prefers the active
+named-queue snapshot over the legacy `QueueEntity` fallback. The 500 ms debounce wording below
+is superseded by ADR-088.
 
 ## Context
 
@@ -27,9 +31,12 @@ items), so it must be stored efficiently and restored asynchronously without blo
 - Restore through `PersistentStorage`:
   - asynchronous restoration with a `RestorationState` machine (`waitForRestoration`,
     `waitForMediaItems`),
-  - saves debounced at 500 ms, with playlist intent retained across pause and an immediate final
-    immutable snapshot on service teardown; one application-owned writer orders all queue
-    writes and restoration waits for earlier writes (ADR-045),
+  - saves coalesced into one immediate snapshot on the next main-loop turn (no debounce timer,
+    no per-frame writes), with playlist intent retained across pause and an immediate final
+    immutable snapshot on service teardown; one application-owned writer commits the active
+    named-queue rows plus the legacy mirror in one Room transaction and the playback
+    preferences synchronously on IO, and restoration drains earlier writes first (ADR-045,
+    ADR-088),
   - saves skipped while restoring,
   - one occurrence-aware saved-to-restored map drives both the resume index and the saved
     shuffle order; surviving positions keep their relative shuffled sequence,

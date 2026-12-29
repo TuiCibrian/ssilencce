@@ -17,139 +17,173 @@
 
 package com.ssilencce.ui.component.preferences.dialog
 
-import android.app.Dialog
 import android.content.Context
-import android.content.DialogInterface
-import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
-import android.widget.TextView
-import androidx.fragment.app.DialogFragment
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.viewpager.widget.PagerAdapter
 import androidx.viewpager.widget.ViewPager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
-import com.ssilencce.core.model.player.PlayerColorSchemeMode
-import com.ssilencce.core.model.player.PlayerTransition
 import com.ssilencce.core.model.theme.NowPlayingScreen
-import com.ssilencce.databinding.PreferenceDialogNowPlayingScreenBinding
 import com.ssilencce.databinding.PreferenceDialogNowPlayingScreenItemBinding
 import com.ssilencce.extensions.dp
-import com.ssilencce.extensions.resources.hide
+import com.ssilencce.ui.component.compose.container.AuroraActionRow
+import com.ssilencce.ui.component.compose.container.AuroraChoiceOption
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.ChoiceModal
 import com.ssilencce.util.Preferences
 
-class NowPlayingScreenPreferenceDialog :
-    DialogFragment(),
-    ViewPager.OnPageChangeListener,
-    AdapterView.OnItemSelectedListener {
-    private var _binding: PreferenceDialogNowPlayingScreenBinding? = null
-    private val binding get() = requireNotNull(_binding)
+/**
+ * Now Playing screen preview. The shared Aurora sheet hosts the same ViewPager preview; the two
+ * former spinner selections are shared centred choice modals now. Color scheme and transition
+ * still persist immediately, and the screen style persists when Done is pressed.
+ */
+class NowPlayingScreenPreferenceDialog : AuroraSheetDialogFragment() {
+    @Composable
+    override fun SheetContent() {
+        val context = LocalContext.current
+        var position by remember { mutableIntStateOf(Preferences.nowPlayingScreen.ordinal) }
+        val currentScreen = NowPlayingScreen.entries[position]
+        val aurora = Preferences.isAuroraAppearance
+        val supportedSchemes = currentScreen.supportedColorSchemes
+        val supportedTransitions = currentScreen.supportedTransitions
+        var selectedScheme by remember(currentScreen) {
+            mutableStateOf(Preferences.getNowPlayingColorSchemeMode(currentScreen))
+        }
+        var selectedTransition by remember(currentScreen) {
+            mutableStateOf(Preferences.getNowPlayingTransition(currentScreen))
+        }
+        var showSchemePicker by remember { mutableStateOf(false) }
+        var showTransitionPicker by remember { mutableStateOf(false) }
 
-    private var viewPagerAdapter: NowPlayingScreenAdapter? = null
-    private var colorSchemeAdapter: ColorSchemeAdapter? = null
-    private var transitionAdapter: TransitionAdapter? = null
+        PreferenceSheetScaffold(
+            title = stringResource(R.string.now_playing_screen_title),
+            onDone = {
+                Preferences.nowPlayingScreen = NowPlayingScreen.entries[position]
+                dismissAllowingStateLoss()
+            },
+        ) {
+            AndroidView(
+                factory = { viewContext ->
+                    ViewPager(viewContext).apply {
+                        id = R.id.now_playing_screen_view_pager
+                        clipToPadding = false
+                        setPadding(
+                            56.dp(resources),
+                            0,
+                            56.dp(resources),
+                            0,
+                        )
+                        pageMargin = 32.dp(resources)
+                        adapter = NowPlayingScreenAdapter(context)
+                        currentItem = position
+                        addOnPageChangeListener(
+                            object : ViewPager.OnPageChangeListener {
+                                override fun onPageScrolled(
+                                    position: Int,
+                                    positionOffset: Float,
+                                    positionOffsetPixels: Int,
+                                ) {}
 
-    private var viewPagerPosition = 0
+                                override fun onPageSelected(newPosition: Int) {
+                                    position = newPosition
+                                }
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        _binding = PreferenceDialogNowPlayingScreenBinding.inflate(layoutInflater)
-
-        viewPagerAdapter = NowPlayingScreenAdapter(requireContext())
-        binding.nowPlayingScreenViewPager.adapter = viewPagerAdapter
-        binding.nowPlayingScreenViewPager.addOnPageChangeListener(this)
-        binding.nowPlayingScreenViewPager.pageMargin = 32.dp(resources)
-        binding.nowPlayingScreenViewPager.currentItem = Preferences.nowPlayingScreen.ordinal
-
-        colorSchemeAdapter = ColorSchemeAdapter(requireContext(), mutableListOf())
-        binding.colorScheme.setAdapter(colorSchemeAdapter)
-        binding.colorScheme.onItemSelectedListener = this
-        updateColorScheme()
-
-        transitionAdapter = TransitionAdapter(requireContext(), mutableListOf())
-        binding.transition.setAdapter(transitionAdapter)
-        binding.transition.onItemSelectedListener =
-            object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(
-                    parent: AdapterView<*>?,
-                    view: View?,
-                    position: Int,
-                    id: Long,
-                ) {
-                    val currentItem = NowPlayingScreen.entries.getOrNull(viewPagerPosition)
-                    val selectedTransition = transitionAdapter?.transitions?.getOrNull(position)
-                    if (currentItem != null && selectedTransition != null) {
-                        Preferences.setNowPlayingTransition(currentItem, selectedTransition)
+                                override fun onPageScrollStateChanged(state: Int) {}
+                            },
+                        )
                     }
-                }
+                },
+                update = { pager ->
+                    if (pager.currentItem != position) {
+                        pager.currentItem = position
+                    }
+                },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(240.dp),
+            )
 
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-            }
-        updateTransition()
-
-        return MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.now_playing_screen_title)
-            .setView(binding.root)
-            .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
-                Preferences.nowPlayingScreen = NowPlayingScreen.entries[viewPagerPosition]
-            }.setNegativeButton(android.R.string.cancel, null)
-            .create()
-    }
-
-    override fun onPageScrolled(
-        position: Int,
-        positionOffset: Float,
-        positionOffsetPixels: Int,
-    ) {}
-
-    override fun onPageSelected(position: Int) {
-        viewPagerPosition = position
-        updateColorScheme()
-        updateTransition()
-    }
-
-    override fun onPageScrollStateChanged(state: Int) {}
-
-    override fun onItemSelected(
-        parent: AdapterView<*>?,
-        view: View?,
-        position: Int,
-        id: Long,
-    ) {
-        if (Preferences.isAuroraAppearance) return
-        val currentItem = NowPlayingScreen.entries.getOrNull(viewPagerPosition)
-        if (currentItem != null) {
-            val selectedScheme = colorSchemeAdapter?.schemes?.getOrNull(position)
-            if (selectedScheme != null) {
-                Preferences.setNowPlayingColorSchemeMode(currentItem, selectedScheme)
-            }
+            AuroraActionRow(
+                label = stringResource(R.string.player_color_scheme_title),
+                summary =
+                    if (aurora) {
+                        stringResource(R.string.aurora_saved_player_colors)
+                    } else {
+                        stringResource(selectedScheme.titleRes)
+                    },
+                enabled = !aurora && supportedSchemes.size > 1,
+                showChevron = !aurora && supportedSchemes.size > 1,
+                onClick = { showSchemePicker = true },
+            )
+            AuroraActionRow(
+                label = stringResource(R.string.player_transition_title),
+                summary = stringResource(selectedTransition.nameRes),
+                enabled = supportedTransitions.size > 1,
+                showChevron = supportedTransitions.size > 1,
+                onClick = { showTransitionPicker = true },
+            )
         }
-    }
 
-    override fun onNothingSelected(parent: AdapterView<*>?) {}
-
-    private fun updateColorScheme() {
-        val currentItem = NowPlayingScreen.entries.getOrNull(viewPagerPosition)
-        if (currentItem != null) {
-            val supportedSchemes = currentItem.supportedColorSchemes
-            val selectedScheme = Preferences.getNowPlayingColorSchemeMode(currentItem)
-            colorSchemeAdapter?.submitList(supportedSchemes)
-            binding.colorScheme.isEnabled = !Preferences.isAuroraAppearance && supportedSchemes.size > 1
-            if (Preferences.isAuroraAppearance) binding.colorScheme.contentDescription = getString(R.string.aurora_saved_player_colors)
-            binding.colorScheme.setSelection(supportedSchemes.indexOf(selectedScheme))
+        if (showSchemePicker) {
+            ChoiceModal(
+                title = stringResource(R.string.player_color_scheme_title),
+                options =
+                    supportedSchemes.map { scheme ->
+                        AuroraChoiceOption(
+                            key = scheme.name,
+                            label = stringResource(scheme.titleRes),
+                            summary = stringResource(scheme.descriptionRes),
+                        )
+                    },
+                selectedKeys = setOf(selectedScheme.name),
+                onDismissRequest = { showSchemePicker = false },
+                dismissLabel = stringResource(R.string.close_action),
+                onSelect = { option ->
+                    supportedSchemes.firstOrNull { it.name == option.key }?.let { scheme ->
+                        selectedScheme = scheme
+                        Preferences.setNowPlayingColorSchemeMode(currentScreen, scheme)
+                    }
+                    showSchemePicker = false
+                },
+            )
         }
-    }
 
-    private fun updateTransition() {
-        val currentItem = NowPlayingScreen.entries.getOrNull(viewPagerPosition)
-        if (currentItem != null) {
-            val supportedTransitions = currentItem.supportedTransitions
-            val selectedTransition = Preferences.getNowPlayingTransition(currentItem)
-            transitionAdapter?.submitList(supportedTransitions)
-            binding.transition.isEnabled = supportedTransitions.size > 1
-            binding.transition.setSelection(supportedTransitions.indexOf(selectedTransition))
+        if (showTransitionPicker) {
+            ChoiceModal(
+                title = stringResource(R.string.player_transition_title),
+                options =
+                    supportedTransitions.map { transition ->
+                        AuroraChoiceOption(
+                            key = transition.name,
+                            label = stringResource(transition.nameRes),
+                        )
+                    },
+                selectedKeys = setOf(selectedTransition.name),
+                onDismissRequest = { showTransitionPicker = false },
+                dismissLabel = stringResource(R.string.close_action),
+                onSelect = { option ->
+                    supportedTransitions.firstOrNull { it.name == option.key }?.let { transition ->
+                        selectedTransition = transition
+                        Preferences.setNowPlayingTransition(currentScreen, transition)
+                    }
+                    showTransitionPicker = false
+                },
+            )
         }
     }
 
@@ -186,85 +220,5 @@ class NowPlayingScreenPreferenceDialog :
         ): Boolean = view === `object`
 
         override fun getPageTitle(position: Int): CharSequence = context.getString(NowPlayingScreen.entries[position].titleRes)
-    }
-
-    class ColorSchemeAdapter(
-        context: Context,
-        val schemes: List<PlayerColorSchemeMode>,
-    ) : ArrayAdapter<PlayerColorSchemeMode>(context, android.R.layout.simple_list_item_1, schemes) {
-        private val inflater = LayoutInflater.from(context)
-
-        override fun getDropDownView(
-            position: Int,
-            convertView: View?,
-            parent: ViewGroup,
-        ): View {
-            val view = convertView ?: inflater.inflate(R.layout.item_dialog_list, parent, false)
-            val titleView = view.findViewById<TextView>(R.id.title)
-            val descriptionView = view.findViewById<TextView>(R.id.text)
-            val iconView = view.findViewById<View>(R.id.icon_view)
-            iconView?.hide()
-
-            getItem(position)?.let {
-                titleView?.setText(it.titleRes)
-                descriptionView?.setText(it.descriptionRes)
-            }
-
-            return view
-        }
-
-        override fun getView(
-            position: Int,
-            convertView: View?,
-            parent: ViewGroup,
-        ): View {
-            val view = super.getView(position, convertView, parent) as TextView
-            val item = getItem(position)
-            view.text = if (Preferences.isAuroraAppearance) view.context.getString(R.string.aurora_saved_player_colors) else item?.titleRes?.let { view.context.getString(it) } ?: ""
-            return view
-        }
-
-        fun submitList(newList: List<PlayerColorSchemeMode>) {
-            clear()
-            addAll(newList)
-            notifyDataSetChanged()
-        }
-    }
-
-    class TransitionAdapter(
-        context: Context,
-        val transitions: List<PlayerTransition>,
-    ) : ArrayAdapter<PlayerTransition>(context, android.R.layout.simple_list_item_1, transitions) {
-        override fun getDropDownView(
-            position: Int,
-            convertView: View?,
-            parent: ViewGroup,
-        ): View {
-            val dropDownView = super.getDropDownView(position, convertView, parent)
-            val item = getItem(position)
-            if (item != null) {
-                (dropDownView as? TextView)?.setText(item.nameRes)
-            }
-            return dropDownView
-        }
-
-        override fun getView(
-            position: Int,
-            convertView: View?,
-            parent: ViewGroup,
-        ): View {
-            val view = super.getView(position, convertView, parent)
-            val item = getItem(position)
-            if (item != null) {
-                (view as? TextView)?.setText(item.nameRes)
-            }
-            return view
-        }
-
-        fun submitList(newList: List<PlayerTransition>) {
-            clear()
-            addAll(newList)
-            notifyDataSetChanged()
-        }
     }
 }

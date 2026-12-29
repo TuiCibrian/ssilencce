@@ -28,11 +28,11 @@ import android.view.View
 import androidx.core.app.ActivityCompat
 import androidx.core.app.ActivityCompat.requestPermissions
 import androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale
-import com.google.android.material.snackbar.Snackbar
 import com.ssilencce.R
 import com.ssilencce.extensions.hasR
 import com.ssilencce.extensions.hasT
 import com.ssilencce.extensions.rootView
+import com.ssilencce.ui.component.feedback.AuroraFeedback
 
 abstract class AbsBaseActivity : AbsThemeActivity() {
     private lateinit var permissions: Array<String>
@@ -105,21 +105,22 @@ abstract class AbsBaseActivity : AbsThemeActivity() {
                         shouldShowRequestPermissionRationale(this, WRITE_EXTERNAL_STORAGE)
                     ) {
                         // LastFmUser has deny from permission dialog
-                        Snackbar
-                            .make(snackBarContainer, getPermissionDeniedMessage(), Snackbar.LENGTH_SHORT)
-                            .setAction(R.string.action_grant) { requestPermissions() }
-                            .show()
+                        AuroraFeedback.showAction(
+                            text = getPermissionDeniedMessage(),
+                            actionLabelRes = R.string.action_grant,
+                        ) { requestPermissions() }
                     } else {
                         // LastFmUser has deny permission and checked never show permission dialog so you can redirect to Application settings page
-                        Snackbar
-                            .make(snackBarContainer, getPermissionDeniedMessage(), Snackbar.LENGTH_INDEFINITE)
-                            .setAction(R.string.settings_title) {
-                                startActivity(
-                                    Intent()
-                                        .setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                                        .setData(Uri.fromParts("package", packageName, null)),
-                                )
-                            }.show()
+                        AuroraFeedback.showAction(
+                            text = getPermissionDeniedMessage(),
+                            actionLabelRes = R.string.settings_title,
+                        ) {
+                            startActivity(
+                                Intent()
+                                    .setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                    .setData(Uri.fromParts("package", packageName, null)),
+                            )
+                        }
                     }
                     return
                 }
@@ -131,11 +132,12 @@ abstract class AbsBaseActivity : AbsThemeActivity() {
                 if (grantResult != PackageManager.PERMISSION_GRANTED) {
                     if (shouldShowRequestPermissionRationale(this, BLUETOOTH_CONNECT)) {
                         // LastFmUser has deny from permission dialog
-                        Snackbar
-                            .make(snackBarContainer, R.string.permission_bluetooth_denied, Snackbar.LENGTH_SHORT)
-                            .setAction(R.string.action_grant) {
-                                requestPermissions(this, arrayOf(BLUETOOTH_CONNECT), BLUETOOTH_PERMISSION_REQUEST)
-                            }.show()
+                        AuroraFeedback.showAction(
+                            text = getString(R.string.permission_bluetooth_denied),
+                            actionLabelRes = R.string.action_grant,
+                        ) {
+                            requestPermissions(this, arrayOf(BLUETOOTH_CONNECT), BLUETOOTH_PERMISSION_REQUEST)
+                        }
                     }
                 }
             }

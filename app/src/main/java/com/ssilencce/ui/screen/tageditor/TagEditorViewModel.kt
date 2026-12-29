@@ -11,10 +11,13 @@ import androidx.lifecycle.liveData
 import androidx.lifecycle.viewModelScope
 import com.kyant.taglib.Picture
 import com.ssilencce.coil.CustomArtistImageManager
+import com.ssilencce.core.model.tag.CustomTagOperation
 import com.ssilencce.data.local.EditTarget
 import com.ssilencce.data.local.MetadataReader
 import com.ssilencce.data.local.MetadataWriter
 import com.ssilencce.data.local.repository.Repository
+import com.ssilencce.data.local.tags.ExtraTagsIndex
+import com.ssilencce.data.local.tags.ExtraTagsReader
 import com.ssilencce.data.model.Artist
 import com.ssilencce.data.remote.musicbrainz.artworkUrl
 import com.ssilencce.data.remote.musicbrainz.model.MusicBrainzRecording
@@ -32,6 +35,7 @@ class TagEditorViewModel(
     private val repository: Repository,
     private val customArtistImageManager: CustomArtistImageManager,
     private val target: EditTarget,
+    private val extraTagsIndex: ExtraTagsIndex,
 ) : ViewModel() {
     private val ioHandler =
         CoroutineExceptionHandler { _, throwable ->
@@ -77,6 +81,7 @@ class TagEditorViewModel(
     fun write(
         context: Context,
         propertyMap: Map<String, String?>,
+        customTagOperations: Map<String, CustomTagOperation> = emptyMap(),
     ) = liveData(Dispatchers.IO) {
         emit(SaveTagsResult(isLoading = true, isSuccess = false))
         val writeResult =
@@ -92,6 +97,7 @@ class TagEditorViewModel(
             } else {
                 try {
                     metadataWriter.propertyMap(propertyMap)
+                    metadataWriter.customTagOperations(customTagOperations)
                     metadataWriter.write(context, writableTarget)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
@@ -107,6 +113,17 @@ class TagEditorViewModel(
                     null
                 }
             }
+        if (writeResult != null) {
+            // Any file whose descriptor was opened may have changed bytes, including a failed
+            // custom-tag read-back; keep the shared tags index in sync even when save failed.
+            val songIds = writeResult.touched.map { it.id }
+            if (songIds.isNotEmpty()) {
+                extraTagsIndex.invalidateSongs(songIds)
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching { extraTagsIndex.refresh() }
+                }
+            }
+        }
         if (writeResult != null) {
             emit(
                 SaveTagsResult(
@@ -143,6 +160,7 @@ class TagEditorViewModel(
                             lyricist = metadataReader.merge(MetadataReader.LYRICIST),
                             arranger = metadataReader.merge(MetadataReader.ARRANGER),
                             comment = metadataReader.value(MetadataReader.COMMENT),
+                            customTags = ExtraTagsReader.customTags(metadataReader.all()),
                         )
                     _tagResult.postValue(newValue)
                 }

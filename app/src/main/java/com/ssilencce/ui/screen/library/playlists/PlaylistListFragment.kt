@@ -30,9 +30,12 @@ import com.ssilencce.R
 import com.ssilencce.core.model.GridViewType
 import com.ssilencce.core.sort.PlaylistSortMode
 import com.ssilencce.data.local.room.PlaylistWithSongs
+import com.ssilencce.data.model.ContentType
+import com.ssilencce.extensions.navigation.detailArgs
 import com.ssilencce.extensions.navigation.playlistDetailArgs
 import com.ssilencce.ui.IPlaylistCallback
 import com.ssilencce.ui.adapters.PlaylistAdapter
+import com.ssilencce.ui.adapters.PlaylistHeaderItem
 import com.ssilencce.ui.component.base.AbsRecyclerViewCustomGridSizeFragment
 import com.ssilencce.ui.component.base.QuickSearchable
 import com.ssilencce.ui.component.base.matchesQuickSearch
@@ -41,6 +44,7 @@ import com.ssilencce.ui.component.menu.onPlaylistsMenu
 import com.ssilencce.ui.dialogs.playlists.CreatePlaylistDialog
 import com.ssilencce.ui.dialogs.playlists.ImportPlaylistDialog
 import com.ssilencce.ui.screen.library.ReloadType
+import com.ssilencce.util.Preferences
 
 /**
  * @author Christians M. A. (mardous)
@@ -50,7 +54,6 @@ class PlaylistListFragment :
     IPlaylistCallback,
     QuickSearchable {
     override val titleRes: Int = R.string.playlists_label
-    override val isShuffleVisible: Boolean = false
     override val emptyMessageRes: Int
         get() = R.string.no_device_playlists
 
@@ -98,6 +101,30 @@ class PlaylistListFragment :
                     listOf(playlist.playlistEntity.playlistName).matchesQuickSearch(quickSearchQuery)
                 }
             }
+        adapter?.showEmptyState = allPlaylists.isEmpty()
+    }
+
+    private fun onHeaderClick(item: PlaylistHeaderItem) {
+        when (item) {
+            PlaylistHeaderItem.AllSongs -> {
+                if (Preferences.isAuroraAppearance) {
+                    mainActivity.navigateAuroraDestination(R.id.nav_songs)
+                } else {
+                    findNavController().navigate(R.id.nav_songs)
+                }
+            }
+
+            else -> {
+                item.contentType?.let { contentType ->
+                    findNavController().navigate(R.id.nav_detail_list, detailArgs(contentType))
+                }
+            }
+        }
+    }
+
+    private fun showNewPlaylistDialog() {
+        CreatePlaylistDialog()
+            .show(childFragmentManager, "NEW_PLAYLIST")
     }
 
     override fun onResume() {
@@ -105,12 +132,27 @@ class PlaylistListFragment :
         libraryViewModel.forceReload(ReloadType.Playlists)
     }
 
-    override fun createLayoutManager(): GridLayoutManager = GridLayoutManager(requireContext(), gridSize)
+    override fun createLayoutManager(): GridLayoutManager =
+        GridLayoutManager(requireContext(), gridSize).apply {
+            spanSizeLookup =
+                object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int): Int = if (adapter?.isHeaderPosition(position) == true) spanCount else 1
+                }
+        }
 
     override fun createAdapter(): PlaylistAdapter {
         notifyLayoutResChanged(itemLayoutRes)
         val dataSet = adapter?.dataSet ?: ArrayList()
-        return PlaylistAdapter(mainActivity, dataSet, itemLayoutRes, this)
+        return PlaylistAdapter(
+            mainActivity,
+            dataSet,
+            itemLayoutRes,
+            this,
+            onHeaderClick = ::onHeaderClick,
+            onNewPlaylist = ::showNewPlaylistDialog,
+        ).apply {
+            showEmptyState = allPlaylists.isEmpty()
+        }
     }
 
     override fun playlistClick(playlist: PlaylistWithSongs) {

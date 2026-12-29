@@ -22,48 +22,79 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.ssilencce.R
 import com.ssilencce.extensions.getShareSongIntent
 import com.ssilencce.extensions.launchAndRepeatWithViewLifecycle
 import com.ssilencce.extensions.navigation.songDetailArgs
 import com.ssilencce.extensions.toChooser
+import com.ssilencce.ui.IScrollHelper
 import com.ssilencce.ui.component.base.AbsMainActivityFragment
-import com.ssilencce.ui.component.compose.BottomSheetDialogSurface
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
 import com.ssilencce.ui.dialogs.playlists.AddToPlaylistDialog
 import com.ssilencce.ui.dialogs.songs.DeleteSongsDialog
 import com.ssilencce.ui.screen.MainActivity
 import com.ssilencce.ui.screen.player.PlayerViewModel
 import com.ssilencce.ui.theme.SsilencceTheme
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
-class QueueFragment : BottomSheetDialogFragment() {
+class QueueFragment : AuroraSheetDialogFragment() {
     private val playerViewModel: PlayerViewModel by activityViewModel()
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val dialog = super.onCreateDialog(savedInstanceState) as BottomSheetDialog
-        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        dialog.behavior.skipCollapsed = true
-        return dialog
-    }
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        super.onCreateDialog(savedInstanceState).apply {
+            window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View = createQueueView(asDialog = true)
+    @Composable
+    override fun SheetContent() {
+        AuroraSheetSurface {
+            QueueScreen(
+                contentVisible = true,
+                initialQueueId = arguments?.getString(ARG_QUEUE_ID),
+                onAddToPlaylistClick = { songs ->
+                    AddToPlaylistDialog
+                        .create(songs)
+                        .show(childFragmentManager, "ADD_TO_PLAYLIST")
+                },
+                onDeleteSongClick = { song ->
+                    DeleteSongsDialog
+                        .create(song)
+                        .show(childFragmentManager, "DELETE_SONGS")
+                },
+                onShareClick = { song ->
+                    startActivity(
+                        requireContext()
+                            .getShareSongIntent(song)
+                            .toChooser(getString(R.string.action_share)),
+                    )
+                },
+                onDetailsClick = { song ->
+                    findNavController()
+                        .navigate(R.id.nav_song_details, songDetailArgs(song))
+                },
+                onCloseClick = null,
+                scrollToCurrentTrack = null,
+                followShellChrome = false,
+            )
+        }
+    }
 
     override fun onViewCreated(
         view: View,
         savedInstanceState: Bundle?,
     ) {
         super.onViewCreated(view, savedInstanceState)
+        // A queue opened for browsing must stay open even when the active playback queue is empty.
+        if (arguments?.getString(ARG_QUEUE_ID) != null) return
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
             playerViewModel.queueFlow.collect { queue ->
                 if (queue.isEmpty()) {
@@ -72,14 +103,31 @@ class QueueFragment : BottomSheetDialogFragment() {
             }
         }
     }
+
+    companion object {
+        const val ARG_QUEUE_ID = "queueId"
+    }
 }
 
-class AuroraQueueFragment : AbsMainActivityFragment() {
+class AuroraQueueFragment :
+    AbsMainActivityFragment(),
+    IScrollHelper {
+    private val scrollToCurrentTrackRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    override fun scrollToTop() {
+        scrollToCurrentTrackRequests.tryEmit(Unit)
+    }
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
-    ): View = createQueueView(asDialog = false, onCloseClick = { findNavController().navigateUp() })
+    ): View =
+        createQueueView(
+            onCloseClick = { findNavController().navigateUp() },
+            scrollToCurrentTrack = scrollToCurrentTrackRequests,
+            initialQueueId = arguments?.getString(QueueFragment.ARG_QUEUE_ID),
+        )
 
     override fun onCreateMenu(
         menu: android.view.Menu,
@@ -90,41 +138,41 @@ class AuroraQueueFragment : AbsMainActivityFragment() {
 }
 
 private fun Fragment.createQueueView(
-    asDialog: Boolean,
     onCloseClick: (() -> Unit)? = null,
+    scrollToCurrentTrack: SharedFlow<Unit>? = null,
+    initialQueueId: String? = null,
 ): ComposeView =
     ComposeView(requireContext()).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             SsilencceTheme {
-                val content: @androidx.compose.runtime.Composable () -> Unit = {
-                    QueueScreen(
-                        contentVisible = asDialog || (activity as? MainActivity)?.isAuroraContentVisible != false,
-                        onAddToPlaylistClick = { songs ->
-                            AddToPlaylistDialog
-                                .create(songs)
-                                .show(childFragmentManager, "ADD_TO_PLAYLIST")
-                        },
-                        onDeleteSongClick = { song ->
-                            DeleteSongsDialog
-                                .create(song)
-                                .show(childFragmentManager, "DELETE_SONGS")
-                        },
-                        onShareClick = { song ->
-                            startActivity(
-                                requireContext()
-                                    .getShareSongIntent(song)
-                                    .toChooser(getString(R.string.action_share)),
-                            )
-                        },
-                        onDetailsClick = { song ->
-                            findNavController()
-                                .navigate(R.id.nav_song_details, songDetailArgs(song))
-                        },
-                        onCloseClick = onCloseClick,
-                    )
-                }
-                if (asDialog) BottomSheetDialogSurface { content() } else content()
+                QueueScreen(
+                    contentVisible = (activity as? MainActivity)?.isAuroraContentVisible != false,
+                    initialQueueId = initialQueueId,
+                    onAddToPlaylistClick = { songs ->
+                        AddToPlaylistDialog
+                            .create(songs)
+                            .show(childFragmentManager, "ADD_TO_PLAYLIST")
+                    },
+                    onDeleteSongClick = { song ->
+                        DeleteSongsDialog
+                            .create(song)
+                            .show(childFragmentManager, "DELETE_SONGS")
+                    },
+                    onShareClick = { song ->
+                        startActivity(
+                            requireContext()
+                                .getShareSongIntent(song)
+                                .toChooser(getString(R.string.action_share)),
+                        )
+                    },
+                    onDetailsClick = { song ->
+                        findNavController()
+                            .navigate(R.id.nav_song_details, songDetailArgs(song))
+                    },
+                    onCloseClick = onCloseClick,
+                    scrollToCurrentTrack = scrollToCurrentTrack,
+                )
             }
         }
     }

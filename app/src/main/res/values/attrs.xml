@@ -29,6 +29,11 @@
         <attr name="android:fontFamily" />
     </declare-styleable>
 
+    <declare-styleable name="AuroraEmptyStateView">
+        <attr name="emptyIcon" format="reference" />
+        <attr name="emptyTitle" format="string" />
+    </declare-styleable>
+
     <declare-styleable name="SsilencceShapeableImageView">
         <attr name="ssilencceCornerSize" format="dimension" />
         <attr name="circleShape" format="boolean" />

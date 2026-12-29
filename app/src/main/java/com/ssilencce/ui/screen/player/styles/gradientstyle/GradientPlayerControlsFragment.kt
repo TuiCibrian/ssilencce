@@ -42,6 +42,7 @@ import com.ssilencce.ui.component.base.AbsPlayerControlsFragment
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_NEXT
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
 import com.ssilencce.ui.component.views.MusicSlider
+import com.ssilencce.ui.screen.player.ShuffleModeDialogFragment
 
 class GradientPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_gradient_player_playback_controls) {
     private var _binding: FragmentGradientPlayerPlaybackControlsBinding? = null
@@ -52,6 +53,9 @@ class GradientPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragme
 
     override val repeatButton: MaterialButton
         get() = binding.repeatButton
+
+    override val queueRepeatButton: MaterialButton
+        get() = binding.queueRepeatButton
 
     override val shuffleButton: MaterialButton
         get() = binding.shuffleButton
@@ -106,8 +110,8 @@ class GradientPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragme
     override fun onClick(view: View) {
         super.onClick(view)
         when (view) {
-            binding.shuffleButton -> playerViewModel.toggleShuffleMode()
-            binding.repeatButton -> playerViewModel.cycleRepeatMode()
+            binding.shuffleButton -> ShuffleModeDialogFragment.show(requireActivity().supportFragmentManager)
+            binding.repeatButton -> showRepeatOptions()
             binding.playPauseButton -> playerViewModel.togglePlayPause()
         }
     }
@@ -132,6 +136,13 @@ class GradientPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragme
                 scheme.onSurfaceColor,
                 scheme.onSurfaceVariantColor,
             )
+        val oldQueueRepeatColor = getPlaybackControlsColor(isQueueRepeatModeOn)
+        val newQueueRepeatColor =
+            getPlaybackControlsColor(
+                isQueueRepeatModeOn,
+                scheme.onSurfaceColor,
+                scheme.onSurfaceVariantColor,
+            )
 
         return listOfNotNull(
             binding.progressSlider.progressView?.tintTarget(oldSliderColor, scheme.onSurfaceColor),
@@ -142,6 +153,7 @@ class GradientPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragme
             binding.previousButton.iconButtonTintTarget(oldControlColor, scheme.onSurfaceColor),
             binding.shuffleButton.iconButtonTintTarget(oldShuffleColor, newShuffleColor),
             binding.repeatButton.iconButtonTintTarget(oldRepeatColor, newRepeatColor),
+            binding.queueRepeatButton.iconButtonTintTarget(oldQueueRepeatColor, newQueueRepeatColor),
             binding.title.tintTarget(oldPrimaryTextColor, scheme.onSurfaceColor),
             binding.text.tintTarget(oldSecondaryTextColor, scheme.onSurfaceVariantColor),
             binding.songInfo.tintTarget(oldSecondaryTextColor, scheme.onSurfaceVariantColor),

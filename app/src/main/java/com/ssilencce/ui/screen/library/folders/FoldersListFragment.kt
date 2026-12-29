@@ -23,16 +23,27 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.AppBarLayout
+import com.google.android.material.appbar.AppBarLayout.LayoutParams.SCROLL_FLAG_NO_SCROLL
 import com.ssilencce.R
 import com.ssilencce.core.model.GridViewType
 import com.ssilencce.core.model.action.isPresent
 import com.ssilencce.core.model.filesystem.FileSystemItem
 import com.ssilencce.core.model.filesystem.FileSystemQuery
-import com.ssilencce.core.model.shuffle.GroupShuffleMode
-import com.ssilencce.core.model.shuffle.ShuffleGroupEntity
+import com.ssilencce.core.model.library.PlayAllScreenType
+import com.ssilencce.core.model.queue.QueueSource
 import com.ssilencce.core.sort.FileSortMode
 import com.ssilencce.data.model.Folder
 import com.ssilencce.data.model.Song
@@ -46,11 +57,16 @@ import com.ssilencce.ui.adapters.FileAdapter
 import com.ssilencce.ui.component.base.AbsRecyclerViewCustomGridSizeFragment
 import com.ssilencce.ui.component.base.QuickSearchable
 import com.ssilencce.ui.component.base.matchesQuickSearch
+import com.ssilencce.ui.component.compose.library.LibraryPlayAllHeader
+import com.ssilencce.ui.component.compose.library.LibraryPlayAllHeaderSpec
 import com.ssilencce.ui.component.menu.onSongMenu
 import com.ssilencce.ui.component.menu.onSongsMenu
 import com.ssilencce.ui.screen.library.ReloadType
+import com.ssilencce.ui.screen.library.playAllFromHeader
+import com.ssilencce.ui.theme.SsilencceTheme
 import com.ssilencce.util.GhostMode
 import com.ssilencce.util.Preferences
+import kotlinx.coroutines.launch
 import java.io.File
 
 class FoldersListFragment :
@@ -59,10 +75,19 @@ class FoldersListFragment :
     IBackConsumer,
     QuickSearchable {
     override val titleRes: Int = R.string.folders_label
-    override val isShuffleVisible: Boolean = true
 
     private var allFiles: List<FileSystemItem> = emptyList()
     override var quickSearchQuery: String = ""
+
+    private val breadcrumbs = mutableStateOf<List<FileSystemQuery.Breadcrumb>>(emptyList())
+    private val scrollPositions = mutableMapOf<String, Int>()
+    private var pendingScrollPosition: Int? = null
+
+    private val playAllState = mutableStateOf<FolderPlayAllTarget?>(null)
+    private val playAllModeState = mutableStateOf(Preferences.playAllMode(PlayAllScreenType.FoldersRoot))
+    private var playAllView: ComposeView? = null
+
+    override val fadesPlayAllHeader: Boolean = true
 
     override val defaultGridSize: Int
         get() =
@@ -100,6 +125,10 @@ class FoldersListFragment :
         savedInstanceState: Bundle?,
     ) {
         super.onViewCreated(view, savedInstanceState)
+        // The folder level names the screen while scrolling; the Aurora header keeps this title
+        // readable instead of fading it with the list (AuroraHeaderScroll).
+        view.findViewById<View>(R.id.appBarLayout)?.setTag(R.id.aurora_keep_title_visible, true)
+        setupBreadcrumbs()
         libraryViewModel.getFileSystem().observe(viewLifecycleOwner) { fileSystem ->
             showFolders(fileSystem)
         }
@@ -109,7 +138,7 @@ class FoldersListFragment :
         val handledBackPress =
             fileSystem?.let {
                 if (it.canGoUp) {
-                    libraryViewModel.navigateToPath(it.parentPath)
+                    navigateToHierarchyPath(it.parentPath.orEmpty())
                     true
                 } else {
                     false
@@ -121,14 +150,32 @@ class FoldersListFragment :
     override fun onResume() {
         super.onResume()
         toolbar.menu.findItem(R.id.action_hierarchy_view)?.isChecked = Preferences.hierarchyFolderView
+        playAllModeState.value = Preferences.playAllMode(PlayAllScreenType.FoldersRoot)
         libraryViewModel.forceReload(ReloadType.Folders)
     }
 
-    override fun createLayoutManager(): GridLayoutManager = GridLayoutManager(requireActivity(), gridSize)
+    private fun currentFolderSource(): QueueSource? {
+        val fileSystem = fileSystem ?: return null
+        val path = fileSystem.path
+        return if (fileSystem.isFlatView || path.isNullOrBlank()) {
+            QueueSource.allSongs(getString(R.string.queue_source_all_songs))
+        } else {
+            QueueSource.folder(path, fileSystem.name ?: File(path).name.ifBlank { path })
+        }
+    }
+
+    override fun createLayoutManager(): GridLayoutManager =
+        GridLayoutManager(requireActivity(), gridSize).apply {
+            spanSizeLookup =
+                object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int): Int = if (adapter?.isHeaderPosition(position) == true) spanCount else 1
+                }
+        }
 
     override fun createAdapter(): FileAdapter {
         notifyLayoutResChanged(itemLayoutRes)
         val dataSet = adapter?.files ?: ArrayList()
+        val headerView = createPlayAllHeaderView().also { playAllView = it }
         return FileAdapter(
             activity = mainActivity,
             files = dataSet,
@@ -137,7 +184,79 @@ class FoldersListFragment :
             songClickBehavior = Preferences.songClickAction,
             playOptionAlwaysVisible = Preferences.playOptionAlwaysVisible,
             callback = this,
+            headerView = headerView.takeIf { playAllState.value != null && quickSearchQuery.isBlank() && allFiles.isNotEmpty() },
         )
+    }
+
+    private fun createPlayAllHeaderView(): ComposeView =
+        ComposeView(requireContext()).apply {
+            setTag(R.id.play_all_header_view, true)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                SsilencceTheme {
+                    val target = playAllState.value
+                    if (target != null) {
+                        LibraryPlayAllHeader(
+                            spec =
+                                LibraryPlayAllHeaderSpec(
+                                    songCount = target.songCount,
+                                    sourceName = target.name,
+                                    includeSubfolders = true,
+                                    // Aurora shows the level as the fixed title; legacy has no
+                                    // level title, so the card keeps the source name.
+                                    showSourceName = !Preferences.isAuroraAppearance,
+                                    mode = playAllModeState.value,
+                                    onModeSelected = { mode ->
+                                        Preferences.setPlayAllMode(PlayAllScreenType.FoldersRoot, mode)
+                                        playAllModeState.value = mode
+                                    },
+                                    onPlay = { playFolder(target) },
+                                ),
+                            modifier =
+                                Modifier
+                                    .padding(start = 16.dp, end = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+    /**
+     * The header is only meaningful for one concrete folder level: a real folder path, or the
+     * virtual root when it maps to a single folder. Flat view and multi-root roots keep none.
+     */
+    private fun playAllTarget(fileSystem: FileSystemQuery): FolderPlayAllTarget? {
+        if (fileSystem.isFlatView) return null
+        val path = fileSystem.path
+        if (!path.isNullOrBlank()) {
+            return FolderPlayAllTarget(
+                path = path,
+                name = fileSystem.name ?: File(path).name.ifBlank { path },
+                songCount = fileSystem.totalSongCount,
+            ).takeIf { it.songCount > 0 }
+        }
+        val singleRoot = fileSystem.children.singleOrNull() as? Folder ?: return null
+        return FolderPlayAllTarget(singleRoot.filePath, singleRoot.fileName, singleRoot.totalSongCount)
+            .takeIf { it.songCount > 0 }
+    }
+
+    private fun updatePlayAllHeader() {
+        val show = playAllState.value != null && quickSearchQuery.isBlank() && allFiles.isNotEmpty()
+        adapter?.headerView = playAllView?.takeIf { show }
+        refreshPlayAllHeaderFade()
+    }
+
+    private fun playFolder(target: FolderPlayAllTarget) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val songs = libraryViewModel.songsByFolder(target.path, includeSubfolders = true)
+            if (songs.isEmpty()) return@launch
+            val source = QueueSource.folder(target.path, target.name)
+            playerViewModel.playAllFromHeader(
+                songs = songs,
+                source = source,
+                mode = Preferences.playAllMode(PlayAllScreenType.FoldersRoot),
+            )
+        }
     }
 
     override fun fileClick(file: FileSystemItem) {
@@ -148,7 +267,7 @@ class FoldersListFragment :
                         song = file,
                         files = fileSystem?.getSortedChildren(FileSortMode.AllFiles),
                     ).observe(viewLifecycleOwner) { (songs, position) ->
-                        playerViewModel.openSongs(position, songs, Preferences.songClickAction)
+                        playerViewModel.openSongs(position, songs, Preferences.songClickAction, currentFolderSource())
                         if (adapter?.songClickBehavior?.isAbleToPlay == false) {
                             showToast(R.string.added_title_to_playing_queue)
                         }
@@ -157,7 +276,7 @@ class FoldersListFragment :
 
             else -> {
                 if (Preferences.hierarchyFolderView) {
-                    libraryViewModel.navigateToPath(file.filePath)
+                    navigateToHierarchyPath(file.filePath)
                 } else if (file is Folder) {
                     findNavController().navigate(R.id.nav_folder_detail, folderDetailArgs(file))
                 }
@@ -209,16 +328,16 @@ class FoldersListFragment :
 
                     else -> {
                         if (isFlatView) {
-                            file.songs.onSongsMenu(this, menuItem)
+                            file.songs.onSongsMenu(this, menuItem, currentFolderSource())
                         } else {
                             val isRecursive = recursiveActions.isPresent(menuItem.itemId)
                             libraryViewModel
                                 .songs(
-                                    file.musicFiles,
-                                    includeFolders = isRecursive,
+                                    listOf(file),
+                                    includeFolders = true,
                                     deepListing = isRecursive,
                                 ).observe(viewLifecycleOwner) {
-                                    it.onSongsMenu(this, menuItem)
+                                    it.onSongsMenu(this, menuItem, currentFolderSource())
                                 }
                         }
                     }
@@ -238,6 +357,7 @@ class FoldersListFragment :
                                     position = position,
                                     songs = songs,
                                     behavior = Preferences.playOptionClickBehavior,
+                                    source = currentFolderSource(),
                                 )
                             }
                         true
@@ -261,7 +381,7 @@ class FoldersListFragment :
     ): Boolean {
         if (isFlatView) {
             libraryViewModel.songs(selection).observe(viewLifecycleOwner) {
-                it.onSongsMenu(this, menuItem)
+                it.onSongsMenu(this, menuItem, currentFolderSource())
             }
         } else {
             libraryViewModel
@@ -270,7 +390,7 @@ class FoldersListFragment :
                     includeFolders = true,
                     deepListing = Preferences.recursiveFolderActions.isPresent(menuItem.itemId),
                 ).observe(viewLifecycleOwner) { songs ->
-                    songs.onSongsMenu(this, menuItem)
+                    songs.onSongsMenu(this, menuItem, currentFolderSource())
                 }
         }
         return true
@@ -326,6 +446,7 @@ class FoldersListFragment :
                 val isChecked = !item.isChecked
                 Preferences.hierarchyFolderView = isChecked
                 item.isChecked = isChecked
+                pendingScrollPosition = 0
                 libraryViewModel.forceReload(ReloadType.Folders)
                 return true
             }
@@ -376,7 +497,7 @@ class FoldersListFragment :
             }
 
             R.id.action_go_to_start_directory -> {
-                libraryViewModel.navigateToPath(Preferences.startDirectory.getCanonicalPathSafe())
+                navigateToHierarchyPath(Preferences.startDirectory.getCanonicalPathSafe())
                 return true
             }
 
@@ -396,23 +517,6 @@ class FoldersListFragment :
         applyQuickSearch()
     }
 
-    override fun onShuffleClicked() {
-        super.onShuffleClicked()
-        libraryViewModel.getFolderShuffleGroups().observe(viewLifecycleOwner) { folders ->
-            if (folders.isEmpty()) return@observe
-            playerViewModel
-                .openShuffle(
-                    providers = folders,
-                    mode = GroupShuffleMode.ByGroup,
-                    entity = ShuffleGroupEntity.Folder,
-                ).observe(viewLifecycleOwner) { success ->
-                    if (success) {
-                        showToast(R.string.folders_shuffle)
-                    }
-                }
-        }
-    }
-
     private fun applyQuickSearch() {
         val files =
             if (quickSearchQuery.isBlank()) {
@@ -421,6 +525,7 @@ class FoldersListFragment :
                 allFiles.filter { file -> file.matchesQuickSearch(quickSearchQuery) }
             }
         adapter?.submitList(files, sortMode)
+        updatePlayAllHeader()
     }
 
     private fun FileSystemItem.matchesQuickSearch(query: String): Boolean =
@@ -431,8 +536,92 @@ class FoldersListFragment :
 
     private fun showFolders(fileSystem: FileSystemQuery) {
         updateFolderActionVisibility(toolbar.menu, fileSystem)
+        toolbar.title =
+            if (Preferences.isAuroraAppearance) {
+                fileSystem.name?.takeIf { it.isNotBlank() } ?: getString(titleRes)
+            } else {
+                getString(titleRes)
+            }
+        breadcrumbs.value = if (fileSystem.isFlatView) emptyList() else fileSystem.breadcrumbs
         allFiles = fileSystem.getNavigableChildren(sortMode)
+        playAllState.value = playAllTarget(fileSystem)
         applyQuickSearch()
+        val scrollPosition = pendingScrollPosition
+        if (scrollPosition != null) {
+            pendingScrollPosition = null
+            recyclerView.post { layoutManager?.scrollToPosition(scrollPosition) }
+        }
+    }
+
+    private fun setupBreadcrumbs() {
+        val appBar = requireView().findViewById<AppBarLayout>(R.id.appBarLayout) ?: return
+        val composeView =
+            ComposeView(requireContext()).apply {
+                layoutParams =
+                    AppBarLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setContent {
+                    SsilencceTheme {
+                        // Aurora names the current level in the toolbar title, so the bar keeps
+                        // its ancestors; the legacy header keeps the full path unchanged.
+                        val aurora = Preferences.isAuroraAppearance
+                        val crumbs = if (aurora) breadcrumbs.value.dropLast(1) else breadcrumbs.value
+                        if (crumbs.isNotEmpty()) {
+                            FolderBreadcrumbBar(
+                                breadcrumbs = crumbs,
+                                onCrumbClick = { crumb -> navigateToHierarchyPath(crumb.path) },
+                                currentIsLast = !aurora,
+                            )
+                        }
+                    }
+                }
+            }
+        appBar.addView(composeView)
+        pinAuroraHeader(appBar)
+    }
+
+    /**
+     * The current folder name and its ancestors are the screen title, so the whole app bar must
+     * stay put while the list scrolls. The Aurora scroll styling already stops the toolbar from
+     * scrolling; pinning every child and clearing a saved offset also covers a hierarchy change
+     * that happens while the header was partly collapsed.
+     */
+    private fun pinAuroraHeader(appBar: AppBarLayout) {
+        if (!Preferences.isAuroraAppearance) return
+        for (index in 0 until appBar.childCount) {
+            val child = appBar.getChildAt(index)
+            val params = child.layoutParams as? AppBarLayout.LayoutParams ?: continue
+            if (params.scrollFlags != SCROLL_FLAG_NO_SCROLL) {
+                params.scrollFlags = SCROLL_FLAG_NO_SCROLL
+                child.layoutParams = params
+            }
+        }
+        appBar.setExpanded(true, false)
+    }
+
+    private fun navigateToHierarchyPath(path: String) {
+        rememberScrollPosition()
+        pendingScrollPosition = scrollPositions[scrollKey(path)] ?: 0
+        libraryViewModel.navigateToPath(path, hierarchyView = true)
+    }
+
+    private fun rememberScrollPosition() {
+        val currentFileSystem = fileSystem ?: return
+        val currentLayoutManager = layoutManager ?: return
+        val position = currentLayoutManager.findFirstVisibleItemPosition()
+        if (position != RecyclerView.NO_POSITION) {
+            scrollPositions[scrollKey(currentFileSystem.path)] = position
+        }
+    }
+
+    private fun scrollKey(path: String?): String = path.orEmpty()
+
+    override fun onDestroyView() {
+        playAllView = null
+        super.onDestroyView()
     }
 
     override fun getSavedViewType(): GridViewType = GridViewType.Normal
@@ -460,3 +649,10 @@ class FoldersListFragment :
         private const val FOLDERS_GRID_SIZE_KEY = "folders_grid_size"
     }
 }
+
+/** Folder played by the "Play all" header, including every subfolder below it. */
+private data class FolderPlayAllTarget(
+    val path: String,
+    val name: String,
+    val songCount: Int,
+)

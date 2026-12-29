@@ -18,36 +18,28 @@
 package com.ssilencce.ui.screen.settings
 
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
 import com.ssilencce.R
 import com.ssilencce.data.local.repository.MissingSongsCleanupResult
 import com.ssilencce.data.local.repository.Repository
 import com.ssilencce.data.model.Song
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
+import com.ssilencce.ui.component.compose.container.AuroraModalContent
+import com.ssilencce.ui.component.compose.container.AuroraModalDialogFragment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,42 +49,25 @@ import org.koin.android.ext.android.inject
  * Maintenance action that scans MediaStore for songs whose files no longer exist and removes
  * their playlist entries, play counts, play events and history rows.
  */
-class RemoveMissingSongsDialog : DialogFragment() {
+class RemoveMissingSongsDialog : AuroraModalDialogFragment() {
     private val repository: Repository by inject()
 
     private var state by mutableStateOf<CleanupState>(CleanupState.Scanning)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, 0)
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    CleanupContent(
-                        state = state,
-                        onRemove = { removeMissingSongs(it) },
-                        onDismiss = { dismissAllowingStateLoss() },
-                    )
-                }
-            }
-        }
-
-    override fun onViewCreated(
-        view: View,
-        savedInstanceState: Bundle?,
-    ) {
-        super.onViewCreated(view, savedInstanceState)
         if (state is CleanupState.Scanning) {
             scan()
         }
+    }
+
+    @Composable
+    override fun ModalContent() {
+        CleanupContent(
+            state = state,
+            onRemove = { removeMissingSongs(it) },
+            onDismiss = { dismissAllowingStateLoss() },
+        )
     }
 
     private fun scan() {
@@ -156,113 +131,113 @@ private fun CleanupContent(
     onRemove: (List<Song>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = { if (state !is CleanupState.Running) onDismiss() },
-        title = { Text(stringResource(R.string.remove_missing_songs_title)) },
-        text = {
+    val canDismiss = state !is CleanupState.Running
+    val dismissLabel =
+        when (state) {
+            is CleanupState.Confirm,
+            CleanupState.Scanning,
+            -> stringResource(R.string.action_cancel)
+
+            else -> null
+        }
+    val confirmLabel =
+        when (state) {
+            is CleanupState.Confirm -> stringResource(R.string.remove_missing_songs_positive)
+
+            is CleanupState.Done,
+            CleanupState.NothingMissing,
+            CleanupState.Failed,
+            -> stringResource(R.string.close_action)
+
+            else -> null
+        }
+    AuroraModalContent(
+        title = stringResource(R.string.remove_missing_songs_title),
+        onDismissRequest = { if (canDismiss) onDismiss() },
+        dismissLabel = dismissLabel,
+        confirmLabel = confirmLabel,
+        onDismiss = onDismiss,
+        onConfirm = {
             when (state) {
-                CleanupState.Scanning -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator()
-                        Text(
-                            text = stringResource(R.string.remove_missing_songs_scanning),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-
-                is CleanupState.Confirm -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text =
-                                stringResource(
-                                    R.string.remove_missing_songs_confirm,
-                                    state.songs.size,
-                                ),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-
-                CleanupState.Running -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp))
-                        Text(
-                            text = stringResource(R.string.saving_changes),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-
-                is CleanupState.Done -> {
+                is CleanupState.Confirm -> onRemove(state.songs)
+                else -> onDismiss()
+            }
+        },
+    ) {
+        when (state) {
+            CleanupState.Scanning -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AuroraLoadingIndicator(size = 24.dp)
                     Text(
-                        text =
-                            stringResource(
-                                R.string.remove_missing_songs_done,
-                                state.result.missingSongs,
-                                state.result.playlistEntries,
-                                state.result.playCountEntries + state.result.playEventEntries,
-                                state.result.historyEntries,
-                            ),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-
-                CleanupState.NothingMissing -> {
-                    Text(
-                        text = stringResource(R.string.remove_missing_songs_none),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-
-                CleanupState.Failed -> {
-                    Text(
-                        text = stringResource(R.string.remove_missing_songs_failed),
+                        text = stringResource(R.string.remove_missing_songs_scanning),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
-        },
-        confirmButton = {
-            when (state) {
-                is CleanupState.Confirm -> {
-                    TextButton(onClick = { onRemove(state.songs) }) {
-                        Text(stringResource(R.string.remove_missing_songs_positive))
-                    }
-                }
 
-                CleanupState.Scanning,
-                CleanupState.Running,
-                -> {
-                    Unit
-                }
+            is CleanupState.Confirm -> {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.remove_missing_songs_confirm,
+                            state.songs.size,
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
 
-                else -> {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.close_action))
-                    }
+            CleanupState.Running -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AuroraLoadingIndicator(
+                        modifier = Modifier.padding(end = 8.dp),
+                        size = 24.dp,
+                    )
+                    Text(
+                        text = stringResource(R.string.saving_changes),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
-        },
-        dismissButton = {
-            when (state) {
-                is CleanupState.Confirm, CleanupState.Scanning -> {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                }
 
-                else -> {
-                    Unit
-                }
+            is CleanupState.Done -> {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.remove_missing_songs_done,
+                            state.result.missingSongs,
+                            state.result.playlistEntries,
+                            state.result.playCountEntries + state.result.playEventEntries,
+                            state.result.historyEntries,
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
             }
-        },
-    )
+
+            CleanupState.NothingMissing -> {
+                Text(
+                    text = stringResource(R.string.remove_missing_songs_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+
+            CleanupState.Failed -> {
+                Text(
+                    text = stringResource(R.string.remove_missing_songs_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+        }
+    }
 }

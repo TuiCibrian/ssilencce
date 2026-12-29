@@ -33,8 +33,8 @@ import androidx.core.view.marginEnd
 import androidx.core.view.marginStart
 import androidx.core.view.marginTop
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import com.google.android.material.floatingactionbutton.FloatingActionButton
-import com.ssilencce.R
 
 fun WindowInsetsCompat?.getBottomInsets(context: Context): Int =
     this?.getInsets(Type.systemBars())?.bottom
@@ -89,6 +89,37 @@ fun View.applyBottomWindowInsets(
     consumer = consumer,
 )
 
+/**
+ * Bottom padding for a scroll container on an edge-to-edge screen. While the IME is visible the
+ * focused child is scrolled above the keyboard, because the window itself is not resized.
+ */
+fun View.applyImeScrollableInsets() {
+    val basePadding = paddingBottom
+    var lastIme = 0
+    ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+        val system = insets.getInsets(Type.systemBars() or Type.displayCutout()).bottom
+        val ime = insets.getInsets(Type.ime()).bottom
+        val bottomInset = maxOf(system, ime)
+        view.updatePadding(bottom = basePadding + bottomInset)
+        if (ime > 0 && ime != lastIme) {
+            lastIme = ime
+            view.post {
+                val focused = view.findFocus() ?: return@post
+                val scrollView = view as? androidx.core.widget.NestedScrollView ?: return@post
+                val rect = android.graphics.Rect()
+                focused.getDrawingRect(rect)
+                scrollView.offsetDescendantRectToMyCoords(focused, rect)
+                val overflow = rect.bottom - (view.height - bottomInset) + 16.dp(view.resources)
+                if (overflow > 0) scrollView.smoothScrollBy(0, overflow)
+            }
+        } else if (ime == 0) {
+            lastIme = 0
+        }
+        insets
+    }
+    ViewCompat.requestApplyInsets(this)
+}
+
 fun View.applyWindowInsets(
     top: Boolean = false,
     left: Boolean = false,
@@ -99,35 +130,32 @@ fun View.applyWindowInsets(
     addedSpace: Space = Space(),
     consumer: InsetsConsumer? = null,
 ) {
+    // Capture the view's own spacing once; every inset dispatch recomputes the same base plus
+    // the current insets, so IME/rotation changes update the layout without accumulating space.
+    val baseSpace = currentSpace(padding)
+    val resolvedAddedSpace = addedSpace.resolve(this)
     ViewCompat.setOnApplyWindowInsetsListener(this) { v: View, insets: WindowInsetsCompat ->
-        if (getTag(R.id.id_inset_consumed) == true) {
-            return@setOnApplyWindowInsetsListener insets
-        }
-
         val mask = Type.systemBars() or Type.displayCutout() or if (ime) Type.ime() else 0
         val i = insets.getInsets(mask)
         val start = if (layoutDirection == LAYOUT_DIRECTION_RTL) i.right else i.left
         val end = if (layoutDirection == LAYOUT_DIRECTION_RTL) i.left else i.right
-        val currentValues = v.currentSpace(padding)
-        val userAddedSpace = addedSpace.resolve(v)
         if (!padding) {
             if (v.layoutParams is MarginLayoutParams) {
                 v.updateLayoutParams<MarginLayoutParams> {
-                    marginStart = (if (left) (start + currentValues.left) else currentValues.left) + userAddedSpace.left
-                    topMargin = (if (top) (i.top + currentValues.top) else currentValues.top) + userAddedSpace.top
-                    marginEnd = (if (right) (end + currentValues.right) else currentValues.right) + userAddedSpace.right
-                    bottomMargin = (if (bottom) (i.bottom + currentValues.bottom) else currentValues.bottom) + userAddedSpace.bottom
+                    marginStart = (if (left) start else 0) + baseSpace.left + resolvedAddedSpace.left
+                    topMargin = (if (top) i.top else 0) + baseSpace.top + resolvedAddedSpace.top
+                    marginEnd = (if (right) end else 0) + baseSpace.right + resolvedAddedSpace.right
+                    bottomMargin = (if (bottom) i.bottom else 0) + baseSpace.bottom + resolvedAddedSpace.bottom
                 }
             }
         } else {
             v.setPaddingRelative(
-                (if (left) (start + currentValues.left) else currentValues.left) + userAddedSpace.left,
-                (if (top) (i.top + currentValues.top) else currentValues.top) + userAddedSpace.top,
-                (if (right) (end + currentValues.right) else currentValues.right) + userAddedSpace.right,
-                (if (bottom) (i.bottom + currentValues.bottom) else currentValues.bottom) + userAddedSpace.bottom,
+                (if (left) start else 0) + baseSpace.left + resolvedAddedSpace.left,
+                (if (top) i.top else 0) + baseSpace.top + resolvedAddedSpace.top,
+                (if (right) end else 0) + baseSpace.right + resolvedAddedSpace.right,
+                (if (bottom) i.bottom else 0) + baseSpace.bottom + resolvedAddedSpace.bottom,
             )
         }
-        setTag(R.id.id_inset_consumed, true)
         consumer?.invoke(v, insets)
         insets
     }

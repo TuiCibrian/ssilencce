@@ -12,39 +12,28 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
 package com.ssilencce.ui.screen.settings.backup
 
-import android.app.Dialog
 import android.content.Context
 import android.net.Uri
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,21 +42,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.ssilencce.R
-import com.ssilencce.ui.theme.SsilencceTheme
+import com.ssilencce.ui.component.compose.container.AuroraChoiceRow
+import com.ssilencce.ui.component.compose.container.AuroraModalButtonRow
+import com.ssilencce.ui.component.compose.container.AuroraSectionHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
+import com.ssilencce.ui.component.compose.container.AuroraSheetHeader
+import com.ssilencce.ui.component.compose.container.AuroraSheetSurface
+import com.ssilencce.ui.component.compose.container.AuroraSwitchRow
 import com.ssilencce.util.backup.ScheduledBackupController
 import com.ssilencce.util.backup.ScheduledBackupFailure
 import com.ssilencce.util.backup.ScheduledBackupFrequency
@@ -75,39 +62,23 @@ import com.ssilencce.util.backup.ScheduledBackupLastResult
 import java.text.DateFormat
 import java.util.Date
 
-class ScheduledBackupDialogFragment : BottomSheetDialogFragment() {
+class ScheduledBackupDialogFragment : AuroraSheetDialogFragment() {
     private val controller by lazy { ScheduledBackupController(requireContext()) }
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val dialog = super.onCreateDialog(savedInstanceState)
-        (dialog as? BottomSheetDialog)?.let {
-            it.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        }
-        return dialog
+    @Composable
+    override fun SheetContent() {
+        ScheduledBackupSheet(
+            controller = controller,
+            onDismiss = { dismissAllowingStateLoss() },
+        )
     }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SsilencceTheme {
-                    ScheduledBackupSheet(
-                        controller = controller,
-                        onDismiss = { dismissAllowingStateLoss() },
-                    )
-                }
-            }
-        }
 
     companion object {
         const val TAG = "ScheduledBackupDialog"
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScheduledBackupSheet(
     controller: ScheduledBackupController,
@@ -136,162 +107,95 @@ private fun ScheduledBackupSheet(
             }
         }
 
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.scheduled_backup_title),
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Spacer(Modifier.height(16.dp))
-
-        Row(
+    AuroraSheetSurface {
+        Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .toggleable(
-                        value = enabled,
-                        role = Role.Switch,
-                        onValueChange = {
-                            enabled = it
-                            error = null
-                        },
-                    ).semantics(mergeDescendants = true) {},
-            verticalAlignment = Alignment.CenterVertically,
+                    .navigationBarsPadding(),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.scheduled_backup_title), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    text = stringResource(R.string.scheduled_backup_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = enabled,
-                onCheckedChange = null,
-                modifier = Modifier.clearAndSetSemantics {},
+            BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
+            AuroraSheetHeader(
+                title = stringResource(R.string.scheduled_backup_title),
+                onBack = null,
             )
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Text(
-            stringResource(R.string.scheduled_backup_frequency_title),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        ScheduledBackupFrequency.entries.forEach { option ->
-            Row(
+            Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .selectable(
-                            selected = frequency == option,
-                            onClick = { frequency = option },
-                            role = Role.RadioButton,
-                        ).padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
             ) {
-                RadioButton(selected = frequency == option, onClick = null)
-                Text(
-                    text = stringResource(option.labelRes),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(start = 8.dp),
+                AuroraSwitchRow(
+                    title = stringResource(R.string.scheduled_backup_title),
+                    summary = stringResource(R.string.scheduled_backup_summary),
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        error = null
+                    },
                 )
-            }
-        }
 
-        Spacer(Modifier.height(20.dp))
-        Text(
-            stringResource(R.string.scheduled_backup_folder_title),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Text(
-            text = destinationName ?: stringResource(R.string.scheduled_backup_folder_none),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        OutlinedButton(
-            onClick = { folderPicker.launch(null) },
-            modifier = Modifier.padding(top = 8.dp),
-        ) {
-            Text(stringResource(R.string.scheduled_backup_choose_folder))
-        }
+                Spacer(Modifier.height(12.dp))
+                AuroraSectionHeader(stringResource(R.string.scheduled_backup_frequency_title))
+                ScheduledBackupFrequency.entries.forEach { option ->
+                    AuroraChoiceRow(
+                        label = stringResource(option.labelRes),
+                        selected = frequency == option,
+                        onClick = { frequency = option },
+                    )
+                }
 
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = chargingOnly,
-                        role = Role.Switch,
-                        onValueChange = { chargingOnly = it },
-                    ).semantics(mergeDescendants = true) {},
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.scheduled_backup_charging_title), style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(12.dp))
+                AuroraSectionHeader(stringResource(R.string.scheduled_backup_folder_title))
                 Text(
-                    text = stringResource(R.string.scheduled_backup_charging_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = destinationName ?: stringResource(R.string.scheduled_backup_folder_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
+                OutlinedButton(
+                    onClick = { folderPicker.launch(null) },
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text(stringResource(R.string.scheduled_backup_choose_folder))
+                }
+
+                Spacer(Modifier.height(12.dp))
+                AuroraSwitchRow(
+                    title = stringResource(R.string.scheduled_backup_charging_title),
+                    summary = stringResource(R.string.scheduled_backup_charging_summary),
+                    checked = chargingOnly,
+                    onCheckedChange = { chargingOnly = it },
+                )
+
+                Spacer(Modifier.height(12.dp))
+                LastRunStatus(state.lastRunAt, state.lastResult, state.lastError)
+
+                error?.let { message ->
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
-            Switch(
-                checked = chargingOnly,
-                onCheckedChange = null,
-                modifier = Modifier.clearAndSetSemantics {},
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-        LastRunStatus(state.lastRunAt, state.lastResult, state.lastError)
-
-        error?.let { message ->
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-            Button(
-                onClick = {
+            AuroraModalButtonRow(
+                dismissLabel = stringResource(R.string.action_cancel),
+                confirmLabel = stringResource(R.string.action_save),
+                onDismiss = onDismiss,
+                onConfirm = {
                     error = null
                     when (controller.configure(enabled, frequency, chargingOnly, destination)) {
-                        ScheduledBackupController.ConfigureResult.Success -> {
-                            onDismiss()
-                        }
-
-                        ScheduledBackupController.ConfigureResult.MissingFolder -> {
-                            error = folderRequiredMessage
-                        }
-
-                        ScheduledBackupController.ConfigureResult.PermissionDenied -> {
-                            error = failureMessage
-                        }
+                        ScheduledBackupController.ConfigureResult.Success -> onDismiss()
+                        ScheduledBackupController.ConfigureResult.MissingFolder -> error = folderRequiredMessage
+                        ScheduledBackupController.ConfigureResult.PermissionDenied -> error = failureMessage
                     }
                 },
-                modifier = Modifier.padding(start = 8.dp),
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
+            )
         }
     }
 }

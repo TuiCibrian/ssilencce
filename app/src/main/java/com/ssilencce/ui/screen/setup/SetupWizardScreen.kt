@@ -42,12 +42,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,8 +69,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.ssilencce.R
 import com.ssilencce.data.local.SafVolume
+import com.ssilencce.data.model.UserProfile
+import com.ssilencce.ui.component.compose.AuroraLoadingIndicator
+import com.ssilencce.ui.component.compose.profile.ProfileAvatar
+import com.ssilencce.ui.screen.imagecrop.ImageCropPresets
+import com.ssilencce.ui.screen.imagecrop.rememberImageCropPickerLauncher
 import java.io.File
 
 private enum class FolderPickerTarget {
@@ -96,12 +103,22 @@ fun SetupWizardScreen(
     onAddSafVolume: (Uri) -> Unit,
     onRemoveSafVolume: (String) -> Unit,
     onRescan: () -> Unit,
+    onProfileUsernameChange: (String) -> Unit,
+    onProfileBioChange: (String) -> Unit,
+    onProfileAvatarChange: (Uri) -> Unit,
+    onProfileAvatarRemove: () -> Unit,
+    onSkipProfileStep: () -> Unit,
 ) {
     var pickerTarget by rememberSaveable { mutableStateOf<FolderPickerTarget?>(null) }
     val storageLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
             if (uri != null) onAddSafVolume(uri)
         }
+    val profilePhotoLauncher =
+        rememberImageCropPickerLauncher(
+            spec = ImageCropPresets.Avatar,
+            onResult = { uri -> onProfileAvatarChange(uri) },
+        )
 
     Column(
         modifier =
@@ -127,13 +144,24 @@ fun SetupWizardScreen(
         ) {
             when {
                 state.loading -> {
-                    CircularProgressIndicator(
+                    AuroraLoadingIndicator(
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
 
                 state.step == SetupWizardStep.Welcome -> {
                     WelcomeStep()
+                }
+
+                state.step == SetupWizardStep.Profile -> {
+                    ProfileStep(
+                        state = state,
+                        onUsernameChange = onProfileUsernameChange,
+                        onBioChange = onProfileBioChange,
+                        onPickPhoto = { profilePhotoLauncher() },
+                        onRemovePhoto = onProfileAvatarRemove,
+                        onSkip = onSkipProfileStep,
+                    )
                 }
 
                 state.step == SetupWizardStep.Folders -> {
@@ -326,6 +354,89 @@ private fun WelcomeStep() {
             iconRes = R.drawable.ic_restart_alt_24dp,
             title = stringResource(R.string.setup_wizard_feature_rescan_title),
             summary = stringResource(R.string.setup_wizard_feature_rescan_summary),
+        )
+    }
+}
+
+@Composable
+private fun ProfileStep(
+    state: SetupWizardUiState,
+    onUsernameChange: (String) -> Unit,
+    onBioChange: (String) -> Unit,
+    onPickPhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    val preview =
+        UserProfile(
+            username = state.profileUsername,
+            bio = state.profileBio,
+            avatarPath = if (state.profileRemoveAvatar) null else state.profileAvatarPath,
+            avatarUpdatedAt = state.profileAvatarUpdatedAt,
+        )
+    StepColumn {
+        Text(
+            text = stringResource(R.string.setup_wizard_profile_intro),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (state.profileNewAvatar != null) {
+                AsyncImage(
+                    model = state.profileNewAvatar,
+                    contentDescription = stringResource(R.string.profile_avatar_content_description),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(80.dp).clip(CircleShape),
+                )
+            } else {
+                ProfileAvatar(profile = preview, size = 80.dp)
+            }
+            Column(
+                modifier = Modifier.padding(start = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                OutlinedButton(onClick = onPickPhoto) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_image_24dp),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.profile_change_photo),
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+                if (preview.hasAvatar || state.profileNewAvatar != null) {
+                    TextButton(onClick = onRemovePhoto) {
+                        Text(stringResource(R.string.profile_remove_photo))
+                    }
+                }
+            }
+        }
+        OutlinedTextField(
+            value = state.profileUsername,
+            onValueChange = onUsernameChange,
+            label = { Text(stringResource(R.string.profile_username)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.profileBio,
+            onValueChange = onBioChange,
+            label = { Text(stringResource(R.string.profile_bio)) },
+            minLines = 3,
+            maxLines = 5,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(onClick = onSkip) {
+            Text(stringResource(R.string.setup_wizard_profile_skip))
+        }
+        NoteCard(
+            title = stringResource(R.string.profile_title),
+            text = stringResource(R.string.setup_wizard_profile_note),
         )
     }
 }
@@ -788,10 +899,7 @@ private fun FinishStep(
                 when (state.scanState) {
                     is SetupScanState.Scanning -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            AuroraLoadingIndicator(size = 18.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.setup_wizard_rescan_running),
@@ -960,9 +1068,8 @@ private fun WizardNavigation(
             SetupWizardStep.Finish -> {
                 Button(onClick = onFinish, enabled = !loading && !saving) {
                     if (saving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
+                        AuroraLoadingIndicator(
+                            size = 18.dp,
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                     } else {
@@ -998,6 +1105,7 @@ private fun folderName(path: String): String = File(path).name.ifEmpty { path }
 private fun SetupWizardStep.titleRes(): Int =
     when (this) {
         SetupWizardStep.Welcome -> R.string.setup_wizard_step_welcome
+        SetupWizardStep.Profile -> R.string.setup_wizard_step_profile
         SetupWizardStep.Folders -> R.string.setup_wizard_step_folders
         SetupWizardStep.StorageAccess -> R.string.setup_wizard_step_storage
         SetupWizardStep.Scanning -> R.string.setup_wizard_step_scanning

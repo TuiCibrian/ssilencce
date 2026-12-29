@@ -18,8 +18,16 @@
 package com.ssilencce.data.local.repository
 
 import android.content.Context
+import android.os.Build
+import android.provider.MediaStore.Audio.AudioColumns
+import android.provider.MediaStore.MediaColumns
 import com.ssilencce.R
+import com.ssilencce.core.model.ArtistNamePolicy
+import com.ssilencce.core.model.ComposerNamePolicy
+import com.ssilencce.core.model.TagSplitField
+import com.ssilencce.core.model.TagSplitPolicy
 import com.ssilencce.data.SearchFilter
+import com.ssilencce.data.local.search.BasicSearchFilter
 import com.ssilencce.data.mapper.toSongs
 import com.ssilencce.data.model.Song
 import com.ssilencce.data.model.search.SearchQuery
@@ -34,6 +42,13 @@ interface SearchRepository {
 
     suspend fun searchGenreSongs(
         genreId: Long,
+        query: String,
+    ): List<Song>
+
+    suspend fun searchByTag(
+        tagType: Int,
+        tagValue: String,
+        mode: SearchQuery.FilterMode,
         query: String,
     ): List<Song>
 
@@ -122,22 +137,160 @@ class RealSearchRepository(
     override suspend fun searchGenreSongs(
         genreId: Long,
         query: String,
-    ): List<Song> = genreRepository.songs(genreId, query)
+    ): List<Song> =
+        augmentWithSortMatches(
+            query = query,
+            existing = genreRepository.songs(genreId, query),
+            scope = { genreRepository.songs(genreId) },
+        )
+
+    /**
+     * Entity-scoped search for a split artist, album artist or composer. The raw tag column is
+     * only a SQL prefilter; the actual membership check runs on the split names so synthetic
+     * split ids and combined tags ("A; B") match each of their parts.
+     */
+    override suspend fun searchByTag(
+        tagType: Int,
+        tagValue: String,
+        mode: SearchQuery.FilterMode,
+        query: String,
+    ): List<Song> {
+        val settings = Preferences.tagSplitSettings
+        val useAlbumArtistFallback = Preferences.useAlbumArtistIfArtistMissing
+        if (tagType == BasicSearchFilter.Argument.COMPOSER && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return emptyList()
+        }
+        val column =
+            when (tagType) {
+                BasicSearchFilter.Argument.ARTIST -> AudioColumns.ARTIST
+                BasicSearchFilter.Argument.ALBUM_ARTIST -> AudioColumns.ALBUM_ARTIST
+                BasicSearchFilter.Argument.COMPOSER -> MediaColumns.COMPOSER
+                else -> return emptyList()
+            }
+        val includeAlbumArtistFallback = tagType == BasicSearchFilter.Argument.ARTIST && useAlbumArtistFallback
+        val columns = if (includeAlbumArtistFallback) listOf(AudioColumns.ARTIST, AudioColumns.ALBUM_ARTIST) else listOf(column)
+        val selection = columns.joinToString(" OR ") { "$it LIKE ?" }
+        val pattern = "%$tagValue%"
+        val candidates =
+            songRepository.songs(
+                songRepository.makeSongCursor(
+                    selection = selection,
+                    selectionValues = Array(columns.size) { pattern },
+                ),
+            )
+        val artistKey = TagSplitPolicy.key(tagValue)
+        val composerKey = ComposerNamePolicy.key(tagValue)
+        val queryKey = query.trim()
+        return candidates.filter { song ->
+            val matchesTag =
+                when (tagType) {
+                    BasicSearchFilter.Argument.ARTIST -> {
+                        val names =
+                            if (settings.isEnabled(TagSplitField.Artist)) {
+                                TagSplitResolver.artistNames(song, settings, useAlbumArtistFallback)
+                            } else {
+                                listOf(
+                                    ArtistNamePolicy.resolve(
+                                        artistName = song.artistName,
+                                        albumArtistName = song.albumArtistName,
+                                        useAlbumArtistFallback = useAlbumArtistFallback,
+                                    ),
+                                )
+                            }
+                        names.any { TagSplitPolicy.key(it) == artistKey }
+                    }
+
+                    BasicSearchFilter.Argument.ALBUM_ARTIST -> {
+                        val names =
+                            if (settings.isEnabled(TagSplitField.AlbumArtist)) {
+                                TagSplitResolver.albumArtistNames(song, settings)
+                            } else {
+                                listOfNotNull(song.albumArtistName)
+                            }
+                        names.any { TagSplitPolicy.key(it) == artistKey }
+                    }
+
+                    BasicSearchFilter.Argument.COMPOSER -> {
+                        val names =
+                            if (settings.isEnabled(TagSplitField.Composer)) {
+                                TagSplitResolver.composerNames(song, settings)
+                            } else {
+                                listOfNotNull(ComposerNamePolicy.normalize(song.composerName))
+                            }
+                        names.any { ComposerNamePolicy.key(it) == composerKey }
+                    }
+
+                    else -> {
+                        false
+                    }
+                }
+            matchesTag && matchesSearchColumn(song, mode, queryKey)
+        }
+    }
+
+    private fun matchesSearchColumn(
+        song: Song,
+        mode: SearchQuery.FilterMode,
+        query: String,
+    ): Boolean {
+        if (query.isEmpty()) return true
+        return when (mode) {
+            SearchQuery.FilterMode.Songs -> song.title.contains(query, ignoreCase = true)
+            SearchQuery.FilterMode.Albums -> song.albumName.contains(query, ignoreCase = true)
+            else -> true
+        }
+    }
 
     override suspend fun searchPlaylistSongs(
         playlistId: Long,
         query: String,
-    ): List<Song> = playlistRepository.searchPlaylistSongs(playlistId, query).toSongs()
+    ): List<Song> =
+        augmentWithSortMatches(
+            query = query,
+            existing = playlistRepository.searchPlaylistSongs(playlistId, query).toSongs(),
+            scope = { playlistRepository.playlistSongs(playlistId).toSongs() },
+        )
 
     override suspend fun searchYearSongs(
         year: Int,
         query: String,
-    ): List<Song> = specialRepository.songsByYear(year, query)
+    ): List<Song> =
+        augmentWithSortMatches(
+            query = query,
+            existing = specialRepository.songsByYear(year, query),
+            scope = { specialRepository.songsByYear(year, null) },
+        )
 
     override suspend fun searchFolderSongs(
         folderPath: String,
         query: String,
-    ): List<Song> = specialRepository.songsByFolder(folderPath, query)
+    ): List<Song> =
+        augmentWithSortMatches(
+            query = query,
+            existing = specialRepository.songsByFolder(folderPath, query),
+            scope = { specialRepository.songsByFolder(folderPath, includeSubfolders = false) },
+        )
+
+    /**
+     * Adds songs in [scope] whose sort-name tags match [query] but whose
+     * regular search columns did not, using the shared extra-tags index.
+     */
+    private suspend fun augmentWithSortMatches(
+        query: String,
+        existing: List<Song>,
+        scope: suspend () -> List<Song>,
+    ): List<Song> {
+        val sortSongs = songRepository.songsBySortMatch(query)
+        if (sortSongs.isEmpty()) return existing
+        val matchedIds = sortSongs.mapTo(HashSet()) { it.id }
+        val existingIds = existing.mapTo(HashSet()) { it.id }
+        if (matchedIds.all { it in existingIds }) return existing
+        val additional =
+            scope().filter { song ->
+                song.id in matchedIds && song.id !in existingIds
+            }
+        return if (additional.isEmpty()) existing else existing + additional
+    }
 
     private fun getSongs(query: String) = songRepository.songs(query)
 

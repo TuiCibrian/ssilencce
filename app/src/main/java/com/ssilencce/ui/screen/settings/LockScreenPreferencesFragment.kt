@@ -17,38 +17,88 @@
 
 package com.ssilencce.ui.screen.settings
 
-import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import com.ssilencce.R
 import com.ssilencce.core.model.lockscreen.LockScreenWallpaper
 import com.ssilencce.extensions.showToast
+import com.ssilencce.ui.screen.imagecrop.ImageCropContract
+import com.ssilencce.ui.screen.imagecrop.ImageCropPresets
+import com.ssilencce.ui.screen.imagecrop.ImageCropRequest
+import com.ssilencce.ui.screen.imagecrop.ImageCropResult
 import com.ssilencce.ui.screen.lockscreen.LockScreenPlayerActivity
 import com.ssilencce.util.LOCK_SCREEN_WALLPAPER
 import com.ssilencce.util.LOCK_SCREEN_WALLPAPER_URI
 import com.ssilencce.util.Preferences
 import com.ssilencce.util.oem.LockScreenPermissionGuide
 import com.ssilencce.util.oem.PowerManagementGuide
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 class LockScreenPreferencesFragment : PreferenceScreenFragment() {
+    private val cropLauncher =
+        registerForActivityResult(ImageCropContract()) { result ->
+            when (result) {
+                is ImageCropResult.Success -> persistWallpaper(result.uri)
+                ImageCropResult.LoadFailed -> showToast(R.string.image_crop_load_failed)
+                ImageCropResult.Cancelled -> Unit
+            }
+        }
     private val wallpaperPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
-            runCatching {
-                requireContext()
-                    .contentResolver
-                    .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            Preferences.lockScreenWallpaperUri = uri.toString()
-            Preferences.lockScreenWallpaper = LockScreenWallpaper.Custom
-            updateWallpaperPreferences()
+            cropLauncher.launch(
+                ImageCropRequest(uri, ImageCropPresets.LockScreenWallpaper),
+            )
         }
+
+    private fun persistWallpaper(croppedUri: Uri) {
+        val appContext = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val savedUri =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val dir = File(appContext.filesDir, WALLPAPER_DIRECTORY)
+                        check(dir.isDirectory || dir.mkdirs()) { "Could not create wallpaper directory" }
+                        val temporary = File(dir, WALLPAPER_TEMP_FILE)
+                        try {
+                            appContext.contentResolver.openInputStream(croppedUri)?.use { input ->
+                                temporary.outputStream().use { output -> input.copyTo(output) }
+                            } ?: error("Wallpaper crop returned no input stream")
+                            check(temporary.length() > 0L) { "Wallpaper crop was empty" }
+                            val target = File(dir, WALLPAPER_FILE)
+                            Files.move(
+                                temporary.toPath(),
+                                target.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING,
+                            )
+                            Uri.fromFile(target).toString()
+                        } catch (error: Exception) {
+                            temporary.delete()
+                            throw error
+                        }
+                    }.getOrNull()
+                }
+            if (savedUri == null) {
+                if (isAdded) showToast(R.string.lock_screen_wallpaper_save_failed)
+            } else if (isAdded) {
+                Preferences.lockScreenWallpaperUri = savedUri
+                Preferences.lockScreenWallpaper = LockScreenWallpaper.Custom
+                updateWallpaperPreferences()
+            }
+        }
+    }
 
     override fun onCreatePreferences(
         savedInstanceState: Bundle?,
@@ -112,6 +162,9 @@ class LockScreenPreferencesFragment : PreferenceScreenFragment() {
     companion object {
         private const val LOCK_SCREEN_PREVIEW = "lock_screen_preview"
         private const val LOCK_SCREEN_PERMISSION_GUIDE = "lock_screen_permission_guide"
+        private const val WALLPAPER_DIRECTORY = "lock_screen"
+        private const val WALLPAPER_FILE = "wallpaper.jpg"
+        private const val WALLPAPER_TEMP_FILE = "wallpaper.tmp"
     }
 }
 

@@ -18,16 +18,19 @@
 package com.ssilencce.data.local.repository
 
 import android.provider.MediaStore.Audio.AudioColumns
-import com.ssilencce.core.model.filesystem.FileSystemItem
 import com.ssilencce.core.model.filesystem.FileSystemQuery
+import com.ssilencce.core.model.filesystem.StorageDevice
 import com.ssilencce.core.sort.SongSortMode
-import com.ssilencce.core.sort.SortField
 import com.ssilencce.core.sort.YearSortMode
-import com.ssilencce.core.sort.sortingCollator
+import com.ssilencce.data.local.room.InclExclDao
 import com.ssilencce.data.model.Folder
 import com.ssilencce.data.model.ReleaseYear
 import com.ssilencce.data.model.Song
+import com.ssilencce.extensions.files.getCanonicalPathSafe
+import com.ssilencce.util.Preferences
 import com.ssilencce.util.StorageUtil
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 interface SpecialRepository {
     suspend fun releaseYears(): List<ReleaseYear>
@@ -57,11 +60,69 @@ interface SpecialRepository {
         path: String,
         recursiveSubfolders: Boolean = true,
     ): FileSystemQuery
+
+    /** Drops the cached hierarchical folder index; the next query rebuilds it from one scan. */
+    fun invalidateFolderCache()
 }
 
 class RealSpecialRepository(
     private val songRepository: RealSongRepository,
+    private val inclExclDao: InclExclDao,
 ) : SpecialRepository {
+    @Volatile
+    private var folderTreeCache: FolderTree? = null
+
+    @Volatile
+    private var folderTreeGeneration: Int = 0
+    private val folderTreeMutex = Mutex()
+
+    override fun invalidateFolderCache() {
+        folderTreeGeneration++
+        folderTreeCache = null
+    }
+
+    /**
+     * Explicit library folder selection: the setup wizard include paths (an exclusive library) or,
+     * when no include paths exist, the explicitly chosen main/start folder. An untouched default
+     * (or a storage-volume root) keeps the storage-root hierarchy.
+     */
+    private suspend fun selectedLibraryFolders(storageVolumes: List<StorageDevice>): List<String> {
+        val includes =
+            if (Preferences.whitelistEnabled) {
+                runCatching { inclExclDao.whitelistPaths().map { it.path } }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+        if (includes.isNotEmpty()) return includes
+        if (!Preferences.isStartDirectoryExplicitlySet) return emptyList()
+        val startPath = Preferences.startDirectory.getCanonicalPathSafe()
+        if (startPath.isBlank() || startPath == "/") return emptyList()
+        val isVolumeRoot =
+            storageVolumes.any {
+                it.filePath.trimEnd('/').equals(startPath.trimEnd('/'), ignoreCase = true)
+            }
+        return if (isVolumeRoot) emptyList() else listOf(startPath)
+    }
+
+    private suspend fun folderTree(): FolderTree {
+        folderTreeCache?.let { return it }
+        return folderTreeMutex.withLock {
+            folderTreeCache?.let { return@withLock it }
+            val generation = folderTreeGeneration
+            val storageVolumes = StorageUtil.refreshStorageVolumes()
+            FolderTree
+                .build(
+                    songs = songRepository.songs(),
+                    storageVolumes = storageVolumes,
+                    selectedFolders = selectedLibraryFolders(storageVolumes),
+                ).also { tree ->
+                    if (generation == folderTreeGeneration) {
+                        folderTreeCache = tree
+                    }
+                }
+        }
+    }
+
     override suspend fun releaseYears(): List<ReleaseYear> {
         val songs =
             songRepository.songs(
@@ -103,43 +164,23 @@ class RealSpecialRepository(
         return songRepository.songs(cursor)
     }
 
-    override suspend fun musicFolders(): FileSystemQuery {
-        val allSongs = songRepository.songs()
-        val songsByFolder =
-            allSongs
-                .groupBy { song ->
-                    song.folderPath()
-                }.filter {
-                    it.key.isNotEmpty()
-                }
-        val folders = songsByFolder.map { (folderPath, songs) -> Folder(folderPath, songs) }
-        return FileSystemQuery(folders)
-    }
+    override suspend fun musicFolders(): FileSystemQuery = folderTree().flatQuery()
 
     override suspend fun folderByPath(path: String): Folder {
-        val songs =
-            songRepository.songs().filter { song ->
-                path == song.folderPath()
-            }
-        return Folder(path, with(SongSortMode.FolderSongs) { songs.sorted() })
+        val folder = folderTree().folderByPath(path) ?: return Folder(path, emptyList())
+        return Folder(
+            filePath = folder.filePath,
+            musicFiles = with(SongSortMode.FolderSongs) { folder.songs.sorted() },
+            totalSongCount = folder.totalSongCount,
+            subfolderCount = folder.subfolderCount,
+        )
     }
 
     override suspend fun songsByFolder(
         path: String,
         includeSubfolders: Boolean,
     ): List<Song> {
-        val songs =
-            if (includeSubfolders) {
-                val dirPath = path.takeIf { it.endsWith("/") } ?: "$path/"
-                val cursor =
-                    songRepository.makeSongCursor(
-                        selection = "${AudioColumns.DATA} LIKE ?",
-                        selectionValues = arrayOf("$dirPath%"),
-                    )
-                songRepository.songs(cursor)
-            } else {
-                songRepository.songs().filter { song -> path == song.folderPath() }
-            }
+        val songs = folderTree().songsIn(path, includeSubfolders)
         return with(SongSortMode.FolderSongs) { songs.sorted() }
     }
 
@@ -161,67 +202,7 @@ class RealSpecialRepository(
     override suspend fun musicFilesInPath(
         path: String,
         recursiveSubfolders: Boolean,
-    ): FileSystemQuery {
-        val storageVolumes = StorageUtil.storageVolumes
-        if (!FileSystemQuery.isNavigablePath(path)) {
-            return FileSystemQuery(null, path, null, storageVolumes, isStorageRoot = true)
-        }
-        val name =
-            storageVolumes.firstNotNullOfOrNull {
-                if (it.filePath == path) it.fileName else null
-            } ?: path.trimEnd('/').substringAfterLast("/")
-        val cursor =
-            songRepository.makeSongCursor(
-                "lower(${AudioColumns.DATA}) LIKE ?",
-                arrayOf("${path.lowercase()}%"),
-            )
-        val allSongs = songRepository.songs(cursor)
-        val parentPath = path.substringBeforeLast("/")
-        if (allSongs.isEmpty()) {
-            return FileSystemQuery(name, path, parentPath, emptyList())
-        }
-        val subFoldersMap =
-            allSongs
-                .mapNotNull { song ->
-                    val folderPath = song.folderPath()
-                    if (folderPath != path && folderPath.startsWith("$path/")) {
-                        val relative = folderPath.removePrefix("$path/")
-                        val firstSegment = relative.substringBefore("/")
-                        if (firstSegment.isNotEmpty()) {
-                            val normalized = "$path/${firstSegment.lowercase()}"
-                            normalized to "$path/$firstSegment"
-                        } else {
-                            null
-                        }
-                    } else {
-                        null
-                    }
-                }.toMap()
-
-        val subfolders =
-            subFoldersMap.values.map { subPath ->
-                val innerMusicFiles =
-                    if (recursiveSubfolders) {
-                        musicFilesInPath(subPath, recursiveSubfolders = false).children
-                    } else {
-                        emptyList()
-                    }
-
-                Folder(subPath, innerMusicFiles)
-            }
-
-        val songsInThisFolder = allSongs.filter { it.folderPath().equals(path, ignoreCase = true) }
-
-        val children =
-            buildList {
-                addAll(subfolders)
-                addAll(songsInThisFolder)
-            }.sortedWith(
-                compareBy<FileSystemItem> { it is Song }.thenBy(sortingCollator(SortField.FileName)) { it.fileName },
-            )
-
-        return FileSystemQuery(name, path, parentPath, children)
-    }
+    ): FileSystemQuery = folderTree().query(path)
 
     private fun Song.folderPath() = data.substringBeforeLast("/", missingDelimiterValue = "")
 }

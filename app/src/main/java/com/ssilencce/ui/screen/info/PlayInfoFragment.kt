@@ -22,7 +22,9 @@ import android.os.Bundle
 import android.view.*
 import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.view.updateMargins
+import androidx.core.view.updatePadding
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import com.google.android.material.divider.MaterialDivider
@@ -39,6 +41,7 @@ import com.ssilencce.extensions.media.displayName
 import com.ssilencce.extensions.resources.show
 import com.ssilencce.extensions.utilities.dateStr
 import com.ssilencce.ui.component.base.AbsMainActivityFragment
+import com.ssilencce.ui.component.base.FloatingChromePadding
 import com.ssilencce.util.TagWebsiteFilter
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
@@ -61,7 +64,15 @@ class PlayInfoFragment : AbsMainActivityFragment(R.layout.fragment_play_info) {
 
         materialSharedAxis(view)
         setSupportActionBar(binding.toolbar)
-        view.applyScrollableContentInsets(binding.scrollView, addedPadding = dip(R.dimen.info_view_margin_horizontal))
+        view.applyHorizontalWindowInsets()
+        libraryViewModel.getMiniPlayerMargin().observe(viewLifecycleOwner) {
+            applyContentBottomPadding()
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            snapshotFlow { mainActivity.navigationHeightWithInsets }.collect {
+                applyContentBottomPadding()
+            }
+        }
 
         if (args.isArtist) {
             viewModel.loadArtist(args.id, args.name).observe(viewLifecycleOwner) { artist ->
@@ -84,6 +95,19 @@ class PlayInfoFragment : AbsMainActivityFragment(R.layout.fragment_play_info) {
                 }
             }
         }
+    }
+
+    private fun applyContentBottomPadding() {
+        binding.scrollView.updatePadding(
+            bottom =
+                FloatingChromePadding.contentBottomPadding(
+                    resources = resources,
+                    navigationHeightWithInsets = mainActivity.navigationHeightWithInsets,
+                    margin = libraryViewModel.getMiniPlayerMargin().value,
+                    searchAccessoryHeight = mainActivity.bottomSearchAccessoryHeight,
+                    extraBottomPadding = dip(R.dimen.info_view_margin_horizontal),
+                ),
+        )
     }
 
     private fun loadInfo(songs: List<Song>) {

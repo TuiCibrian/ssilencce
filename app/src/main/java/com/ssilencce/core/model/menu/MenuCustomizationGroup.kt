@@ -64,19 +64,23 @@ data class MenuCustomizationState(
         ): MenuCustomizationState {
             if (value.isNullOrBlank()) return default(group)
             val order = mutableListOf<String>()
-            val hidden = mutableSetOf<String>()
+            val hiddenVotes = mutableMapOf<String, MutableList<Boolean>>()
             value
                 .split(',')
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .forEach { token ->
                     val isHidden = token.startsWith(hiddenPrefix)
-                    val key = if (isHidden) token.substring(hiddenPrefix.length) else token
-                    if (group.itemByKey(key) != null && key !in order) {
-                        order += key
-                        if (isHidden) hidden += key
+                    val rawKey = if (isHidden) token.substring(hiddenPrefix.length) else token
+                    // Removed duplicate actions keep their saved position/visibility on the one
+                    // remaining entry. A key is hidden only when every saved occurrence was hidden.
+                    val key = group.legacyKeyAliases[rawKey] ?: rawKey
+                    if (group.itemByKey(key) != null) {
+                        if (key !in order) order += key
+                        hiddenVotes.getOrPut(key) { mutableListOf() } += isHidden
                     }
                 }
+            val hidden = hiddenVotes.filterValues { votes -> votes.isNotEmpty() && votes.all { it } }.keys
             // Actions added by a newer app version keep their default (enabled) state.
             group.items.forEach { item ->
                 if (item.key !in order) order += item.key
@@ -97,6 +101,7 @@ enum class MenuCustomizationGroup(
     @param:StringRes val titleRes: Int,
     @param:MenuRes val menuRes: Int,
     val items: List<MenuCustomizationItem>,
+    val legacyKeyAliases: Map<String, String> = emptyMap(),
 ) {
     Song(
         preferenceKey = "menu_customization_song",
@@ -117,11 +122,6 @@ enum class MenuCustomizationGroup(
                     R.string.queue_action_pause_after_this_song,
                 ),
                 MenuCustomizationItem(
-                    "play_after_current",
-                    R.id.action_play_after_current,
-                    R.string.queue_action_play_after_current,
-                ),
-                MenuCustomizationItem(
                     "load_next_and_pause",
                     R.id.action_load_next_and_pause,
                     R.string.queue_action_load_next_and_pause,
@@ -135,6 +135,26 @@ enum class MenuCustomizationGroup(
                     R.id.action_calculate_replay_gain,
                     R.string.action_calculate_replay_gain,
                 ),
+                MenuCustomizationItem(
+                    "set_song_video",
+                    R.id.action_set_song_video,
+                    R.string.action_set_song_video,
+                ),
+                MenuCustomizationItem(
+                    "remove_song_video",
+                    R.id.action_remove_song_video,
+                    R.string.action_remove_song_video,
+                ),
+                MenuCustomizationItem(
+                    "song_video_visibility",
+                    R.id.action_song_video_visibility,
+                    R.string.action_song_video_show_cover,
+                ),
+                MenuCustomizationItem(
+                    "song_video_adjust",
+                    R.id.action_song_video_adjust,
+                    R.string.action_song_video_adjust,
+                ),
                 MenuCustomizationItem("share", R.id.action_share, R.string.action_share),
                 MenuCustomizationItem(
                     "delete_from_device",
@@ -143,6 +163,7 @@ enum class MenuCustomizationGroup(
                 ),
                 MenuCustomizationItem("details", R.id.action_details, R.string.action_details),
             ),
+        legacyKeyAliases = mapOf("play_after_current" to "play_next"),
     ),
     Album(
         preferenceKey = "menu_customization_album",

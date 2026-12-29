@@ -39,6 +39,7 @@ object AutoMediaButtons {
         seekControlsAvailable: Boolean,
         favorite: Boolean,
         shuffleEnabled: Boolean,
+        randomize: Boolean,
     ): List<CommandButton> {
         if (!hasTimeline) return emptyList()
         return buildList {
@@ -81,14 +82,15 @@ object AutoMediaButtons {
             add(
                 button(
                     context = context,
-                    icon =
-                        if (shuffleEnabled) {
-                            CommandButton.ICON_SHUFFLE_ON
-                        } else {
-                            CommandButton.ICON_SHUFFLE_OFF
-                        },
+                    icon = CommandButton.ICON_UNDEFINED,
                     action = Playback.TOGGLE_SHUFFLE,
-                    titleRes = R.string.shuffle_mode,
+                    titleRes = if (randomize) R.string.randomize_on else R.string.shuffle_mode,
+                    customIconRes =
+                        when {
+                            randomize -> R.drawable.ic_randomize_24dp
+                            shuffleEnabled -> R.drawable.ic_shuffle_on_24dp
+                            else -> R.drawable.ic_play_in_order_24dp
+                        },
                 ),
             )
         }
@@ -99,10 +101,12 @@ object AutoMediaButtons {
         icon: Int,
         action: String,
         @StringRes titleRes: Int,
+        customIconRes: Int? = null,
     ): CommandButton =
         CommandButton
             .Builder(icon)
             .setSessionCommand(SessionCommand(action, Bundle.EMPTY))
             .setDisplayName(context.getString(titleRes))
+            .apply { customIconRes?.let { setCustomIconResId(it) } }
             .build()
 }

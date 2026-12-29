@@ -83,6 +83,21 @@ object PowerManagementGuide {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
             context.getSystemService<ActivityManager>()?.isBackgroundRestricted == true
 
+    /**
+     * True when the platform currently restricts this app's background playback (background
+     * activity restricted, battery optimization not exempted, or a restricted/rare standby
+     * bucket). Used for the one-time prompt after background playback died.
+     */
+    fun isPlaybackBatteryRestricted(context: Context): Boolean {
+        if (isBackgroundRestricted(context)) return true
+        if (!isIgnoringBatteryOptimizations(context)) return true
+        return appStandbyBucket(context) in
+            listOf(
+                UsageStatsManager.STANDBY_BUCKET_RARE,
+                UsageStatsManager.STANDBY_BUCKET_RESTRICTED,
+            )
+    }
+
     /** Current app standby bucket, or null when the platform does not expose it. */
     fun appStandbyBucket(context: Context): Int? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

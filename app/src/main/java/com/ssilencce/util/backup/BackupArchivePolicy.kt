@@ -38,12 +38,26 @@ object BackupArchivePolicy {
     const val TRACK_POSITIONS_FILE = "track_positions.json"
     const val SONG_PLAYBACK_PARAMS_PATH = "playback"
     const val SONG_PLAYBACK_PARAMS_FILE = "song_playback_params.json"
+    const val SONG_APPEARANCE_PATH = "appearance"
+    const val SONG_APPEARANCE_FILE = "song_appearance.json"
+    const val PROFILE_PATH = "profile"
+    const val PROFILE_FILE = "user_profile.json"
+    const val PROFILE_AVATAR_FILE = "avatar.jpg"
+    const val CUSTOMIZATION_PATH = "customization"
+    const val CUSTOMIZATION_PRESET_FILE = "ui_theme.json"
     const val NOTES_PATH = "notes"
+    const val LYRICS_TRANSLATIONS_PATH = "lyrics_translations"
+    const val SONG_VIDEOS_PATH = "songVideos"
+    const val AI_CREDENTIALS_PREFS_FILE = "ai_lyrics_credentials.xml"
 
     private const val PLAY_COUNTS_ENTRY = "$PLAY_COUNTS_PATH/$PLAY_COUNTS_FILE"
     private const val NAMED_QUEUES_ENTRY = "$NAMED_QUEUES_PATH/$NAMED_QUEUES_FILE"
     private const val TRACK_POSITIONS_ENTRY = "$TRACK_POSITIONS_PATH/$TRACK_POSITIONS_FILE"
     private const val SONG_PLAYBACK_PARAMS_ENTRY = "$SONG_PLAYBACK_PARAMS_PATH/$SONG_PLAYBACK_PARAMS_FILE"
+    private const val SONG_APPEARANCE_ENTRY = "$SONG_APPEARANCE_PATH/$SONG_APPEARANCE_FILE"
+    private const val PROFILE_ENTRY = "$PROFILE_PATH/$PROFILE_FILE"
+    private const val PROFILE_AVATAR_ENTRY = "$PROFILE_PATH/$PROFILE_AVATAR_FILE"
+    private const val CUSTOMIZATION_PRESET_ENTRY = "$CUSTOMIZATION_PATH/$CUSTOMIZATION_PRESET_FILE"
     private const val LEGACY_FAVORITES_ENTRY = "$PLAYLISTS_PATH/Favorites.m3u"
 
     data class PlayCountCounters(
@@ -83,12 +97,36 @@ object BackupArchivePolicy {
                 RestoreEntryKind.SongPlaybackParams
             }
 
+            name == SONG_APPEARANCE_ENTRY -> {
+                RestoreEntryKind.SongAppearance
+            }
+
+            name == PROFILE_ENTRY -> {
+                RestoreEntryKind.Profile
+            }
+
+            name == PROFILE_AVATAR_ENTRY -> {
+                RestoreEntryKind.ProfilePhoto
+            }
+
+            name == CUSTOMIZATION_PRESET_ENTRY -> {
+                RestoreEntryKind.UiCustomization
+            }
+
             name.hasArchivePrefix(PLAYLISTS_PATH) -> {
                 RestoreEntryKind.Playlists
             }
 
+            isSensitiveSharedPrefsFile(name) -> {
+                RestoreEntryKind.Unrecognized
+            }
+
             name.hasArchivePrefix(SETTINGS_PATH) -> {
                 RestoreEntryKind.Settings
+            }
+
+            name.hasArchivePrefix(LYRICS_TRANSLATIONS_PATH) -> {
+                RestoreEntryKind.LyricsTranslations
             }
 
             name.hasArchivePrefix(LYRICS_PATH) -> {
@@ -97,6 +135,10 @@ object BackupArchivePolicy {
 
             name.hasArchivePrefix(NOTES_PATH) && name.endsWith(".txt", ignoreCase = true) -> {
                 RestoreEntryKind.Notes
+            }
+
+            name.hasArchivePrefix(SONG_VIDEOS_PATH) -> {
+                RestoreEntryKind.SongVideos
             }
 
             isCustomArtistPreferenceEntry(name) || isCustomArtistImageEntry(name) -> {
@@ -119,6 +161,9 @@ object BackupArchivePolicy {
      * Match the ZIP entry, not the current localized name, so old archives keep their meaning.
      */
     fun isLegacyFavoritesEntry(name: String): Boolean = name.equals(LEGACY_FAVORITES_ENTRY, ignoreCase = true)
+
+    /** AI provider credentials must never be exported to or restored from an archive. */
+    fun isSensitiveSharedPrefsFile(name: String): Boolean = name == AI_CREDENTIALS_PREFS_FILE || name.endsWith("/$AI_CREDENTIALS_PREFS_FILE")
 
     fun isCustomArtistPreferenceEntry(name: String): Boolean = name.hasArchivePrefix(CUSTOM_ARTISTS_PATH) && name.contains("prefs")
 

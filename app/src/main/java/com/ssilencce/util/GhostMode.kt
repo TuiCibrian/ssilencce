@@ -165,7 +165,9 @@ object GhostMode {
         if (folders.isEmpty()) return null
         val operator = if (negated) "NOT LIKE" else "LIKE"
         val clauses = folders.map { "${AudioColumns.DATA} $operator ? ESCAPE '\\'" }
-        val errors = folders.map { escapeLike("$it/%") }.toTypedArray()
+        // Escape the literal folder path, then append the subtree wildcard outside escapeLike so it
+        // stays a wildcard (escaping it made the pattern match a literal percent suffix).
+        val errors = folders.map { escapeLike(it) + "/%" }.toTypedArray()
         val joined = clauses.joinToString(if (negated) " AND " else " OR ")
         return Selection("($joined)", errors)
     }

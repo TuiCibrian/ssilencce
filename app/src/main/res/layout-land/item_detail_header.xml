@@ -38,7 +38,7 @@
         app:layout_constrainedWidth="true"
         app:layout_constraintBottom_toTopOf="@+id/guideline"
         app:layout_constraintStart_toEndOf="@+id/image"
-        app:layout_constraintEnd_toStartOf="@+id/actions"
+        app:layout_constraintEnd_toEndOf="parent"
         tools:ignore="MissingPrefix"
         tools:text="@tools:sample/cities"/>
 
@@ -70,33 +70,14 @@
         tools:maxLines="3"
         tools:text="@tools:sample/lorem/random" />
 
-    <com.google.android.material.button.MaterialSplitButton
-        android:id="@+id/actions"
-        android:layout_width="wrap_content"
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/playAllHeader"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:gravity="center_vertical"
-        app:layout_constraintTop_toTopOf="@+id/guideline"
-        app:layout_constraintBottom_toBottomOf="@+id/guideline"
-        app:layout_constraintEnd_toEndOf="parent">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/playAction"
-            style="?materialSplitButtonLeadingFilledStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:saveEnabled="false"
-            android:text="@string/action_play"
-            app:icon="@drawable/ic_play_24dp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/shuffleAction"
-            style="?materialSplitButtonIconFilledTonalStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="@string/shuffle_action"
-            app:icon="@drawable/ic_shuffle_24dp" />
-
-    </com.google.android.material.button.MaterialSplitButton>
+        app:layout_constraintTop_toBottomOf="@+id/description"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

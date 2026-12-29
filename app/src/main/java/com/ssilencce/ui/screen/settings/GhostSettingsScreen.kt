@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Christians Martínez Alvarado
+ * Copyright (c) 2026 Christians Mart├¡nez Alvarado
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -25,14 +25,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -62,6 +59,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ssilencce.R
+import com.ssilencce.ui.component.compose.container.AuroraModal
+import com.ssilencce.ui.component.compose.container.ConfirmModal
+import com.ssilencce.ui.component.compose.floatingChromeBottomPadding
 import java.io.File
 
 @Composable
@@ -80,11 +80,14 @@ fun GhostSettingsScreen(
     var showRemovePinDialog by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .navigationBarsPadding(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding =
+            PaddingValues(
+                start = 16.dp,
+                top = 8.dp,
+                end = 16.dp,
+                bottom = floatingChromeBottomPadding(),
+            ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -153,25 +156,16 @@ fun GhostSettingsScreen(
     }
 
     if (showRemovePinDialog) {
-        AlertDialog(
+        ConfirmModal(
+            title = stringResource(R.string.ghost_pin_remove_title),
+            message = stringResource(R.string.ghost_pin_remove_message),
+            confirmLabel = stringResource(R.string.remove_action),
+            destructive = true,
+            onConfirm = {
+                onRemovePin()
+                showRemovePinDialog = false
+            },
             onDismissRequest = { showRemovePinDialog = false },
-            title = { Text(stringResource(R.string.ghost_pin_remove_title)) },
-            text = { Text(stringResource(R.string.ghost_pin_remove_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onRemovePin()
-                        showRemovePinDialog = false
-                    },
-                ) {
-                    Text(stringResource(R.string.remove_action))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemovePinDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
         )
     }
 }
@@ -390,71 +384,65 @@ private fun GhostPinSetupDialog(
                 }
             }
     }
-    AlertDialog(
+    AuroraModal(
+        title = stringResource(R.string.ghost_pin_set_title),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ghost_pin_set_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = {
-                        pin = it.filter(Char::isDigit).take(GHOST_PIN_MAX_LENGTH)
-                        error = PinError.None
-                    },
-                    label = { Text(stringResource(R.string.ghost_pin_label)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.NumberPassword,
-                            imeAction = ImeAction.Next,
+        dismissLabel = stringResource(R.string.action_cancel),
+        confirmLabel = stringResource(R.string.action_save),
+        confirmEnabled = pin.isNotEmpty() && confirmation.isNotEmpty(),
+        onDismiss = onDismiss,
+        onConfirm = confirm,
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 20.dp),
+        ) {
+            OutlinedTextField(
+                value = pin,
+                onValueChange = {
+                    pin = it.filter(Char::isDigit).take(GHOST_PIN_MAX_LENGTH)
+                    error = PinError.None
+                },
+                label = { Text(stringResource(R.string.ghost_pin_label)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Next,
+                    ),
+            )
+            OutlinedTextField(
+                value = confirmation,
+                onValueChange = {
+                    confirmation = it.filter(Char::isDigit).take(GHOST_PIN_MAX_LENGTH)
+                    error = PinError.None
+                },
+                label = { Text(stringResource(R.string.ghost_pin_confirm_label)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Done,
+                    ),
+            )
+            if (error != PinError.None) {
+                Text(
+                    text =
+                        stringResource(
+                            when (error) {
+                                PinError.TooShort -> R.string.ghost_pin_too_short
+                                PinError.Mismatch -> R.string.ghost_pin_mismatch
+                                PinError.None -> R.string.ghost_pin_label
+                            },
                         ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
                 )
-                OutlinedTextField(
-                    value = confirmation,
-                    onValueChange = {
-                        confirmation = it.filter(Char::isDigit).take(GHOST_PIN_MAX_LENGTH)
-                        error = PinError.None
-                    },
-                    label = { Text(stringResource(R.string.ghost_pin_confirm_label)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.NumberPassword,
-                            imeAction = ImeAction.Done,
-                        ),
-                )
-                if (error != PinError.None) {
-                    Text(
-                        text =
-                            stringResource(
-                                when (error) {
-                                    PinError.TooShort -> R.string.ghost_pin_too_short
-                                    PinError.Mismatch -> R.string.ghost_pin_mismatch
-                                    PinError.None -> R.string.ghost_pin_label
-                                },
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = confirm,
-                enabled = pin.isNotEmpty() && confirmation.isNotEmpty(),
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 private enum class PinError {

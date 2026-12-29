@@ -17,65 +17,107 @@
 
 package com.ssilencce.ui.component.preferences.dialog
 
-import android.app.Dialog
-import android.content.DialogInterface
 import android.os.Bundle
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.os.BundleCompat
-import androidx.fragment.app.DialogFragment
-import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.ssilencce.R
 import com.ssilencce.core.model.CategoryInfo
-import com.ssilencce.databinding.DialogRecyclerViewBinding
-import com.ssilencce.extensions.create
-import com.ssilencce.ui.adapters.preference.CategoryInfoAdapter
+import com.ssilencce.extensions.showToast
+import com.ssilencce.ui.component.compose.container.AuroraSheetDialogFragment
 import com.ssilencce.util.LIBRARY_CATEGORIES
 import com.ssilencce.util.Preferences
 
-class CategoriesPreferenceDialog : DialogFragment() {
-    private lateinit var adapter: CategoryInfoAdapter
+/**
+ * Library-category editor. Order and visibility are written only when Done is pressed (the old
+ * neutral button reset is kept). The checklist is Compose content so it scrolls inside the shared
+ * sheet; the earlier embedded RecyclerView lost vertical drags to the sheet gesture in the
+ * Compose/View pointer interop.
+ */
+class CategoriesPreferenceDialog : AuroraSheetDialogFragment() {
+    private var latestCategories: List<CategoryInfo> = emptyList()
+    private var initialCategories: List<CategoryInfo> = emptyList()
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val binding = DialogRecyclerViewBinding.inflate(layoutInflater)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        initialCategories =
+            savedInstanceState
+                ?.let { BundleCompat.getParcelableArrayList(it, LIBRARY_CATEGORIES, CategoryInfo::class.java) }
+                ?: Preferences.libraryCategories
+        latestCategories = initialCategories
+    }
 
-        var categoryInfos = Preferences.libraryCategories
-        if (savedInstanceState != null && savedInstanceState.containsKey(LIBRARY_CATEGORIES)) {
-            categoryInfos =
-                BundleCompat.getParcelableArrayList(
-                    savedInstanceState,
-                    LIBRARY_CATEGORIES,
-                    CategoryInfo::class.java,
-                )!!
-        }
+    @Composable
+    override fun SheetContent() {
+        val context = LocalContext.current
+        val categories = remember { initialCategories.toMutableStateList() }
+        SideEffect { latestCategories = categories.toList() }
 
-        adapter = CategoryInfoAdapter(categoryInfos.toMutableList())
-
-        binding.recyclerView.layoutManager = LinearLayoutManager(activity)
-        binding.recyclerView.adapter = adapter
-        adapter.attachToRecyclerView(binding.recyclerView)
-
-        return MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.library_categories_title)
-            .setView(binding.root)
-            .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
-                updateCategories(adapter.items)
-            }.setNeutralButton(R.string.reset_action, null)
-            .create { dialog ->
-                dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
-                    adapter.items =
-                        Preferences
-                            .getDefaultLibraryCategoryInfos()
-                            .toMutableList()
+        PreferenceSheetScaffold(
+            title = stringResource(R.string.library_categories_title),
+            onDone = {
+                save(categories.toList())
+                dismissAllowingStateLoss()
+            },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(
+                    onClick = {
+                        categories.clear()
+                        categories.addAll(Preferences.getDefaultLibraryCategoryInfos())
+                    },
+                ) {
+                    Text(stringResource(R.string.reset_action))
                 }
             }
+            categories.forEachIndexed { index, categoryInfo ->
+                PreferenceReorderRow(
+                    label = stringResource(categoryInfo.category.titleRes),
+                    checked = categoryInfo.visible,
+                    onCheckedChange = { checked ->
+                        val visibleCount = categories.count { it.visible }
+                        when {
+                            checked && visibleCount >= CategoryInfo.MAX_VISIBLE_CATEGORIES -> {
+                                context.showToast(R.string.you_cannot_select_more_than_five_categories)
+                            }
+
+                            !checked && visibleCount <= 1 -> {
+                                context.showToast(R.string.you_have_to_select_at_least_one_category)
+                            }
+
+                            else -> {
+                                categories[index] = CategoryInfo(categoryInfo.category, checked)
+                            }
+                        }
+                    },
+                    canMoveUp = index > 0,
+                    canMoveDown = index < categories.lastIndex,
+                    onMoveUp = { categories.add(index - 1, categories.removeAt(index)) },
+                    onMoveDown = { categories.add(index + 1, categories.removeAt(index)) },
+                )
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putParcelableArrayList(LIBRARY_CATEGORIES, ArrayList(adapter.items))
+        outState.putParcelableArrayList(LIBRARY_CATEGORIES, ArrayList(latestCategories))
     }
 
-    private fun updateCategories(categories: List<CategoryInfo>) {
+    private fun save(categories: List<CategoryInfo>) {
         if (categories.any { category -> category.visible }) {
             Preferences.libraryCategories = categories
         }

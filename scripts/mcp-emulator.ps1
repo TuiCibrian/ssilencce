@@ -125,7 +125,7 @@ switch ($Action) {
     "start" {
         if (-not (Get-OnlineDevice)) {
             Write-Host "Starting emulator $AvdName..."
-            Start-Process -FilePath $Emulator -ArgumentList "-avd", $AvdName, "-no-snapshot", "-no-boot-anim" -WindowStyle Normal
+            Start-Process -FilePath $Emulator -ArgumentList "-avd", $AvdName, "-no-snapshot", "-no-boot-anim", "-no-audio" -WindowStyle Normal
             Wait-ForBoot
         }
         & $Adb shell am start -n $Trampoline --es action start | Out-Null

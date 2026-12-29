@@ -17,7 +17,7 @@
         <menu>
             <item
                 android:id="@+id/action_add_to_playing_queue"
-                android:title="@string/playing_queue_label"/>
+                android:title="@string/queue_label"/>
             <item
                 android:id="@+id/action_add_to_playlist"
                 android:title="@string/playlist_label"/>

@@ -43,10 +43,12 @@ import androidx.core.net.toUri
 import androidx.fragment.app.Fragment
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.shape.ShapeAppearanceModel
+import com.ssilencce.R
 import com.ssilencce.core.model.theme.AppTheme
 import com.ssilencce.extensions.files.readString
 import com.ssilencce.extensions.resources.getDrawableCompat
 import com.ssilencce.extensions.resources.getTinted
+import com.ssilencce.ui.component.feedback.AuroraFeedback
 import io.ktor.http.encodeURLParameter
 
 val Context.fileProviderAuthority: String
@@ -93,7 +95,7 @@ fun Context.openUrl(url: String) =
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     ) {
         if (it is ActivityNotFoundException) {
-            showToast("No browser installed.")
+            showToast(R.string.no_browser_installed)
         }
     }
 
@@ -146,11 +148,7 @@ fun Context.showToast(
         return
     }
 
-    if (Looper.myLooper() != Looper.getMainLooper()) {
-        onUI { Toast.makeText(applicationContext, text, duration).show() }
-    } else {
-        Toast.makeText(applicationContext, text, duration).show()
-    }
+    AuroraFeedback.show(text, long = duration == Toast.LENGTH_LONG)
 }
 
 fun Context.readStringFromAsset(assetName: String): String? = runCatching { assets.open(assetName).use { it.readString() } }.getOrNull()

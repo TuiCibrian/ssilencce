@@ -43,7 +43,7 @@
             app:key="lock_screen_battery_guide" />
 
         <Preference
-            app:icon="@drawable/ic_settings_24dp"
+            app:icon="@drawable/ic_settings_applications_24dp"
             app:title="@string/lock_screen_app_settings_title"
             app:summary="@string/lock_screen_app_settings_summary"
             app:persistent="false"

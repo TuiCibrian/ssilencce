@@ -17,7 +17,7 @@
         app:showAsAction="never" />
     <item
         android:id="@+id/action_export_playlist"
-        android:icon="@drawable/ic_save_24dp"
+        android:icon="@drawable/ic_file_export_24dp"
         android:title="@string/action_export_playlist"
         app:showAsAction="never" />
     <item

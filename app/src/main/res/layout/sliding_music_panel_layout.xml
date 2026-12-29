@@ -63,7 +63,7 @@
         tools:viewBindingType="com.google.android.material.navigation.NavigationBarView"/>
 
     <androidx.compose.ui.platform.ComposeView
-        android:id="@+id/auroraScrim"
+        android:id="@+id/auroraMoreOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone"/>

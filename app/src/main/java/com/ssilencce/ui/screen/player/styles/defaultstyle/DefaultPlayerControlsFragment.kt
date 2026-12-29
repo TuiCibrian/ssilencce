@@ -48,6 +48,7 @@ import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTIO
 import com.ssilencce.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
 import com.ssilencce.ui.component.views.MusicSlider
 import com.ssilencce.ui.screen.player.PlayerAnimator
+import com.ssilencce.ui.screen.player.ShuffleModeDialogFragment
 import com.ssilencce.util.DISPLAY_NEXT_SONG
 import com.ssilencce.util.Preferences
 import java.util.LinkedList
@@ -64,6 +65,9 @@ class DefaultPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragmen
 
     override val repeatButton: MaterialButton?
         get() = binding.repeatButton
+
+    override val queueRepeatButton: MaterialButton?
+        get() = binding.queueRepeatButton
 
     override val shuffleButton: MaterialButton?
         get() = binding.shuffleButton
@@ -138,11 +142,11 @@ class DefaultPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragmen
         super.onClick(view)
         when (view) {
             binding.repeatButton -> {
-                playerViewModel.cycleRepeatMode()
+                showRepeatOptions()
             }
 
             binding.shuffleButton -> {
-                playerViewModel.toggleShuffleMode()
+                ShuffleModeDialogFragment.show(requireActivity().supportFragmentManager)
             }
 
             binding.playPauseButton -> {
@@ -212,6 +216,13 @@ class DefaultPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragmen
                 scheme.onSurfaceColor,
                 scheme.onSurfaceVariantColor,
             )
+        val oldQueueRepeatColor = getPlaybackControlsColor(isQueueRepeatModeOn)
+        val newQueueRepeatColor =
+            getPlaybackControlsColor(
+                isQueueRepeatModeOn,
+                scheme.onSurfaceColor,
+                scheme.onSurfaceVariantColor,
+            )
         return listOfNotNull(
             binding.playPauseButton.tintTarget(oldPlayPauseColor, newEmphasisColor),
             binding.progressSlider.progressView?.tintTarget(oldSliderColor, newEmphasisColor),
@@ -219,6 +230,7 @@ class DefaultPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragmen
             binding.previousButton.iconButtonTintTarget(oldControlColor, scheme.onSurfaceColor),
             binding.shuffleButton.iconButtonTintTarget(oldShuffleColor, newShuffleColor),
             binding.repeatButton.iconButtonTintTarget(oldRepeatColor, newRepeatColor),
+            binding.queueRepeatButton.iconButtonTintTarget(oldQueueRepeatColor, newQueueRepeatColor),
             binding.title.tintTarget(oldPrimaryTextColor, scheme.onSurfaceColor),
             binding.text.tintTarget(oldSecondaryTextColor, scheme.onSurfaceVariantColor),
             binding.songInfo?.tintTarget(oldSecondaryTextColor, scheme.onSurfaceVariantColor),
@@ -249,6 +261,7 @@ class DefaultPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragmen
             )
             addScaleAnimation(animators, binding.shuffleButton, interpolator, 100)
             addScaleAnimation(animators, binding.repeatButton, interpolator, 100)
+            addScaleAnimation(animators, binding.queueRepeatButton, interpolator, 100)
             addScaleAnimation(animators, binding.previousButton, interpolator, 200)
             addScaleAnimation(animators, binding.nextButton, interpolator, 200)
             addScaleAnimation(animators, binding.songCurrentProgress, interpolator, 200)
@@ -265,6 +278,7 @@ class DefaultPlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragmen
             prepareForScaleAnimation(binding.nextButton)
             prepareForScaleAnimation(binding.shuffleButton)
             prepareForScaleAnimation(binding.repeatButton)
+            prepareForScaleAnimation(binding.queueRepeatButton)
             prepareForScaleAnimation(binding.songCurrentProgress)
             prepareForScaleAnimation(binding.songTotalTime)
         }
